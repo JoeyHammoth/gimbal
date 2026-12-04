@@ -95,7 +95,7 @@ Honest status, December 2026.
 | `packages/cli` — `init`, `axes check`, `axes ortho`, `steer`, `matrix`, `solve`, `check`, `prompt`, `sweep`, `run show/verify/diff/replay` | **built**, 22 tests, exit codes 0/2/3/4 |
 | `packages/cockpit` — static panel (axes rail, Gram heatmap, budget, text render) | **built**, 5 tests and a headless-Chrome smoke test; demo pack only |
 | docs site on GitHub Pages | **built** from `docs/` |
-| `python/gimbal_lab` — capture, diffmean/PCA, G7 gauge, pack hashes, σ, stability, blind scorer, Neuronpedia adapter | **built as a scaffold**, 51 tests; the adapter is tested against recorded fixtures only, never the live API |
+| `python/gimbal_lab` — capture, diffmean/PCA, G7 gauge, pack hashes, σ, stability, blind scorer, Neuronpedia adapter | **built as a scaffold**, 53 tests; the adapter is tested against recorded fixtures only, never the live API |
 | reference server, `gimbal_bench` | **not built** |
 | Bend 2 laws, Lean proofs | **not built** (sketches in [05](docs/05-formal-verification-bend2.md)) |
 | Any empirical claim about a real model | **not measured.** No model has been run |

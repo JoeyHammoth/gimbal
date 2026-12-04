@@ -12,6 +12,7 @@ from gimbal_lab.neuronpedia import (
     NeuronpediaError,
     NeuronpediaSource,
     RateMeter,
+    http_transport,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -142,6 +143,25 @@ class FailureTest(unittest.TestCase):
         self.assertTrue(text.startswith("Two issues:"))
         self.assertEqual(len(transport.calls), 2)
         self.assertEqual(sleeps, [2.0])
+
+    def test_a_network_failure_becomes_an_actionable_error(self):
+        transport = FakeTransport([(599, {"error": "URLError: connection reset"})] * 2)
+        with self.assertRaises(NeuronpediaError) as caught:
+            source(transport, max_retries=1).steer_chat("p", [("v", 1.0)])
+
+        self.assertEqual(caught.exception.status, 599)
+        self.assertIn("network", caught.exception.hint or "")
+        self.assertNotIn("Traceback", str(caught.exception))
+        self.assertEqual(len(transport.calls), 2)
+
+    def test_the_default_transport_reports_an_unreachable_host_as_a_status(self):
+        # Loopback on a port nothing listens on: no DNS, no proxy, no network.
+        status, body = http_transport(
+            "GET", "http://127.0.0.1:1/api/steer-chat", None, {}, 1.0
+        )
+
+        self.assertEqual(status, 599)
+        self.assertIn("error", body)
 
     def test_retries_stop_at_the_configured_limit(self):
         transport = FakeTransport([(500, {"error": "boom"})] * 4)

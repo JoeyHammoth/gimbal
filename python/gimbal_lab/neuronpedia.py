@@ -106,6 +106,11 @@ def http_transport(
         except json.JSONDecodeError:
             parsed = {"error": body}
         return error.code, parsed
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        # No response at all: report it as a status the retry policy owns, so
+        # a dropped connection becomes an actionable error and never a
+        # traceback from inside the adapter.
+        return 599, {"error": f"{type(error).__name__}: {error}"}
 
 
 @dataclass
@@ -247,7 +252,11 @@ class NeuronpediaSource:
                     raise NeuronpediaError(
                         f"Neuronpedia still failing after {attempt + 1} attempts (HTTP {status})",
                         status=status,
-                        hint="the free tier is 240 requests/hour; back off or batch the sweep",
+                        hint=(
+                            "no HTTP response: check the network, the base URL and any proxy"
+                            if status == 599
+                            else "the free tier is 240 requests/hour; back off or batch the sweep"
+                        ),
                     )
                 retry_after = body.get("retryAfter") if isinstance(body, dict) else None
                 delay = (
