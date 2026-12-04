@@ -39,11 +39,19 @@ function rewriteLinks(html) {
     .replace(/href="\.\.\/README\.md(#[^"]*)?"/g, 'href="../index.html$1"');
 }
 
-function layout({ title, body, nav, active }) {
+/**
+ * Shared page shell. `depth` is the number of directories between the page and
+ * `site/`: 1 for `docs/*.html`, 2 for `docs/adr/*.html`. Nav paths are stored
+ * relative to `site/docs/`, so one sidebar definition works at both depths.
+ */
+function layout({ title, body, nav, active, depth }) {
+  const up = "../".repeat(depth);
+  // Nav paths are relative to `site/docs/`, one level up from an ADR page.
+  const navUp = "../".repeat(depth - 1);
   const items = nav
     .map(
       (entry) =>
-        `<li><a href="${entry.href}"${entry.href === active ? ' aria-current="page"' : ""}>${entry.title}</a></li>`,
+        `<li><a href="${navUp}${entry.path}"${entry.path === active ? ' aria-current="page"' : ""}>${entry.title}</a></li>`,
     )
     .join("\n");
   return `<!doctype html>
@@ -53,13 +61,13 @@ function layout({ title, body, nav, active }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · ${TITLE}</title>
 <meta name="description" content="${TAGLINE}">
-<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="${up}assets/style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead">
-  <a class="brand" href="../index.html">${TITLE}</a>
-  <nav aria-label="Sections"><a href="../app/index.html">Cockpit</a><a href="../index.html">Overview</a></nav>
+  <a class="brand" href="${up}index.html">${TITLE}</a>
+  <nav aria-label="Sections"><a href="${up}app/index.html">Cockpit</a><a href="${up}index.html">Overview</a></nav>
 </header>
 <div class="shell">
 <nav class="sidebar" aria-label="Documents"><ul>${items}</ul></nav>
@@ -75,6 +83,24 @@ ${body}
 `;
 }
 
+/**
+ * Fail the build on a broken local link. Applied to the ADR pages, whose
+ * `../doc.md` links are the ones most likely to rot when a file is renamed;
+ * a stale link must not ship just because it renders.
+ */
+function assertLinksResolve(html, pagePath, label) {
+  for (const match of html.matchAll(/href="([^"]+)"/g)) {
+    const href = match[1];
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) continue;
+    const target = href.split("#")[0].split("?")[0];
+    if (target === "") continue;
+    const resolved = path.resolve(path.dirname(pagePath), decodeURIComponent(target));
+    if (!existsSync(resolved)) {
+      throw new Error(`${label}: broken local link ${href}`);
+    }
+  }
+}
+
 async function build() {
   if (!existsSync(docsDir)) throw new Error("docs/ is missing");
   await rm(siteDir, { recursive: true, force: true });
@@ -82,24 +108,61 @@ async function build() {
   await mkdir(path.join(siteDir, "assets"), { recursive: true });
 
   const files = (await readdir(docsDir)).filter((file) => file.endsWith(".md")).sort();
-  const nav = files.map((file) => {
-    const name = slug(file);
-    return {
-      href: name === "README" ? "index.html" : `${name}.html`,
-      title: name === "README" ? "Overview" : name.replace(/-/g, " ").replace(/^(\d+)/, "$1 ·"),
-    };
-  });
 
+  // Architecture decision records live in `docs/adr/` and get their own pages,
+  // so a decision is readable on the site rather than only in the repository.
+  const adrDir = path.join(docsDir, "adr");
+  const adrFiles = existsSync(adrDir)
+    ? (await readdir(adrDir)).filter((file) => file.endsWith(".md")).sort()
+    : [];
+  const adrDocs = [];
+  for (const file of adrFiles) {
+    const markdown = await readFile(path.join(adrDir, file), "utf8");
+    const name = slug(file);
+    adrDocs.push({
+      name,
+      markdown,
+      path: `adr/${name}.html`,
+      title: titleOf(markdown, file).replace(/^ADR\s+(\d+)\s+—\s+/, "ADR $1 · "),
+    });
+  }
+
+  const nav = [
+    ...files.map((file) => {
+      const name = slug(file);
+      return {
+        path: name === "README" ? "index.html" : `${name}.html`,
+        title: name === "README" ? "Overview" : name.replace(/-/g, " ").replace(/^(\d+)/, "$1 ·"),
+      };
+    }),
+    ...adrDocs.map((doc) => ({ path: doc.path, title: doc.title })),
+  ];
+
+  const pendingGuards = [];
   for (const file of files) {
     const markdown = await readFile(path.join(docsDir, file), "utf8");
     const name = slug(file);
     const href = name === "README" ? "index.html" : `${name}.html`;
     const html = rewriteLinks(await marked.parse(markdown));
-    await writeFile(
-      path.join(siteDir, "docs", href),
-      layout({ title: titleOf(markdown, file), body: html, nav, active: href }),
-      "utf8",
-    );
+    const pagePath = path.join(siteDir, "docs", href);
+    const page = layout({ title: titleOf(markdown, file), body: html, nav, active: href, depth: 1 });
+    pendingGuards.push({ page, pagePath, label: `docs/${name}` });
+    await writeFile(pagePath, page, "utf8");
+  }
+
+  if (adrDocs.length > 0) await mkdir(path.join(siteDir, "docs", "adr"), { recursive: true });
+  for (const doc of adrDocs) {
+    const html = rewriteLinks(await marked.parse(doc.markdown));
+    const pagePath = path.join(siteDir, "docs", doc.path);
+    const page = layout({
+      title: titleOf(doc.markdown, doc.name),
+      body: html,
+      nav,
+      active: doc.path,
+      depth: 2,
+    });
+    pendingGuards.push({ page, pagePath, label: `docs/adr/${doc.name}` });
+    await writeFile(pagePath, page, "utf8");
   }
 
   await cp(path.join(assetsDir, "style.css"), path.join(siteDir, "assets", "style.css"));
@@ -150,7 +213,14 @@ monitor — and every approximate law reports a measured defect.</p>
     "utf8",
   );
 
-  const pages = files.length + 3;
+  // The guards run last: the shell links to the landing page, which is written
+  // below, so every referenced file exists only at this point.
+  for (const { page, pagePath, label } of pendingGuards) {
+    assertLinksResolve(page, pagePath, label);
+  }
+
+  // Every docs page, every ADR, the Cockpit and the landing page.
+  const pages = files.length + adrDocs.length + 2;
   console.log(`site: ${pages} pages written to ${path.relative(root, siteDir)}/`);
 }
 

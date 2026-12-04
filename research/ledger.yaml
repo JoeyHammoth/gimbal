@@ -67,6 +67,11 @@
   witness: "not measured"
   source: "docs/06 RQ7; threshold pre-committed in docs/11 §2; pilot is Phase 1 task 1.12. External evidence currently points against it — see the X rows below."
 
+- claim: "The RQ7 pilot protocol was frozen before the first generation"
+  level: E0
+  witness: "research/prereg/RQ7-prompt-vs-activation.yaml"
+  source: "sha256:5054a94460fb6d52810d6fb02cd77b0bf596eb7d62a12c0d935f43af0191f695, registered 2026-12-05. This row records a protocol, not evidence; steward approval is still pending, so the run may not start."
+
 - claim: "An instrument panel improves a developer's steering decisions"
   level: E0
   witness: "not measured"
