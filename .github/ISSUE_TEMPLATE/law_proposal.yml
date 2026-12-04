@@ -1,0 +1,53 @@
+name: Law proposal
+description: A law the discrete core should satisfy, with its witness and its falsifier.
+title: "law: "
+labels: ["law", "needs:triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A law is a claim about the **discrete** core (quantization, scopes,
+        merges, undo, locks, ordering). It must come with a property test in
+        `packages/core/test/`. Bend 2 is not yet a blocking check (see `docs/05`
+        §9), so the property test is what CI gates on.
+  - type: textarea
+    id: statement
+    attributes:
+      label: The law
+      description: State it precisely, with its variables and domain.
+      placeholder: "For every program p and axis a: ablate(a) applied twice equals ablate(a) applied once."
+    validations:
+      required: true
+  - type: textarea
+    id: failure
+    attributes:
+      label: What failure does this rule out?
+      description: A concrete bug this law would have caught.
+    validations:
+      required: true
+  - type: textarea
+    id: strength
+    attributes:
+      label: Is the law strong enough?
+      description: A weak law can be satisfied by wrong code. Give a counterexample that a weak version would allow and this one forbids.
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Tier
+      options:
+        - T1 exact (true by construction)
+        - T2 conformance (a correct backend satisfies it)
+        - T3 empirical (the model may or may not)
+    validations:
+      required: true
+  - type: checkboxes
+    id: witness
+    attributes:
+      label: Witness
+      options:
+        - label: I will add or have added a property test in `packages/core/test/`.
+          required: true
+        - label: I have written the law in `laws/` (Bend 2), marked unchecked if it is a sketch.
+          required: false

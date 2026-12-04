@@ -1,0 +1,69 @@
+# The evidence ledger: one row per claim the project makes, with its level and
+# where the witness lives. A claim with no row here is not a claim.
+#
+# level: E0 idea · E1 math exact, behaviour untested · E2 toy/synthetic pack
+#        E3 replicated across >=3 models, pre-registered · E4 shipped and measured
+#
+# Nothing in this repository is above E2, and no model has been run.
+
+- claim: "A symmetric eigendecomposition by cyclic Jacobi satisfies A v = lambda v to 1e-9"
+  level: E1
+  witness: "packages/core/test/linalg.test.ts"
+  source: "Golub & Van Loan, Matrix Computations, §8.5"
+
+- claim: "The pseudoinverse satisfies the Moore-Penrose laws on rank-deficient input"
+  level: E1
+  witness: "packages/core/test/linalg.test.ts"
+
+- claim: "Gram-Schmidt with a lock leaves the locked axis fixed and removes the parallel component"
+  level: E1
+  witness: "packages/core/test/orthogonalize.test.ts"
+  source: "docs/02 LA7"
+
+- claim: "Lowdin orthogonalization is the closest orthonormal set and is order-independent"
+  level: E1
+  witness: "packages/core/test/orthogonalize.test.ts"
+  source: "Lowdin 1950; docs/02 LA7"
+
+- claim: "A steering program is an abelian group: merge is addition, undo is negation, diff is set difference"
+  level: E1
+  witness: "packages/core/test/program.test.ts"
+  source: "docs/02 G3, M1"
+
+- claim: "Canonical serialization gives the same program id regardless of input order"
+  level: E1
+  witness: "packages/core/test/program.test.ts"
+
+- claim: ".steer.yaml round-trips to the same program id"
+  level: E1
+  witness: "packages/core/test/steerfile.test.ts"
+
+- claim: "The norm budget is an exact upper bound by the triangle inequality and is monotone"
+  level: E1
+  witness: "packages/core/test/steer.test.ts"
+  source: "docs/02 LA2"
+
+- claim: "The response matrix is recovered exactly from noiseless full-rank observations"
+  level: E1
+  witness: "packages/core/test/response.test.ts"
+  source: "docs/02 LA11"
+
+- claim: "Behavioural leakage falls after orthogonalization on a real model"
+  level: E0
+  witness: "not measured"
+  source: "docs/06 RQ1/RQ3 (pre-registration required)"
+
+- claim: "sigma-units make coefficients comparable across axes and layers"
+  level: E0
+  witness: "not measured"
+  source: "docs/06 RQ2"
+
+- claim: "Steering beats prompting on developer tasks"
+  level: E0
+  witness: "not measured"
+  source: "docs/06 RQ7; see the AxBench and FLAS results for the concept-steering case"
+
+- claim: "An instrument panel improves a developer's steering decisions"
+  level: E0
+  witness: "not measured"
+  source: "docs/06 RQ4 (ethics determination required)"

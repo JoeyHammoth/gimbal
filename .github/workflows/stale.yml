@@ -1,0 +1,37 @@
+name: stale
+
+on:
+  schedule:
+    - cron: "11 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@5bef64f19d7facfb25b37b414482c7164d639639 # v9
+        with:
+          days-before-issue-stale: 90
+          days-before-issue-close: 30
+          days-before-pr-stale: 30
+          days-before-pr-close: 14
+          stale-issue-label: "stale"
+          stale-pr-label: "stale"
+          exempt-issue-labels: "security,research:preregistered,law,pinned"
+          exempt-pr-labels: "security,work-in-progress"
+          stale-issue-message: >-
+            No activity for 90 days. If this is still wanted, comment with what
+            is missing; otherwise it closes in 30 days. Closing is not a verdict
+            on the idea.
+          stale-pr-message: >-
+            No activity for 30 days. Rebase on `main` and say what is left, or
+            this closes in 14 days. Reopening is always fine.
+          close-issue-message: >-
+            Closed for inactivity. Reopen with a comment if it matters again;
+            nothing is deleted.
+          close-pr-message: >-
+            Closed for inactivity. Reopen when you have time; nothing is lost.

@@ -1,0 +1,54 @@
+name: Feature request
+description: A capability Gimbal should have, and the guarantee it would supply.
+title: "feat: "
+labels: ["enhancement", "needs:triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The bar for a new feature: it must supply a **guarantee and a test** that
+        ad-hoc code does not. If it is organizing vocabulary only, say so — it may
+        still belong, but it is graded differently (see `docs/02` §10).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem, with a concrete case
+      description: What are you trying to do, and what fails today?
+      placeholder: "I have two axes at 12°. I want to know how much of each survives orthogonalization, and the CLI does not print it."
+    validations:
+      required: true
+  - type: textarea
+    id: guarantee
+    attributes:
+      label: What guarantee would this supply?
+      description: The promise, the test, and what a correct implementation would refuse.
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Where does it belong?
+      options:
+        - core (pure algebra, no I/O)
+        - CLI
+        - Cockpit
+        - docs or an explanation page
+        - backend or adapter
+        - research or labs
+        - not sure
+    validations:
+      required: true
+  - type: textarea
+    id: alternative
+    attributes:
+      label: What do you do today instead?
+      description: Including "I use another tool", "I copy-paste from a notebook", "I do not".
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This does not require a hosted service or a paid dependency.
+        - label: This could be prototyped on a synthetic pack, without running a model.

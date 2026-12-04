@@ -1,0 +1,50 @@
+# Pre-registration template. Copy to prereg/RQn-<slug>.yaml and fill in BEFORE
+# running anything. After the first run, this file is frozen: corrections go in a
+# `corrections:` block, with the date and the reason, never in the original text.
+
+id: RQn-slug
+created: 2026-01-01
+author: "@handle"
+steward_approved_by: "@someone-else"   # required; a steward cannot approve their own
+
+question: RQ1
+hypothesis: >-
+  A direction and a threshold, stated so it can fail. "Better" is not a hypothesis.
+
+design:
+  model: ""
+  revision: ""
+  layers: []
+  pack_hash: ""
+  prompts: ""            # path to the prompt set, or a hash of it
+  seeds: []
+  runs_per_condition: 0
+  conditions: []         # e.g. [prompt-only, additive, orthogonalized]
+  blinding: ""           # who scores, and whether they know the condition
+
+metrics:
+  primary: []            # one metric decides; list it first
+  secondary: []
+  guardrails: []         # fluency, instruction-following, safety margin
+  decision_rule: >-
+    What result supports the hypothesis, what refutes it, and what counts as
+    inconclusive. Write this before the data exists.
+
+analysis:
+  test: ""
+  multiple_comparisons: ""
+  stopping_rule: ""
+
+negative_result:
+  publish: true
+  where: ""
+
+ethics:
+  human_subjects: false
+  determination: ""
+
+artifacts:
+  results_path: ""
+  ledger_row: ""
+
+corrections: []

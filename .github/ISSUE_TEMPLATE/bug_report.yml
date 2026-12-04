@@ -1,0 +1,76 @@
+name: Bug report
+description: Something is wrong: a crash, a wrong number, a check that passes when it should not.
+title: "bug: "
+labels: ["bug", "needs:triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing: run `pnpm build && pnpm check` on the latest `main`, and
+        search existing issues. A vulnerability is **not** a bug report — see
+        [SECURITY.md](https://github.com/JoeyHammoth/gimbal/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: A release, or the output of `git rev-parse --short HEAD`.
+      placeholder: "0.1.0 / a1b2c3d"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Node, pnpm and OS
+      placeholder: "node 22.11.0, pnpm 9.15.4, macOS 15.1"
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: The exact command or code
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and why
+      description: If a guarantee is in a doc comment, quote it.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Paste the full output, including any `GIMBAL_E_*` code. Do not paraphrase an error code.
+      render: shell
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - core: linear algebra or numerics
+        - core: Gram, kappa or orthogonalization
+        - core: Control IR, scopes or .steer.yaml
+        - core: budget or clamps
+        - core: response matrix or decoupler
+        - cli
+        - cockpit
+        - docs site
+        - CI or workflows
+        - not sure
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and discussions.
+          required: true
+        - label: I can reproduce this on the latest `main`.
+          required: true
+        - label: This is a safety-rail bypass (budget or clamp). If so, report it privately instead.
+          required: false

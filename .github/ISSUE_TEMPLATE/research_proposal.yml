@@ -1,0 +1,58 @@
+name: Research proposal
+description: An experiment, replication or measurement proposal, with a pre-registration.
+title: "research: "
+labels: ["research", "needs:triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Confirmatory work needs a pre-registration in `research/prereg/` **before**
+        it runs, and the research steward cannot approve their own. Exploratory
+        work is welcome and is labelled `research:exploratory`.
+  - type: input
+    id: rq
+    attributes:
+      label: Which research question?
+      description: RQ1–RQ8 from `docs/06`.
+      placeholder: "RQ3"
+    validations:
+      required: true
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: Hypothesis, stated so it can fail
+      description: A direction and a threshold, not "it might be better".
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: Design
+      description: Model and revision, layers, pack hash, prompts, seeds, number of runs, metrics, decision rule.
+    validations:
+      required: true
+  - type: textarea
+    id: negative
+    attributes:
+      label: What happens if the result is negative?
+      description: Negative results are published and kept. Say where this one goes.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of work
+      options:
+        - confirmatory (pre-registration required)
+        - exploratory (labelled as such)
+        - replication of a published result
+        - a negative or failed replication
+    validations:
+      required: true
+  - type: checkboxes
+    id: ethics
+    attributes:
+      label: Human subjects
+      options:
+        - label: This involves human participants, so an ethics determination is needed before it starts (RQ4).
+          required: false
