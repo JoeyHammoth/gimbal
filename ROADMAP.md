@@ -4,47 +4,57 @@ The detailed plan — phases, exit criteria and the work breakdown — is
 [docs/07](docs/07-roadmap-and-implementation-plan.md). This file is the short
 version, kept honest.
 
-## Where we are (Phase 0, December 2026)
+## Where we are (early Phase 1, December 2026)
+
+Phase 0’s code and governance are done; its one remaining exit criterion is a
+first external contributor PR. Phase 1’s tooling exists, but its model work does
+not: **no model has been run and no real pack exists.**
 
 **Built and tested**
 
-- `packages/core`: dense linear algebra, symmetric eigen and SVD, pseudoinverse,
-  principal angles, Gram/κ diagnostics, calibration, Gram–Schmidt and Löwdin with
-  locks, the Control IR with a canonical form and content address, `.steer.yaml`
-  round-tripping, the norm budget and clamps, the response matrix, the decoupler
-  and the closed loop. 87 property tests.
+- `packages/core`: dense linear algebra, eigen/SVD, pseudoinverse, principal
+  angles, Gram/κ, calibration, Gram–Schmidt and Löwdin with locks, the Control IR
+  with canonical form and content address, `.steer.yaml` round-tripping, the norm
+  budget, the response matrix and the decoupler. 114 tests.
 - `packages/cli`: `init`, `axes check`, `axes ortho`, `steer`, `matrix`, `solve`,
-  `check`, `prompt`, with meaningful exit codes. 12 tests.
+  `check`, `prompt`, and `run show` / `verify` / `diff` / `replay`, with
+  meaningful exit codes. 21 tests.
+- `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
+  writer/reader with hash verification, σ calibration, stability bootstrap, and
+  the blind RQ7 scorer. 37 tests. None of it has seen a real model.
 - `packages/cockpit`: a static panel over a synthetic demo pack. 5 tests.
-- Prompt-backend parity tests (M0): the rendered prompt is checked for its frame,
-  quantization, strength words, scopes, inexpressible operations and coverage.
-- Docs site on GitHub Pages, built with no runtime dependencies.
-- Phase 0 spikes: the Bend 2 laws pass the default checker (BL-1 base case and a
-  BL-3 model) and the math-library survey is recorded in `research/notes/`. The
-  SymPy differential check found and fixed a wide-matrix SVD defect.
-- Name clearance recorded in `NAME-CLEARANCE.md`: the brand stays, packages ship
-  as `@gimbal-llm/*` and `gimbal-steer` because the bare names are taken.
+- RQ7: pre-registration, 40-prompt set with manifest, pinned Gemma-2-2B-IT
+  revision/tokenizer hashes, and a committed synthetic scorer fixture.
+- Docs site on GitHub Pages, built with no runtime dependencies; CI covers Node
+  20/22 and Python 3.11.
+- Phase 0 spikes: two Bend laws pass the default checker; the math-library survey
+  and the SymPy differential check are recorded in `research/notes/`.
 
 **Not built**
 
-- `python/gimbal_lab`, the reference server, `gimbal_bench`.
-- The production Bend 2 law set (BL-1 is proved only on its Boolean base case;
-  BL-3 only on a two-field model) and any Lean proof. The Bend `--verdict` arm
-  needs Lean 4.34 and has not run: its status is **unknown**, not passing.
-- Any real activation backend. **No model has been run.**
+- **Any real activation backend or real Axis Pack.** The pinned Gemma repo is
+  gated; the attempt and its 401 are in `research/notes/gemma-pack-attempt.md`.
+  This is the gate on Phase 1.
+- Neuronpedia adapter, `gimbal sweep`, `gimbal bench`, the reference server.
+- Safetensors packs: JSON is the current contract and the roadmap should say so
+  until the binary format lands.
+- The production Bend 2 law set and any Lean proof. `--verdict` needs Lean 4.34
+  and has not run: its status is **unknown**, not passing.
 
-**Phase 0 exit criteria:** CI green and docs live are met; the Bend feasibility
-spike is done for the discrete fragments; the remaining criterion is a first
-external contributor PR, which needs outreach rather than code.
+**Phase 0 exit criteria:** CI green and docs live are met; the remaining
+criterion is a first external contributor PR, which needs outreach rather than
+code.
 
-## Phase 1 — axes and measurement (next)
+## Phase 1 — axes and measurement (current)
 
-- Neuronpedia backend and a real Axis Pack built end to end on a small open model.
-- Axis Lab: discovery (diffmean, PCA, GEV), stability by bootstrap, sign gauge.
-- Run records and the first sweeps.
+- **Done in tooling:** capture/extract, pack hashes, κ, σ calibration, stability,
+  run records, metrics, verify/diff/replay, RQ7 prereg and scorer.
+- **Next:** build one real pack on Gemma-2-2B-IT (needs HF access and
+  `transformers >= 4.38`), then the activation path, then the RQ7 pilot.
+- **Not started:** Neuronpedia, sweeps, Cockpit Axes rail, bench harness, RQ1/RQ3.
 
-Exit: a pack built and used on a real model, with κ and stability reported, and
-one externally contributed pack.
+Exit: a pack built and used on a real model, with κ and stability reported, RQ7
+reported, and one externally contributed pack.
 
 ## Phase 2 — measured, lawful control
 
