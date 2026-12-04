@@ -12,8 +12,8 @@ importers:
         specifier: ^22.10.2
         version: 22.20.7
       marked:
-        specifier: ^15.0.4
-        version: 15.0.12
+        specifier: ^18.2.1
+        version: 18.2.1
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
@@ -58,9 +58,9 @@ packages:
   '@types/node@22.20.7':
     resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
 
-  marked@15.0.12:
-    resolution: {integrity: sha512-8dD6FusOQSrpv9Z1rdNMdlSgQOIP880DHqnohobOmYLElGEqAL/JvxvuxZO16r4HtjTlfPRDC1hbvxC9dPN2nA==}
-    engines: {node: '>= 18'}
+  marked@18.2.1:
+    resolution: {integrity: sha512-ii4bxCTCqqwpT86XZWgJNs+ZnAIZksmLGYMViWA7PDIXYIeNo1x6cDdX3JOip9NM/cI6p8z57FxliACboTruMA==}
+    engines: {node: '>= 20'}
     hasBin: true
 
   typescript@5.9.3:
@@ -77,7 +77,7 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
-  marked@15.0.12: {}
+  marked@18.2.1: {}
 
   typescript@5.9.3: {}
 
