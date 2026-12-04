@@ -273,6 +273,7 @@ def build_report(
     runs: int = 10_000,
     seed: int = 17,
     threshold: float = 0.10,
+    note: str | None = None,
 ) -> dict[str, Any]:
     scored = score_records(records, prompts)
     summaries = summarise(scored)
@@ -285,7 +286,7 @@ def build_report(
         fluency_ok = treatment_fluency <= baseline_fluency
     decision = decide(comparison, fluency_ok=fluency_ok, threshold=threshold)
 
-    return {
+    report: dict[str, Any] = {
         "method": {
             "scoring": "keyword rubric: issue, fix and severity must all match; arm is not an input to scoring",
             "unit": "one generation; bootstrap resamples prompt families",
@@ -336,14 +337,20 @@ def build_report(
             "the scorer is blind to arm, but the sample order is not randomized by this tool",
         ],
     }
+    if note is not None:
+        report["note"] = note
+    return report
 
 
-def _load_records(path: str | Path) -> list[Mapping[str, Any]]:
+def _load_records(path: str | Path) -> tuple[list[Mapping[str, Any]], str | None]:
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     records = document.get("records") if isinstance(document, dict) else document
     if not isinstance(records, list):
         raise ValueError("records file needs a records list")
-    return records
+    note = document.get("note") if isinstance(document, dict) else None
+    if note is not None and not isinstance(note, str):
+        raise ValueError("records file note must be a string")
+    return records, note
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -356,11 +363,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        records, note = _load_records(args.records)
         report = build_report(
-            _load_records(args.records),
+            records,
             load_prompts(args.prompts),
             runs=args.runs,
             seed=args.seed,
+            note=note,
         )
     except (ValueError, OSError, json.JSONDecodeError) as error:
         sys.stderr.write(f"scoring: {error}\n")

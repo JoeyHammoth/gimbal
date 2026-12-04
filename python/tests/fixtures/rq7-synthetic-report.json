@@ -1,0 +1,106 @@
+{
+  "method": {
+    "scoring": "keyword rubric: issue, fix and severity must all match; arm is not an input to scoring",
+    "unit": "one generation; bootstrap resamples prompt families",
+    "baseline": "prompt-compiled",
+    "treatment": "activation",
+    "threshold_relative": 0.1,
+    "runs": 500,
+    "seed": 5
+  },
+  "arms": [
+    {
+      "arm": "activation",
+      "samples": 4,
+      "prompts": 4,
+      "mean_readout": 1.0,
+      "mean_fluency_delta_ppl": 0.0
+    },
+    {
+      "arm": "prompt-compiled",
+      "samples": 4,
+      "prompts": 4,
+      "mean_readout": 0.0,
+      "mean_fluency_delta_ppl": 0.0
+    }
+  ],
+  "comparison": {
+    "baseline_mean": 0.0,
+    "treatment_mean": 1.0,
+    "difference": 1.0,
+    "relative_lift": Infinity,
+    "ci_low": 1.0,
+    "ci_high": 1.0,
+    "confidence": 0.95,
+    "prompts": 4
+  },
+  "decision": {
+    "verdict": "keep",
+    "reason": "relative lift met the threshold and the interval excludes zero",
+    "fluency_ok": true
+  },
+  "samples": [
+    {
+      "sample_id": "b-boundary-01",
+      "prompt_id": "boundary-01",
+      "arm": "prompt-compiled",
+      "readout": 0.0,
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "t-boundary-01",
+      "prompt_id": "boundary-01",
+      "arm": "activation",
+      "readout": 1.0,
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "b-boundary-02",
+      "prompt_id": "boundary-02",
+      "arm": "prompt-compiled",
+      "readout": 0.0,
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "t-boundary-02",
+      "prompt_id": "boundary-02",
+      "arm": "activation",
+      "readout": 1.0,
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "b-boundary-03",
+      "prompt_id": "boundary-03",
+      "arm": "prompt-compiled",
+      "readout": 0.0,
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "t-boundary-03",
+      "prompt_id": "boundary-03",
+      "arm": "activation",
+      "readout": 1.0,
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "b-boundary-04",
+      "prompt_id": "boundary-04",
+      "arm": "prompt-compiled",
+      "readout": 0.0,
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "t-boundary-04",
+      "prompt_id": "boundary-04",
+      "arm": "activation",
+      "readout": 1.0,
+      "fluency_delta_ppl": 0.0
+    }
+  ],
+  "limitations": [
+    "keyword rubrics reward term use, not review quality",
+    "one model, one pack, one prompt set: a pilot cannot promote the claim above E2",
+    "the scorer is blind to arm, but the sample order is not randomized by this tool"
+  ],
+  "note": "Synthetic fixture: no model was run. Outputs are hand-written to exercise the scorer's keep path; they are not results."
+}
