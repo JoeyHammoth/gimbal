@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ["docs/**", "packages/cockpit/**", "scripts/**", "README.md"]
+    paths: ["docs/product/**", "scripts/build-site.mjs", "scripts/assets/**", "scripts/serve-site.mjs"]
 
 permissions:
   contents: read
@@ -24,7 +24,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      # The site renders product docs from Markdown only; the packages are not
+      # needed and the project documents under docs/ are not published.
       - run: pnpm site
       - name: Links stay inside the site
         run: |

@@ -6,14 +6,18 @@
  * browser: the import map under the Pages sub-path, the element ids `app.ts`
  * looks up, a keyboard-only adjustment, and a visible budget refusal.
  *
- * No npm dependency: it serves `site/`, drives Chrome over the DevTools
- * protocol, and uses the WebSocket client built into Node (Node 22 has it;
- * Node 20 needs the flag, so this script re-execs itself with it once).
- * Assertions are on text a reader can see, never on styling.
+ * The published site no longer hosts the Cockpit (it is product documentation
+ * only), so this stages the built page itself — `packages/cockpit` beside the
+ * core's build output — and serves it under `/gimbal/` exactly as Pages would.
+ *
+ * No npm dependency: it drives Chrome over the DevTools protocol and uses the
+ * WebSocket client built into Node (Node 22 has it; Node 20 needs the flag, so
+ * this script re-execs itself with it once). Assertions are on text a reader
+ * can see, never on styling.
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -34,7 +38,6 @@ if (typeof WebSocket === "undefined") {
 }
 
 const root = path.resolve(import.meta.dirname, "..");
-const siteDir = path.join(root, "site");
 // Pages serves a project site under /<repo>/, so the test uses that prefix:
 // an absolute asset path that works at / would fail here, as it would in
 // production.
@@ -53,14 +56,27 @@ const MIME = new Map([
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 try {
-  await access(path.join(siteDir, "app", "index.html"));
-  await access(path.join(siteDir, "core", "index.js"));
+  await access(path.join(root, "packages", "cockpit", "dist", "app.js"));
+  await access(path.join(root, "packages", "core", "dist", "src", "index.js"));
 } catch {
-  console.error("smoke: no built site; run `pnpm build && node scripts/build-site.mjs` first");
+  console.error("smoke: no built packages; run `pnpm build` first");
   process.exit(1);
 }
 
-/** Static server for `site/`, mounted at PREFIX, mirroring GitHub Pages. */
+// Stage the page the way the old site did: `app/` holds the Cockpit's HTML and
+// its compiled modules, `core/` holds the core build the import map names.
+const staging = await mkdtemp(path.join(tmpdir(), "gimbal-cockpit-site-"));
+const siteDir = path.join(staging, "site");
+const appDir = path.join(siteDir, "app");
+const coreDir = path.join(siteDir, "core");
+await mkdir(appDir, { recursive: true });
+await mkdir(coreDir, { recursive: true });
+await cp(path.join(root, "packages", "cockpit", "index.html"), path.join(appDir, "index.html"));
+await cp(path.join(root, "packages", "cockpit", "styles.css"), path.join(appDir, "styles.css"));
+await cp(path.join(root, "packages", "cockpit", "dist"), appDir, { recursive: true });
+await cp(path.join(root, "packages", "core", "dist", "src"), coreDir, { recursive: true });
+
+/** Static server for the staged page, mounted at PREFIX like GitHub Pages. */
 const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1").pathname);
   if (!pathname.startsWith(`${PREFIX}/`)) {
@@ -380,4 +396,5 @@ try {
   chrome?.kill("SIGKILL");
   server.close();
   await rm(profile, { recursive: true, force: true }).catch(() => {});
+  await rm(staging, { recursive: true, force: true }).catch(() => {});
 }
