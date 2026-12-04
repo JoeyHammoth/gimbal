@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+dist-test/
+site/
+*.tsbuildinfo
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Tool state
+.freebuff/
+
+# Editor and OS noise
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Research artifacts that must never be committed (see docs/06)
+research/datasets/cache/
+research/results/large/

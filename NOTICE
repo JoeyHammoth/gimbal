@@ -1,0 +1,43 @@
+Gimbal
+Copyright 2026 Joey Hammoth
+
+This product includes software developed at the Gimbal project
+(https://github.com/JoeyHammoth/gimbal).
+
+---
+
+## Required attributions
+
+Gimbal reuses **no source code** from prior art. This notice exists because the
+project's research documents read and cite an MIT-licensed radial-knob steering
+prototype, and because MIT requires the notice to travel with any code that *is*
+later reused. If any file is copied from that project, its original header is kept
+and the file is listed in `THIRD_PARTY_NOTICES.md`.
+
+    Copyright (c) the contributors of the radial-knob steering prototype
+    Licensed under the MIT License. The full text is reproduced in
+    THIRD_PARTY_NOTICES.md.
+
+The reading of that prototype is archived in `docs/prior-art.md`. It is input
+material for the research pass, not a specification for Gimbal, and it is not part
+of the shipped library.
+
+---
+
+## Third-party works cited
+
+The research documents cite published papers, tools and platforms by name and URL.
+Citations are scholarship, not incorporation: no cited code is vendored, bundled or
+redistributed in this repository. See `docs/01-research-synthesis.md` §8 for the
+full reference list and `docs/10-math-libraries-survey.md` for the libraries
+evaluated and the reasons they are or are not used.
+
+## Licenses of this repository
+
+- Code (`packages/`, `scripts/`, `.github/`): Apache License 2.0, see `LICENSE`.
+- Documents (`docs/`, `README.md`, `ROADMAP.md`) and research artifacts
+  (`research/`): CC BY 4.0.
+- Axis Packs published by the project: the license of the base model and its
+  training data, recorded in each pack's manifest. No pack is published without
+  that field.
+- The name and logo: see `TRADEMARK.md`.
