@@ -1,6 +1,6 @@
 # Prior art — a radial-knob steering prototype
 
-> **Archived input material**, kept for provenance, citation and contrast. It describes a different, MIT-licensed project; Gimbal reuses no code from it. The MIT notice and copyright line live in [`NOTICE`](../NOTICE), and this reading is summarised in [01](01-research-synthesis.md). Read it as a source, not as a specification for Gimbal.
+> **Archived input material**, kept for provenance, citation and contrast. It describes a different, MIT-licensed project; Gimbal reuses no code from it. The MIT notice and copyright line live in `NOTICE` at the repository root, and this reading is summarised in [01](01-research-synthesis.md). Read it as a source, not as a specification for Gimbal.
 
 A working map of this codebase, centred on how a gesture becomes a steering signal, how that signal is decomposed into independently adjustable dimensions, and how the text comes back re-composed. Each feature is given as _what it is → the code that does it → the mechanism → the math underneath_, so the system can be extended rather than merely admired.
 
