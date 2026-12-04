@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { budgetOf, gramReport, orthogonalize, programId, renderPrompt } from "@gimbal/core";
+import { demoPack, describeTerms, programFromPanel } from "../src/instrument.js";
+
+test("the demo pack is deterministic and carries a real gimbal lock", () => {
+  const first = demoPack();
+  const second = demoPack();
+  assert.deepEqual(
+    first.axes.map((axis) => Array.from(axis.direction)),
+    second.axes.map((axis) => Array.from(axis.direction)),
+  );
+  assert.match(first.model, /synthetic/);
+
+  const report = gramReport(first);
+  assert.ok(report.warning !== null, "the demo pack must warn about its lock");
+  assert.ok(report.kappa > 10);
+});
+
+test("an empty panel is an empty program, not an error", () => {
+  const pack = demoPack();
+  const program = programFromPanel({ pack, coefficients: new Map(), locks: new Set(), order: [] });
+  assert.deepEqual(program.terms, []);
+  assert.equal(describeTerms(program), "no steering");
+});
+
+test("slider values compile to ticks and a stable id", () => {
+  const pack = demoPack();
+  const state = {
+    pack,
+    coefficients: new Map([
+      ["terse", 0.8],
+      ["caution", 0.5],
+    ]),
+    locks: new Set(["caution"]),
+    order: ["caution", "terse"],
+  };
+  const program = programFromPanel(state);
+  assert.equal(program.terms.length, 2);
+  assert.deepEqual(program.locks, ["caution"]);
+  assert.equal(programId(program), programId(programFromPanel(state)));
+
+  // Order in the coefficient map cannot matter; only the reported order can.
+  const reordered = programFromPanel({
+    ...state,
+    coefficients: new Map([
+      ["caution", 0.5],
+      ["terse", 0.8],
+    ]),
+  });
+  assert.equal(programId(reordered), programId(program));
+  // Canonical order sorts by axis, not by the order the sliders were moved.
+  assert.equal(describeTerms(program), "caution 4t  terse 6t");
+});
+
+test("the panel's numbers agree with the core's budget and prompt render", () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.5]]),
+    locks: new Set(),
+    order: ["terse"],
+  });
+  const budget = budgetOf(program, pack, { meanNorm: 1, maxBudgetFrac: 1.5 });
+  assert.ok(Math.abs(budget.worst - 0.5) < 1e-12);
+  assert.equal(budget.over, false);
+  assert.match(renderPrompt(program, pack).text, /terse: \+0.5/);
+});
+
+test("orthogonalizing the panel's pack reduces the lock and reports the cost", () => {
+  const pack = demoPack();
+  const before = gramReport(pack);
+  const result = orthogonalize(pack, { order: ["caution", "terse"], locks: ["caution"] });
+  assert.ok(result.kappaBefore > result.kappaAfter);
+  const warm = result.reports.find((entry) => entry.id === "warm");
+  assert.ok(warm !== undefined);
+  assert.ok(warm.removedFraction > 0.2, "warm must lose a large share, visibly");
+  assert.ok(result.reports.every((entry) => entry.collateral <= 1 && entry.collateral >= 0));
+  assert.ok(before.warning !== null);
+});

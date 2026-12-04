@@ -13,8 +13,9 @@ site/
 .env.*
 !.env.example
 
-# Tool state
+# Tool state and local agent skills
 .freebuff/
+.agents/
 
 # Editor and OS noise
 .DS_Store

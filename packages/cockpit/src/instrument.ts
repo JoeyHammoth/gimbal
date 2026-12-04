@@ -1,0 +1,113 @@
+/**
+ * The Cockpit's instrument logic, kept free of the DOM.
+ *
+ * A seam for testability: the pack, the program compiled from slider values and
+ * the one-line description are pure functions, so they can be checked in Node
+ * without a browser. `app.ts` only touches the document.
+ */
+import {
+  canonicalize,
+  packHash,
+  term,
+  type Axis,
+  type AxisPack,
+  type Program,
+} from "@gimbal/core";
+
+/** Deterministic demo pack: a synthetic stand-in, labelled as such in the UI. */
+export function demoPack(): AxisPack {
+  let seed = 0x9e3779b9;
+  const random = (): number => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return ((seed >>> 0) % 100000) / 100000;
+  };
+
+  const make = (id: string, sigma: number, blend: number[]): Axis => {
+    const direction = new Float64Array(8);
+    for (let i = 0; i < 8; i += 1) direction[i] = random() - 0.5 + (blend[i] ?? 0);
+    const length = Math.sqrt(Array.from(direction).reduce((sum, value) => sum + value * value, 0));
+    for (let i = 0; i < 8; i += 1) direction[i]! /= length;
+    return { id, label: id, layer: 20, direction, sigma };
+  };
+
+  const axes: Axis[] = [
+    make("terse", 1.0, [0, 0, 0, 0, 0, 0, 0, 0]),
+    make("caution", 0.85, [0, 1, 0, 0, 0, 0, 0, 0]),
+    make("formal", 1.25, [0, 0, 0, 1, 0, 0, 0, 0]),
+    make("sycophancy", 0.6, [0, 0, 0, 0, 1, 0, 0, 0]),
+    make("warm", 0.9, [1.2, -0.6, 0.9, 0.3, -0.2, 0.5, 0.1, -0.4]),
+  ];
+
+  // `hedging` is built from `warm` plus a small perturbation, so the panel
+  // shows a real gimbal lock (about 10°) instead of a flattering one.
+  const warm = axes.find((axis) => axis.id === "warm")!;
+  const hedging = new Float64Array(8);
+  for (let i = 0; i < 8; i += 1) hedging[i] = warm.direction[i]! + 0.2 * (random() - 0.5);
+  const hedgingLength = Math.sqrt(
+    Array.from(hedging).reduce((sum, value) => sum + value * value, 0),
+  );
+  for (let i = 0; i < 8; i += 1) hedging[i]! /= hedgingLength;
+  axes.push({ id: "hedging", label: "hedging", layer: 20, direction: hedging, sigma: 0.7 });
+
+  return {
+    format: "gimbal-1",
+    id: "demo/synthetic",
+    model: "demo-pack (synthetic, no model)",
+    layer: 20,
+    license: "Apache-2.0 (synthetic)",
+    axes,
+  };
+}
+
+export interface PanelState {
+  readonly pack: AxisPack;
+  readonly coefficients: ReadonlyMap<string, number>;
+  readonly locks: ReadonlySet<string>;
+  readonly order: readonly string[];
+}
+
+/** Compile the panel's sliders into a canonical program. */
+export function programFromPanel(state: PanelState): Program {
+  const terms = state.pack.axes
+    .map((axis) => {
+      const value = state.coefficients.get(axis.id) ?? 0;
+      if (value === 0) return null;
+      return term({
+        op: "add",
+        axis: axis.id,
+        c: value,
+        layers: { from: axis.layer, to: axis.layer },
+      });
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+  return canonicalize({
+    v: 1,
+    pack: packHash(state.pack),
+    order: state.order,
+    locks: [...state.locks].filter((id) => state.order.includes(id)),
+    terms,
+    metric: "euclid",
+  });
+}
+
+/** One line per applied term, for the "Applied" readout. */
+export function describeTerms(program: Program): string {
+  if (program.terms.length === 0) return "no steering";
+  return program.terms
+    .map((entry) => {
+      switch (entry.op) {
+        case "add":
+          return `${entry.axis} ${entry.c}t`;
+        case "rot":
+          return `rot(${entry.a}, ${entry.b}, ${entry.angleDeg}°)`;
+        case "clamp":
+          return `clamp(${entry.axis}, ${entry.lo}t..${entry.hi}t)`;
+        default:
+          return `${entry.op}(${entry.axis})`;
+      }
+    })
+    .join("  ");
+}

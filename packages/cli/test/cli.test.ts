@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import path from "node:path";
+import { EXIT, main } from "../src/index.js";
+
+// dist/test -> dist -> packages/cli -> packages -> repository root
+const examples = path.resolve(
+  import.meta.dirname,
+  "..",
+  "..",
+  "..",
+  "..",
+  "examples",
+  "review-bot",
+);
+const pack = path.join(examples, "pack.json");
+const observations = path.join(examples, "observations.json");
+const steerFile = path.join(examples, "review-bot.steer.yaml");
+
+test("no arguments prints help and reports a usage error", async () => {
+  assert.equal(await main([]), EXIT.usage);
+});
+
+test("version and help succeed", async () => {
+  assert.equal(await main(["version"]), EXIT.ok);
+  assert.equal(await main(["help"]), EXIT.ok);
+});
+
+test("an unknown command is a usage error", async () => {
+  assert.equal(await main(["frobnicate"]), EXIT.usage);
+  assert.equal(await main(["axes"]), EXIT.usage);
+});
+
+test("a missing pack is a usage error, not a crash", async () => {
+  assert.equal(await main(["axes", "check", "does-not-exist.json"]), EXIT.usage);
+});
+
+test("axes ortho with a lock succeeds and removes the parallel component", async () => {
+  assert.equal(
+    await main(["axes", "ortho", pack, "--order", "caution,terse,formal", "--lock", "caution"]),
+    EXIT.ok,
+  );
+});
+
+test("axes check fails conformance on the example pack", async () => {
+  // The example pack carries a real gimbal lock: kappa is over the default policy.
+  assert.equal(await main(["axes", "check", pack]), EXIT.conformance);
+  // A looser policy passes, which proves the check is the policy and not a guess.
+  assert.equal(await main(["axes", "check", pack, "--max-kappa", "1000"]), EXIT.ok);
+});
+
+test("check validates a .steer file against its pack", async () => {
+  assert.equal(
+    await main(["check", steerFile, "--pack", pack, "--mean-norm", "1"]),
+    EXIT.ok,
+  );
+});
+
+test("matrix estimates a response matrix and names the dead knob", async () => {
+  assert.equal(await main(["matrix", observations, "--json"]), EXIT.ok);
+});
+
+test("solve reaches a reachable target and refuses an unreachable one", async () => {
+  assert.equal(
+    await main(["solve", observations, "--target", "terse=0.8,formal=0.2"]),
+    EXIT.ok,
+  );
+  // `warm` is a dead knob: no control can move it far, so the target is out of reach.
+  assert.equal(await main(["solve", observations, "--target", "warm=1"]), EXIT.conformance);
+});
+
+test("an unknown target axis is a usage error", async () => {
+  assert.equal(await main(["solve", observations, "--target", "nope=1"]), EXIT.usage);
+});
+
+test("steer compiles a program and enforces the budget", async () => {
+  assert.equal(await main(["steer", "+0.8σ terse", "--pack", pack]), EXIT.ok);
+  // A coefficient far above the budget is a coded failure, not a silent clamp.
+  assert.equal(await main(["steer", "+8σ terse", "--pack", pack]), EXIT.failure);
+});

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gimbal Cockpit</title>
+    <meta
+      name="description"
+      content="An instrument panel for lawful steering: calibrated axes, a measured Gram matrix, a norm budget and a text renderer."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      { "imports": { "@gimbal/core": "../core/index.js" } }
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the panel</a>
+
+    <header class="bar">
+      <div class="bar-title">
+        <strong>gimbal</strong>
+        <span class="muted">cockpit</span>
+      </div>
+      <div class="bar-item">
+        <span class="label">program</span>
+        <code id="program-id">—</code>
+      </div>
+      <div class="bar-item grow">
+        <span class="label">budget</span>
+        <div class="budget"><div id="budget-bar" class="budget-fill"></div></div>
+        <code id="budget-text">0.00 / 0.00</code>
+      </div>
+      <a class="bar-link" href="../docs/index.html">docs</a>
+    </header>
+
+    <main id="main" class="panel">
+      <section class="zone axes-rail" aria-labelledby="axes-title">
+        <h2 id="axes-title">Axes</h2>
+        <p class="hint">
+          Coefficients are in σ-units, so <code>+0.8</code> is one push on any axis. Lock
+          what you must not break.
+        </p>
+        <div id="axes" class="axes"></div>
+        <div class="rail-actions">
+          <button id="ortho" type="button" class="button">Orthogonalize</button>
+          <button id="mode" type="button" class="button ghost">modified-gs</button>
+          <button id="load-repo" type="button" class="button ghost">reset</button>
+        </div>
+      </section>
+
+      <section class="zone editor" aria-labelledby="editor-title">
+        <h2 id="editor-title">Program</h2>
+        <p class="hint">
+          The controls above compile to text; the text is the file you commit. Both are the
+          same program.
+        </p>
+        <pre id="controls" class="controls" aria-live="polite"></pre>
+        <label class="sr-label" for="prompt">Prompt to steer</label>
+        <textarea id="prompt" class="prompt" rows="4"></textarea>
+        <div class="editor-foot">
+          <span id="note" class="note"></span>
+          <button id="export" type="button" class="button">Export .steer.yaml</button>
+        </div>
+      </section>
+
+      <section class="zone inspector" aria-labelledby="inspector-title">
+        <h2 id="inspector-title">Inspector</h2>
+        <div class="readouts">
+          <div class="readout">
+            <span class="label">kappa</span>
+            <code id="kappa">—</code>
+          </div>
+          <div class="readout">
+            <span class="label">closest pair</span>
+            <code id="angle">—</code>
+          </div>
+          <div class="readout">
+            <span class="label">text coverage</span>
+            <code id="coverage">—</code>
+          </div>
+        </div>
+        <h3>Gram matrix</h3>
+        <canvas id="heatmap" class="heatmap" width="240" height="240"></canvas>
+        <p class="hint">
+          Cosines between axes. Red outlines mark pairs above 0.85: a geometric warning, not
+          a behavioural proof. Behaviour is measured with the response matrix.
+        </p>
+        <h3>Applied</h3>
+        <code id="result" class="result">—</code>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span class="muted">
+        Demo pack is synthetic: no model was run. Numbers are exact where marked, and
+        behavioural claims are never inferred from geometry.
+      </span>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

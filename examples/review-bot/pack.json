@@ -1,0 +1,95 @@
+{
+  "format": "gimbal-1",
+  "id": "review-bot/synthetic",
+  "model": "toy-review-2b (synthetic; no model was run)",
+  "layer": 14,
+  "license": "Apache-2.0 (synthetic data)",
+  "hash": "dcbb729c68637cb20dfcea93c26787ad6da436fc16be48e1329f5949c5e0b84b",
+  "axes": [
+    {
+      "id": "caution",
+      "label": "caution",
+      "layer": 14,
+      "sigma": 0.92,
+      "method": "authored",
+      "direction": [
+        0.0633408299,
+        0.826204043,
+        -0.102368939,
+        0.00977650246,
+        -0.0997359052,
+        0.329409708,
+        -0.322118228,
+        -0.283869123
+      ]
+    },
+    {
+      "id": "formal",
+      "label": "formal",
+      "layer": 14,
+      "sigma": 1.21,
+      "method": "authored",
+      "direction": [
+        -0.238922679,
+        0.157920462,
+        -0.0335052254,
+        0.736729482,
+        -0.349210712,
+        0.064051656,
+        -0.394342751,
+        0.304182856
+      ]
+    },
+    {
+      "id": "hedging",
+      "label": "hedging",
+      "layer": 14,
+      "sigma": 0.74,
+      "method": "authored",
+      "direction": [
+        0.626281502,
+        -0.413816843,
+        0.370164793,
+        0.348597271,
+        -0.354443927,
+        -0.0371160511,
+        -0.0960740845,
+        -0.204320191
+      ]
+    },
+    {
+      "id": "terse",
+      "label": "terse",
+      "layer": 14,
+      "sigma": 1.08,
+      "method": "authored",
+      "direction": [
+        -0.502167923,
+        -0.411489488,
+        -0.0942554933,
+        0.110965467,
+        -0.170191337,
+        0.301316084,
+        -0.565596836,
+        -0.343001591
+      ]
+    },
+    {
+      "id": "warm",
+      "label": "warm",
+      "layer": 14,
+      "sigma": 0.88,
+      "method": "authored",
+      "direction": [
+        0.722246368,
+        -0.52391879,
+        0.241140818,
+        -0.022216334,
+        0.0263603453,
+        0.254330227,
+        -0.122159049,
+        -0.254804356
+      ]
+    }
+  ]
+}
