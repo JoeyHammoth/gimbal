@@ -9,7 +9,8 @@ activations, and **no model has been run**.
 | Module | Guarantee |
 |---|---|
 | `extract.py` | `unit` refuses zero; `gauge_fix` implements G7 (first significant component positive, idempotent); `diffmean` and `pca` return gauge-fixed unit directions, independent of row order |
-| `pack.py` | `gimbal-1` JSON with a hash matching `packHash` in `packages/core/src/axes.ts`, so `gimbal axes check` reads the result |
+| `pack.py` | `gimbal-1` JSON with a hash matching `packHash` in `packages/core/src/axes.ts`; reads verify the stored hash |
+| `calibrate.py` | `sigma` as the projection standard deviation (LA1, same denominator as the core); bootstrap angle spread of a direction |
 | `capture.py` | optional Hugging Face capture through `output_hidden_states`; needs the `[hf]` extra and has not been executed here |
 
 ## Run the tests
@@ -28,6 +29,7 @@ CI runs exactly that in the `lab` job.
   a run record.
 - **No safetensors.** The interchange contract today is JSON; a binary pack
   format needs a version and a core reader first.
-- **No σ-calibration or stability bootstrap yet** (task 1.3, not 1.1–1.2).
+- **No model.** Calibration and stability run on synthetic activations; a real
+  pack still needs a pinned model and a reference corpus.
 - **No claim.** A pack built from synthetic activations must say `synthetic` in
   its id and license, and cannot raise an evidence level.
