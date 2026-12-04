@@ -1,0 +1,66 @@
+# Dependabot. Alerts, security updates and private vulnerability reporting are
+# switched on in repository settings, not here (docs/08 §6.5.1).
+#
+# The Python, Docker and devcontainer entries in docs/08 §6.5.2 arrive with those
+# trees. Adding them before the trees exist produces noise, not coverage.
+version: 2
+
+updates:
+  # JavaScript / TypeScript: pnpm workspace, lockfile at the root.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    labels: ["dependencies", "javascript"]
+    commit-message:
+      prefix: "deps"
+      prefix-development: "deps-dev"
+      include: "scope"
+    groups:
+      npm-dev-minor-patch:
+        applies-to: version-updates
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+      npm-prod-minor-patch:
+        applies-to: version-updates
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # Majors arrive as planned PRs with an ADR and a typecheck, never as a
+      # drive-by bump.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # GitHub Actions: pinned by commit SHA with the tag in a trailing comment, so a
+  # bump is a readable diff. See scripts/pin-actions.mjs.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "04:00"
+      timezone: "Etc/UTC"
+    cooldown:
+      default-days: 7
+    labels: ["dependencies", "ci"]
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions-all:
+        applies-to: version-updates
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]

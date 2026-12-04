@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/JoeyHammoth/gimbal/discussions
+    about: How-to, "why does κ…", and open-ended design talk belongs in Discussions.
+  - name: Report a vulnerability
+    url: https://github.com/JoeyHammoth/gimbal/security/advisories/new
+    about: Never open a public issue for a vulnerability, including a budget or clamp bypass.
+  - name: Code of conduct report
+    url: https://github.com/JoeyHammoth/gimbal/blob/main/CODE_OF_CONDUCT.md
+    about: Report privately; see the reporting section for the channels.
+  - name: Docs and specification
+    url: https://joeyhammoth.github.io/gimbal/
+    about: The specification, the mathematics, the research program and the roadmap.

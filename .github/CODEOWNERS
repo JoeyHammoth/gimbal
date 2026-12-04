@@ -1,0 +1,20 @@
+# Review ownership. Matched top to bottom; the last match wins.
+# Two approvals are required where a change could weaken a guarantee.
+
+*                       @JoeyHammoth
+
+# The algebra and the guarantees: a change here can silently remove a law.
+/packages/core/         @JoeyHammoth
+/laws/                  @JoeyHammoth
+
+# Evidence integrity: no self-approval of a pre-registration.
+/research/              @JoeyHammoth
+/docs/09-lawful-steering-specification.md @JoeyHammoth
+
+# Safety rail and secret handling.
+/packages/core/src/budget.ts @JoeyHammoth
+/packages/core/src/steer.ts  @JoeyHammoth
+
+# CI, releases and the site: least privilege lives here.
+/.github/               @JoeyHammoth
+/scripts/               @JoeyHammoth

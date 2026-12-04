@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: "If you use Gimbal in research, cite it as below. Cite the version you ran, not a floating branch."
+title: "Gimbal: lawful steering for language models"
+abstract: >-
+  Gimbal is a library, a CLI and an instrument panel for steering language models
+  with structure: calibrated axes, a measured Gram matrix and condition number,
+  orthogonalization with locks, a norm budget, and a steering program whose
+  guarantees are laws with named witnesses. This entry describes the software.
+  Empirical results belong in the papers listed in `docs/01-research-synthesis.md`
+  or in a pre-registration under `research/prereg/`, not here.
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/JoeyHammoth/gimbal"
+url: "https://joeyhammoth.github.io/gimbal/"
+version: "0.1.0"
+date-released: "2026-12-05"
+authors:
+  - family-names: "Putradi"
+    given-names: "James Nikolas"
+    alias: "JoeyHammoth"
+keywords:
+  - activation steering
+  - interpretability
+  - linear algebra
+  - control
+  - reproducibility
+identifiers:
+  - type: url
+    value: "https://github.com/JoeyHammoth/gimbal"
+    description: "Source repository"
+preferred-citation:
+  type: generic
+  title: "Gimbal documents: lawful steering specification"
+  authors:
+    - family-names: "Putradi"
+      given-names: "James Nikolas"
+  year: 2026
+  notes: >-
+    The specification lives in `docs/09-lawful-steering-specification.md`.
+    Cite the specific document and section you rely on.

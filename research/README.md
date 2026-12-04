@@ -1,0 +1,54 @@
+# Research
+
+This directory holds the research side of Gimbal. The rule from
+[docs/README](../docs/README.md#product-vs-research-split-the-one-rule):
+
+- **Research** lives here and in `labs/`, is feature-flagged in the UI with an
+  evidence badge (E0–E4), and graduates to stable only when its pre-registered
+  experiment clears its promotion gate.
+- Features that fail are **kept, demoted and documented**, never silently removed.
+
+## Nothing here has been run
+
+There are no results yet. No model has been run by this project: the example pack
+in `examples/` is synthetic and says so in its id. A result without its run
+artifacts, seeds and pack hash is not a result.
+
+## Layout
+
+```
+prereg/        pre-registrations, one file per experiment, fixed before it runs
+datasets/      manifests only; data is fetched, never committed, licenses recorded
+notebooks/     analysis
+results/       versioned outputs; large artifacts are pointers, not blobs
+papers/        drafts and published papers
+ledger.yaml    the evidence ledger: one row per claim, with its level and source
+```
+
+## How to add work
+
+1. Copy `prereg/TEMPLATE.yaml` to `prereg/RQn-<slug>.yaml` and fill it in
+   **before** running anything. The research steward cannot approve their own; see
+   [GOVERNANCE](../GOVERNANCE.md).
+2. Run it. Save the artifacts, the seeds, the pack hash and the command.
+3. Write the result in `results/`, including a negative one, and add a row to
+   `ledger.yaml`.
+4. Publish, or record why not.
+
+## What is in scope
+
+The questions in [docs/06](../docs/06-research-program.md): whether
+orthogonal, calibrated, verifiable steering gives measurably better control than
+prompting (RQ1–RQ3, RQ7), whether σ-units are comparable (RQ2), whether
+verification reduces spec-violating output and how often a model games a weak spec
+(RQ5), whether group/representation structure yields cleaner axes (RQ6), and
+whether developers actually steer better with an instrument panel (RQ4, with an
+ethics determination first).
+
+## What is out of scope
+
+- Refusal or safety-behaviour steering, including refusal-direction ablation. See
+  [SECURITY](../SECURITY.md) §steering-misuse policy.
+- Human-subjects work without an ethics determination.
+- Any claim that this project has verified a model. Verification covers the
+  discrete algebra, not neural numerics ([docs/05](../docs/05-formal-verification-bend2.md)).
