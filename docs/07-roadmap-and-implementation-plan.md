@@ -87,11 +87,23 @@ run and no real pack exists.
 - **1.12** pre-registration, 40-prompt set, blind scorer and model revision pin
   are done. The run is **blocked** on steward approval, a real pack hash, and HF
   access (see `research/notes/gemma-pack-attempt.md`).
-- **1.4, 1.6, 1.7, 1.8, 1.9, 1.11** are not started. **1.10** has two spike laws;
-  `--verdict` remains unknown without Lean 4.34.
+- **1.4** the `AxisSource` seam is in `packages/core/src/source.ts`; the
+  Neuronpedia adapter (`python/gimbal_lab/neuronpedia.py`) uploads vectors, calls
+  `steer-chat`, and has a rate-limit meter and backoff. It is tested against
+  recorded fixtures and **has never been called against the live service**; no
+  real response is recorded in the repository.
+- **1.6** `gimbal sweep` summarises measured dose points and marks the Pareto
+  front. The fluency metric still needs a reference model, so no sweep has been
+  measured.
+- **1.9** the RQ1 pilot is pre-registered
+  (`research/prereg/RQ1-diffmean-vs-random.yaml`) with its protocol in the
+  ledger at E0. The prompt set and pack hash are PIN-BEFORE-RUN, so the pilot has
+  not started.
+- **1.7, 1.8, 1.11** are not started. **1.10** has two spike laws; `--verdict`
+  remains unknown without Lean 4.34.
 
 Next by dependency: a real pack (1.1–1.2, needs HF access and a
-`transformers` upgrade), then the activation path (1.4), then RQ7 (1.12).
+`transformers` upgrade), then RQ1's prompt set and RQ7 (1.12).
 
 **Why 1.12 is here and not in Phase 2.** Phase 1 was ordered by dependency — pack, then measurement, then control — which is not the same as ordered by what would falsify the project. RQ7 needs only the pack from 1.1–1.2 and the two backends Phase 0 and Phase 1 already build; the orthogonalizer, the response matrix and the conformance suite are worth building only if the activation arm is not a clear loss against a compiled prompt. Moving the pilot forward costs nothing and buys the decision a phase earlier. It is a reordering, not new scope: the confirmatory RQ7 number still lands in Phase 2 on three models.
 

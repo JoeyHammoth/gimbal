@@ -72,6 +72,11 @@
   witness: "research/prereg/RQ7-prompt-vs-activation.yaml"
   source: "sha256:ab0c712375b45256c408d598dea087d4521473a3737ab9bf4e7e6812b0bbfcc3, registered 2026-12-05 and updated the same day when the prompt set was frozen and the model revision/tokenizer hashes were pinned (see the file's corrections block). This row records a protocol, not evidence; steward approval is still pending and the repository is gated, so the run may not start."
 
+- claim: "A difference-in-means axis moves the behaviour it names more than a norm-matched random direction"
+  level: E0
+  witness: "research/prereg/RQ1-diffmean-vs-random.yaml"
+  source: "sha256:734507b5fa02059cea06d23172eea6f7e5bd62fd8fb6f067dd81bd8b6fe6c6d5, registered 2026-12-05. This row records a protocol, not evidence: pack_hash and the prompt set are PIN-BEFORE-RUN, and steward approval is pending, so the pilot may not start."
+
 - claim: "An instrument panel improves a developer's steering decisions"
   level: E0
   witness: "not measured"

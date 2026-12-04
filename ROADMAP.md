@@ -35,7 +35,8 @@ not: **no model has been run and no real pack exists.**
 - **Any real activation backend or real Axis Pack.** The pinned Gemma repo is
   gated; the attempt and its 401 are in `research/notes/gemma-pack-attempt.md`.
   This is the gate on Phase 1.
-- Neuronpedia adapter, `gimbal sweep`, `gimbal bench`, the reference server.
+- A live Neuronpedia call: the adapter and its `AxisSource` seam exist and are tested against recorded fixtures, but have never run against the hosted service.
+- `gimbal bench` and the reference server.
 - Safetensors packs: JSON is the current contract and the roadmap should say so
   until the binary format lands.
 - The production Bend 2 law set and any Lean proof. `--verdict` needs Lean 4.34
@@ -51,7 +52,7 @@ code.
   run records, metrics, verify/diff/replay, RQ7 prereg and scorer.
 - **Next:** build one real pack on Gemma-2-2B-IT (needs HF access and
   `transformers >= 4.38`), then the activation path, then the RQ7 pilot.
-- **Not started:** Neuronpedia, sweeps, Cockpit Axes rail, bench harness, RQ1/RQ3.
+- **Not started:** a live Neuronpedia run, measured sweeps (the report exists, the fluency metric needs a reference model), Cockpit Axes rail, bench harness, RQ1/RQ3 runs (RQ1 is pre-registered).
 
 Exit: a pack built and used on a real model, with κ and stability reported, RQ7
 reported, and one externally contributed pack.
