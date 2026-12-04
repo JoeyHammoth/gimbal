@@ -4,6 +4,7 @@ import { packHash, type Axis } from "../src/axes.js";
 import { isGimbalError } from "../src/errors.js";
 import {
   axisPackFromSource,
+  parseAxisSourceJson,
   validateProvenance,
   type AxisProvenance,
   type AxisSource,
@@ -64,6 +65,56 @@ test("the pack address does not depend on the order a source returned axes", asy
     { id: "review-bot/gemma-2-2b-it" },
   );
   assert.equal(packHash(right), packHash(left));
+});
+
+const sourceDocument = {
+  provenance: {
+    kind: "neuronpedia",
+    model: "gemma-2-2b-it",
+    revision: "299a8560bedf22ed1c72a8a11e7dce4a7f9f51f8",
+    layer: 14,
+    extraction: "diffmean",
+    license: "gemma-terms",
+  },
+  axes: [{ id: "terse", label: "terse", layer: 14, sigma: 1, direction: [1, 0, 0] }],
+};
+
+test("a source document parses into a source and then a pack", async () => {
+  const parsed = parseAxisSourceJson(sourceDocument);
+  assert.equal(parsed.provenance.kind, "neuronpedia");
+  assert.equal(parsed.provenance.layer, 14);
+
+  const pack = await axisPackFromSource(parsed, { id: "review-bot" });
+  assert.equal(pack.axes.length, 1);
+  assert.equal(pack.model, `gemma-2-2b-it@${String(parsed.provenance.revision)}`);
+  assert.equal(pack.license, "gemma-terms");
+});
+
+test("a source document without provenance is refused", () => {
+  assert.throws(
+    () => parseAxisSourceJson({ axes: [] }),
+    (error: unknown) => {
+      assert.ok(isGimbalError(error));
+      assert.equal(error.code, "GIMBAL_E_PACK");
+      assert.match(error.message, /provenance/);
+      return true;
+    },
+  );
+});
+
+test("a source document with a non-integer layer is refused", () => {
+  assert.throws(
+    () => parseAxisSourceJson({ ...sourceDocument, provenance: { ...sourceDocument.provenance, layer: 14.5 } }),
+    /layer must be an integer/,
+  );
+});
+
+test("a zero direction in a source document is refused at pack build", async () => {
+  const parsed = parseAxisSourceJson({
+    ...sourceDocument,
+    axes: [{ id: "terse", label: "terse", layer: 14, sigma: 1, direction: [0, 0, 0] }],
+  });
+  await assert.rejects(axisPackFromSource(parsed, { id: "review-bot" }), /zero vector/);
 });
 
 test("a source that rejects propagates the failure instead of yielding an empty pack", async () => {

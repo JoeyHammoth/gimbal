@@ -13,6 +13,7 @@ activations, and **no model has been run**.
 | `calibrate.py` | `sigma` as the projection standard deviation (LA1, same denominator as the core); bootstrap angle spread of a direction |
 | `capture.py` | optional Hugging Face capture through `output_hidden_states`; needs the `[hf]` extra and has not been executed here |
 | `neuronpedia.py` | vector upload, `steer-chat`, a 240-request-per-hour meter and retry with backoff; **tested against recorded fixtures only**, never the live API |
+| `fluency.py` | reference-model perplexity and the fractional fluency delta, emitting the sweep document `gimbal sweep` reads; the pure math is tested, `HfReference` has never loaded a model |
 
 ## Run the tests
 
@@ -35,5 +36,8 @@ CI runs exactly that in the `lab` job.
 - **No live hosted calls.** The Neuronpedia adapter's request shape is pinned from
   the docs and replayed from `tests/fixtures/`; a real call needs an API key and
   accepting the model's terms, and no such response is committed.
+- **No reference model.** `fluency.measure_sweep` is exercised against recorded
+  token log-probabilities. A fluency number about a real completion still needs a
+  pinned unsteered model, which nothing here has loaded.
 - **No claim.** A pack built from synthetic activations must say `synthetic` in
   its id and license, and cannot raise an evidence level.

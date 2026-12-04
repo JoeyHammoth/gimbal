@@ -69,11 +69,48 @@ for (const entry of entries) {
   const ids = prompts.map((prompt) => prompt.id);
   if (new Set(ids).size !== ids.length) fail(`${entry.name}: duplicate prompt ids`);
   for (const prompt of prompts) {
+    if (typeof prompt.id !== "string" || prompt.id.length === 0) {
+      fail(`${entry.name}: a prompt has no id`);
+    }
     if (typeof prompt.prompt !== "string" || typeof prompt.code !== "string") {
       fail(`${entry.name}: prompt ${prompt.id} is missing prompt or code`);
     }
     if (typeof prompt.rubric !== "object" || prompt.rubric === null) {
       fail(`${entry.name}: prompt ${prompt.id} is missing a rubric`);
+    }
+    // The RQ1 set is split and axis-tagged; a prompt without either cannot be
+    // used for extraction or scored against the right behaviour.
+    if (document.format === "gimbal-prompts-1") {
+      if (typeof prompt.axis !== "string" || prompt.axis.length === 0) {
+        fail(`${entry.name}: prompt ${prompt.id} has no axis`);
+      }
+      if (prompt.split !== "extraction" && prompt.split !== "evaluation") {
+        fail(`${entry.name}: prompt ${prompt.id} has split ${String(prompt.split)}`);
+      }
+      if (
+        prompt.split === "extraction" &&
+        prompt.class !== "positive" &&
+        prompt.class !== "negative"
+      ) {
+        fail(`${entry.name}: extraction prompt ${prompt.id} has no positive/negative class`);
+      }
+      const rubric = prompt.rubric;
+      if (rubric.kind !== "graded" || !Array.isArray(rubric.signals) || rubric.signals.length === 0) {
+        fail(`${entry.name}: prompt ${prompt.id} needs a graded rubric with signals`);
+      }
+      for (const signal of rubric.signals) {
+        if (typeof signal.term !== "string" || !Number.isFinite(signal.weight)) {
+          fail(`${entry.name}: prompt ${prompt.id} has a malformed rubric signal`);
+        }
+      }
+    }
+  }
+
+  if (typeof manifest["axes"] === "number" && Array.isArray(document.axes)) {
+    if (document.axes.length !== manifest["axes"]) {
+      fail(
+        `${entry.name}: manifest declares ${manifest["axes"]} axes, file has ${document.axes.length}`,
+      );
     }
   }
 

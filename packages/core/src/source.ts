@@ -13,6 +13,7 @@
  */
 import { fail } from "./errors.js";
 import { validatePack, type Axis, type AxisPack } from "./axes.js";
+import { parsePackJson } from "./pack-json.js";
 
 export type AxisSourceKind = "local" | "neuronpedia" | "imported";
 export type AxisExtraction = "diffmean" | "pca" | "gev" | "sae" | "authored" | "imported";
@@ -52,6 +53,18 @@ export interface AxisSource {
   read(): Promise<readonly Axis[]>;
 }
 
+function isMap(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function requiredString(map: Record<string, unknown>, key: string, where: string): string {
+  const value = map[key];
+  if (typeof value !== "string" || value.trim().length === 0) {
+    fail("GIMBAL_E_PACK", `axis source: ${where} must be a non-empty string`);
+  }
+  return value;
+}
+
 /** Refuse provenance that cannot support a reproducible pack. */
 export function validateProvenance(provenance: AxisProvenance): AxisProvenance {
   if (!KINDS.includes(provenance.kind)) {
@@ -73,6 +86,52 @@ export function validateProvenance(provenance: AxisProvenance): AxisProvenance {
     );
   }
   return provenance;
+}
+
+/**
+ * Parse a source document: `{ provenance, axes }`.
+ *
+ * The axes are validated by the pack parser, so a source cannot smuggle in a
+ * non-unit direction or a duplicate id. This function still performs no I/O;
+ * the CLI reads the file and hands the parsed JSON here.
+ */
+export function parseAxisSourceJson(value: unknown): AxisSource {
+  if (!isMap(value)) fail("GIMBAL_E_PACK", "axis source: expected a JSON object");
+  const provenanceValue = value["provenance"];
+  if (!isMap(provenanceValue)) {
+    fail("GIMBAL_E_PACK", "axis source: missing a provenance object");
+  }
+  const layerValue = provenanceValue["layer"];
+  if (typeof layerValue !== "number" || !Number.isInteger(layerValue)) {
+    fail("GIMBAL_E_PACK", "axis source: provenance.layer must be an integer");
+  }
+  const corpusValue = provenanceValue["corpus"];
+  const provenance: AxisProvenance = {
+    kind: requiredString(provenanceValue, "kind", "provenance.kind") as AxisSourceKind,
+    model: requiredString(provenanceValue, "model", "provenance.model"),
+    revision: requiredString(provenanceValue, "revision", "provenance.revision"),
+    layer: layerValue,
+    extraction: requiredString(
+      provenanceValue,
+      "extraction",
+      "provenance.extraction",
+    ) as AxisExtraction,
+    license: requiredString(provenanceValue, "license", "provenance.license"),
+    ...(typeof corpusValue === "string" && corpusValue.length > 0 ? { corpus: corpusValue } : {}),
+  };
+  validateProvenance(provenance);
+
+  // One validation path for directions, sigma and duplicate ids.
+  const pack = parsePackJson({
+    format: "gimbal-1",
+    id: "axis-source",
+    model: `${provenance.model}@${provenance.revision}`,
+    layer: provenance.layer,
+    license: provenance.license,
+    axes: value["axes"],
+  });
+
+  return { provenance, read: async () => pack.axes };
 }
 
 /**

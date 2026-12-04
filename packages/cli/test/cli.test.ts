@@ -52,6 +52,47 @@ test("axes check fails conformance on the example pack", async () => {
   assert.equal(await main(["axes", "check", pack, "--max-kappa", "1000"]), EXIT.ok);
 });
 
+test("axes source records provenance and writes a pack that passes check", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-source-"));
+  try {
+    const sourceFile = path.join(dir, "source.json");
+    writeFileSync(
+      sourceFile,
+      JSON.stringify({
+        provenance: {
+          kind: "local",
+          model: "toy-2b",
+          revision: "abc123",
+          layer: 14,
+          extraction: "pca",
+          license: "Apache-2.0",
+        },
+        axes: [
+          { id: "terse", label: "terse", layer: 14, sigma: 1, direction: [1, 0, 0] },
+          { id: "formal", label: "formal", layer: 14, sigma: 1, direction: [0, 1, 0] },
+        ],
+      }),
+      "utf8",
+    );
+    const output = path.join(dir, "pack.json");
+    assert.equal(
+      await main(["axes", "source", sourceFile, "--id", "test/source", "--out", output]),
+      EXIT.ok,
+    );
+    // The written artifact must be a pack the rest of the CLI accepts as one.
+    assert.equal(await main(["axes", "check", output]), EXIT.ok);
+    assert.equal(await main(["axes", "source", sourceFile, "--json"]), EXIT.ok);
+
+    // Missing provenance is a coded failure; a missing file is a usage error.
+    const broken = path.join(dir, "broken.json");
+    writeFileSync(broken, JSON.stringify({ axes: [] }), "utf8");
+    assert.equal(await main(["axes", "source", broken]), EXIT.failure);
+    assert.equal(await main(["axes", "source", path.join(dir, "missing.json")]), EXIT.usage);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("check validates a .steer file against its pack", async () => {
   assert.equal(
     await main(["check", steerFile, "--pack", pack, "--mean-norm", "1"]),
@@ -174,6 +215,23 @@ test("sweep summarises measured points and marks the Pareto front", async () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("sweep reads the shape the Python fluency harness writes", async () => {
+  // The harness and the CLI meet at this file; a shape change breaks one of them.
+  const fixture = path.resolve(
+    import.meta.dirname,
+    "..",
+    "..",
+    "..",
+    "..",
+    "python",
+    "tests",
+    "fixtures",
+    "sweep-points.json",
+  );
+  assert.equal(await main(["sweep", fixture, "--json"]), EXIT.ok);
+  assert.equal(await main(["sweep", fixture]), EXIT.ok);
 });
 
 test("prompt renders a .steer file for a prompt backend", async () => {

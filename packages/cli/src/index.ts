@@ -19,6 +19,8 @@ import {
   orthogonalize,
   packHash,
   packToJson,
+  axisPackFromSource,
+  parseAxisSourceJson,
   parseGrammar,
   parseObservationsJson,
   parsePackJson,
@@ -134,6 +136,8 @@ COMMANDS
   axes ortho <pack.json>          Orthogonalize with locks (pure preview)
         [--order a,b] [--lock a] [--mode gs|modified-gs|lowdin]
         [--out orthogonalized.json] [--json]
+  axes source <source.json>       Record a source's provenance into a pack
+        [--id name] [--out pack.json] [--json]
   steer "<grammar>"               Compile a steering program
         [--pack pack.json] [--prompt "text"] [--json]
   matrix <observations.json>      Estimate the response matrix M
@@ -285,6 +289,63 @@ async function commandAxesOrtho(args: Args): Promise<number> {
   if (output !== undefined) {
     await writeFile(output, packToJson({ ...result.pack, hash: packHash(result.pack) }), "utf8");
     out(`wrote ${output}`);
+  }
+  return EXIT.ok;
+}
+
+async function commandAxesSource(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  if (file === undefined) throw new UsageError("axes source needs a source.json");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readText(file));
+  } catch {
+    throw new UsageError(`"${file}" is not JSON`);
+  }
+
+  const source = parseAxisSourceJson(parsed);
+  const slug = `${source.provenance.model}@L${source.provenance.layer}`
+    .toLowerCase()
+    .replace(/[^a-z0-9.@-]+/g, "-");
+  const pack = await axisPackFromSource(source, { id: flag(args, "id") ?? slug });
+  const hash = packHash(pack);
+  const output = flag(args, "out");
+  if (output !== undefined) {
+    await writeFile(output, packToJson({ ...pack, hash }), "utf8");
+  }
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        {
+          pack: pack.id,
+          model: pack.model,
+          layer: pack.layer,
+          license: pack.license,
+          provenance: source.provenance,
+          axes: pack.axes.map((axis) => axis.id),
+          hash,
+          out: output ?? null,
+        },
+        null,
+        2,
+      ),
+    );
+    return EXIT.ok;
+  }
+
+  out(`source      ${source.provenance.kind} · ${source.provenance.model}`);
+  out(`revision    ${source.provenance.revision.slice(0, 12)}…`);
+  out(`extraction  ${source.provenance.extraction} at L${source.provenance.layer}`);
+  out(`license     ${source.provenance.license}`);
+  out(`pack        ${pack.id}`);
+  out(`axes        ${pack.axes.length}: ${pack.axes.map((axis) => axis.id).join(", ")}`);
+  out(`hash        sha256:${hash.slice(0, 12)}…`);
+  if (output !== undefined) {
+    out(`wrote       ${output}`);
+    out(`next        gimbal axes check ${output}`);
+  } else {
+    out("note        no --out: nothing was written");
   }
   return EXIT.ok;
 }
@@ -717,7 +778,8 @@ export async function main(argv: readonly string[]): Promise<number> {
       case "axes":
         if (subcommand === "check") return await commandAxesCheck(args);
         if (subcommand === "ortho") return await commandAxesOrtho(args);
-        throw new UsageError("axes needs a subcommand: check or ortho");
+        if (subcommand === "source") return await commandAxesSource(args);
+        throw new UsageError("axes needs a subcommand: check, ortho or source");
       case "steer":
         return await commandSteer(args);
       case "matrix":

@@ -10,6 +10,16 @@ an RFC and a migration note.
 
 ### Added
 
+- The frozen RQ1 contrast prompt set: 288 prompts across 12 axes, composed by
+  `scripts/make-rq1-dataset.mjs` from an authored spec, with a manifest, a
+  dataset-check extension and a CI reproducibility step. The pre-registration
+  now pins its hash.
+- `gimbal axes source <source.json>`: records a source's provenance into a pack,
+  refusing an axis from another layer and writing an artifact `axes check`
+  accepts.
+- `python/gimbal_lab/fluency.py`: perplexity and the fractional fluency delta
+  against an unsteered reference model, emitting the sweep document
+  `gimbal sweep` reads. The math is tested; no reference model was loaded.
 - The `AxisSource` seam in `@gimbal/core`: `AxisProvenance` (source, pinned
   revision, layer, extraction, license, corpus), validated provenance, and
   `axisPackFromSource`, which refuses an axis from another layer and puts the

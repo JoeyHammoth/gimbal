@@ -23,6 +23,9 @@ not: **no model has been run and no real pack exists.**
   writer/reader with hash verification, σ calibration, stability bootstrap, and
   the blind RQ7 scorer. 37 tests. None of it has seen a real model.
 - `packages/cockpit`: a static panel over a synthetic demo pack. 5 tests.
+- RQ1: pre-registration, plus a frozen 288-prompt contrast set (12 axes,
+  disjoint extraction/evaluation snippets) with a manifest and a reproducible
+  generator.
 - RQ7: pre-registration, 40-prompt set with manifest, pinned Gemma-2-2B-IT
   revision/tokenizer hashes, and a committed synthetic scorer fixture.
 - Docs site on GitHub Pages, built with no runtime dependencies; CI covers Node
@@ -52,7 +55,7 @@ code.
   run records, metrics, verify/diff/replay, RQ7 prereg and scorer.
 - **Next:** build one real pack on Gemma-2-2B-IT (needs HF access and
   `transformers >= 4.38`), then the activation path, then the RQ7 pilot.
-- **Not started:** a live Neuronpedia run, measured sweeps (the report exists, the fluency metric needs a reference model), Cockpit Axes rail, bench harness, RQ1/RQ3 runs (RQ1 is pre-registered).
+- **Not started:** a live Neuronpedia run, measured sweeps (the report and the fluency harness exist; no reference model has been loaded), Cockpit Axes rail, bench harness, RQ1/RQ3 runs (RQ1 is pre-registered with a frozen prompt set).
 
 Exit: a pack built and used on a real model, with κ and stability reported, RQ7
 reported, and one externally contributed pack.
