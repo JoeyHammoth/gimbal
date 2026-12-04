@@ -91,11 +91,12 @@ Honest status, December 2026.
 
 | Part | State |
 |---|---|
-| `packages/core` — linalg, Gram/κ, GS/Löwdin with locks, Control IR, `.steer.yaml`, budget, response matrix | **built**, 72 property tests |
-| `packages/cli` — `axes check`, `axes ortho`, `steer`, `matrix`, `solve`, `check`, `prompt`, `init` | **built**, exit codes 0/2/3/4 |
-| `packages/cockpit` — static panel (axes rail, Gram heatmap, budget, text render) | **built**, demo pack only |
+| `packages/core` — linalg, Gram/κ, GS/Löwdin with locks, Control IR, `.steer.yaml`, budget, response matrix, run records, metrics registry, replay plans | **built**, 114 tests |
+| `packages/cli` — `init`, `axes check`, `axes ortho`, `steer`, `matrix`, `solve`, `check`, `prompt`, `run show/verify/diff/replay` | **built**, 21 tests, exit codes 0/2/3/4 |
+| `packages/cockpit` — static panel (axes rail, Gram heatmap, budget, text render) | **built**, 5 tests and a headless-Chrome smoke test; demo pack only |
 | docs site on GitHub Pages | **built** from `docs/` |
-| `python/gimbal_lab`, reference server, `gimbal_bench` | **not built** |
+| `python/gimbal_lab` — capture, diffmean/PCA, G7 gauge, pack hashes, σ, stability, blind scorer | **built as a scaffold**, 37 tests; never run on a model |
+| reference server, `gimbal_bench` | **not built** |
 | Bend 2 laws, Lean proofs | **not built** (sketches in [05](docs/05-formal-verification-bend2.md)) |
 | Any empirical claim about a real model | **not measured.** No model has been run |
 

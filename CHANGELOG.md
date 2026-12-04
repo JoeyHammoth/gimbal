@@ -10,7 +10,19 @@ an RFC and a migration note.
 
 ### Added
 
-- Nothing yet.
+- A headless-Chrome smoke test for the Cockpit (`scripts/smoke-cockpit.mjs`,
+  `pnpm smoke:cockpit`), served under `/gimbal/` as Pages does. It checks the
+  import map, the DOM ids `app.ts` looks up, a keyboard-only adjustment and a
+  visible budget refusal. CI runs it in the `cockpit` job.
+- Dependabot coverage for the Python lab (`pip` at `/python`), with the same
+  seven-day cooldown and a separate security group as npm.
+
+### Fixed
+
+- The Cockpit's axes rail restored focus across a re-render, so a second
+  arrow-key adjustment no longer lands on the page body.
+- The README status table no longer calls `python/gimbal_lab` unbuilt, and its
+  test counts match the suites (114 core, 21 CLI, 5 Cockpit, 37 Python).
 
 ## [0.1.0] — 2026-12-05
 

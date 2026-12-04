@@ -1,0 +1,383 @@
+#!/usr/bin/env node
+/**
+ * Headless-Chrome smoke test for the built Cockpit (issue #17).
+ *
+ * The unit tests cover `instrument.ts`; this covers what only breaks in a
+ * browser: the import map under the Pages sub-path, the element ids `app.ts`
+ * looks up, a keyboard-only adjustment, and a visible budget refusal.
+ *
+ * No npm dependency: it serves `site/`, drives Chrome over the DevTools
+ * protocol, and uses the WebSocket client built into Node (Node 22 has it;
+ * Node 20 needs the flag, so this script re-execs itself with it once).
+ * Assertions are on text a reader can see, never on styling.
+ */
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+// Node 20 ships WebSocket behind a flag; Node 22 has it on by default.
+// Re-exec once rather than require a particular invocation from the caller.
+if (typeof WebSocket === "undefined" && process.env.GIMBAL_SMOKE_REEXEC !== "1") {
+  const child = spawnSync(
+    process.execPath,
+    ["--experimental-websocket", import.meta.filename, ...process.argv.slice(2)],
+    { stdio: "inherit", env: { ...process.env, GIMBAL_SMOKE_REEXEC: "1" } },
+  );
+  process.exit(child.status ?? 1);
+}
+if (typeof WebSocket === "undefined") {
+  console.error("smoke: this Node has no WebSocket; use Node >= 22 or --experimental-websocket");
+  process.exit(1);
+}
+
+const root = path.resolve(import.meta.dirname, "..");
+const siteDir = path.join(root, "site");
+// Pages serves a project site under /<repo>/, so the test uses that prefix:
+// an absolute asset path that works at / would fail here, as it would in
+// production.
+const PREFIX = "/gimbal";
+const PAGE = `${PREFIX}/app/index.html`;
+
+const MIME = new Map([
+  [".html", "text/html; charset=utf-8"],
+  [".js", "text/javascript; charset=utf-8"],
+  [".css", "text/css; charset=utf-8"],
+  [".json", "application/json; charset=utf-8"],
+  [".svg", "image/svg+xml"],
+  [".map", "application/json; charset=utf-8"],
+]);
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+try {
+  await access(path.join(siteDir, "app", "index.html"));
+  await access(path.join(siteDir, "core", "index.js"));
+} catch {
+  console.error("smoke: no built site; run `pnpm build && node scripts/build-site.mjs` first");
+  process.exit(1);
+}
+
+/** Static server for `site/`, mounted at PREFIX, mirroring GitHub Pages. */
+const server = createServer(async (request, response) => {
+  const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1").pathname);
+  if (!pathname.startsWith(`${PREFIX}/`)) {
+    response.writeHead(404, { "content-type": "text/plain" }).end("not found");
+    return;
+  }
+  const relative = pathname.slice(PREFIX.length + 1).replace(/\/$/, "/index.html");
+  const file = path.resolve(siteDir, relative);
+  if (file !== siteDir && !file.startsWith(`${siteDir}${path.sep}`)) {
+    response.writeHead(403, { "content-type": "text/plain" }).end("forbidden");
+    return;
+  }
+  try {
+    const body = await readFile(file);
+    response.writeHead(200, {
+      "content-type": MIME.get(path.extname(file)) ?? "application/octet-stream",
+    });
+    response.end(body);
+  } catch {
+    response.writeHead(404, { "content-type": "text/plain" }).end("not found");
+  }
+});
+
+const port = await new Promise((resolve, reject) => {
+  server.once("error", reject);
+  server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+});
+
+async function findChrome() {
+  const candidates = [
+    process.env.CHROME,
+    process.env.CHROME_PATH,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string" || candidate === "") continue;
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {
+      // try the next one
+    }
+  }
+  throw new Error("no Chrome or Chromium found; set CHROME to its executable path");
+}
+
+/** The DevTools port Chrome writes once it is listening. */
+async function readDevtoolsPort(profileDir) {
+  const file = path.join(profileDir, "DevToolsActivePort");
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    try {
+      const [portLine] = (await readFile(file, "utf8")).trim().split("\n");
+      if (portLine !== undefined && portLine !== "") return Number(portLine);
+    } catch {
+      // not written yet
+    }
+    await delay(100);
+  }
+  throw new Error("Chrome did not open a DevTools port");
+}
+
+/** Minimal DevTools client: request/response plus the events the test needs. */
+class Devtools {
+  #socket;
+  #next = 1;
+  #pending = new Map();
+  exceptions = [];
+  consoleErrors = [];
+
+  static async open(url) {
+    const socket = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", reject, { once: true });
+    });
+    return new Devtools(socket);
+  }
+
+  constructor(socket) {
+    this.#socket = socket;
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id !== undefined) {
+        const pending = this.#pending.get(message.id);
+        if (pending === undefined) return;
+        this.#pending.delete(message.id);
+        if (message.error !== undefined) pending.reject(new Error(message.error.message));
+        else pending.resolve(message.result);
+        return;
+      }
+      if (message.method === "Runtime.exceptionThrown") {
+        const details = message.params.exceptionDetails;
+        this.exceptions.push(details?.exception?.description ?? details?.text ?? "uncaught exception");
+      }
+      if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
+        this.consoleErrors.push(
+          message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" "),
+        );
+      }
+    });
+  }
+
+  send(method, params = {}) {
+    const id = this.#next;
+    this.#next += 1;
+    return new Promise((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject });
+      this.#socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate(expression) {
+    const { result, exceptionDetails } = await this.send("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (exceptionDetails !== undefined) {
+      throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    }
+    return result.value;
+  }
+
+  close() {
+    this.#socket.close();
+  }
+}
+
+async function waitFor(devtools, expression, predicate, label, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  while (Date.now() < deadline) {
+    try {
+      last = await devtools.evaluate(expression);
+    } catch {
+      last = undefined;
+    }
+    if (predicate(last)) return last;
+    await delay(100);
+  }
+  throw new Error(`timed out waiting for ${label} (last value: ${JSON.stringify(last)})`);
+}
+
+const profile = await mkdtemp(path.join(tmpdir(), "gimbal-cockpit-"));
+let chrome;
+let devtools;
+let chromeLog = "";
+
+try {
+  const chromePath = await findChrome();
+  chrome = spawn(
+    chromePath,
+    [
+      "--headless=new",
+      "--disable-gpu",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--hide-scrollbars",
+      "--mute-audio",
+      `--user-data-dir=${profile}`,
+      "--remote-debugging-port=0",
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  chrome.stderr.on("data", (chunk) => {
+    chromeLog = `${chromeLog}${chunk}`.slice(-4000);
+  });
+
+  const debugPort = await readDevtoolsPort(profile);
+  const target = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, {
+    method: "PUT",
+  }).then((response) => response.json());
+
+  devtools = await Devtools.open(target.webSocketDebuggerUrl);
+  await devtools.send("Runtime.enable");
+  await devtools.send("Page.enable");
+  await devtools.send("Page.navigate", { url: `http://127.0.0.1:${port}${PAGE}` });
+
+  // Six axes render only if `app.js` loaded, the import map resolved
+  // `@gimbal/core` from the sub-path, and every element id `app.ts` looks up
+  // exists. This is the wiring check the unit tests cannot make.
+  await waitFor(
+    devtools,
+    "document.querySelectorAll('#axes .axis').length",
+    (count) => count === 6,
+    "the axes rail to render six axes",
+  );
+
+  const steps = [
+    [
+      "the page is served from the Pages sub-path",
+      async () => {
+        assert.equal(await devtools.evaluate("location.pathname"), PAGE);
+      },
+    ],
+    [
+      "the axes rail shows every axis in the pack",
+      async () => {
+        const labels = await devtools.evaluate(
+          "[...document.querySelectorAll('#axes .axis-name')].map((node) => node.textContent)",
+        );
+        assert.deepEqual(labels, ["terse", "caution", "formal", "sycophancy", "warm", "hedging"]);
+      },
+    ],
+    [
+      "kappa and the closest pair are read out",
+      async () => {
+        const kappaText = await devtools.evaluate("document.getElementById('kappa').textContent");
+        const kappa = Number(kappaText);
+        assert.ok(Number.isFinite(kappa) && kappa > 10, `kappa should be a finite lock, saw ${kappaText}`);
+        const angle = await devtools.evaluate("document.getElementById('angle').textContent");
+        assert.match(angle, /^\d+\.\d°$/);
+      },
+    ],
+    [
+      "a program id and a text render are shown",
+      async () => {
+        const id = await devtools.evaluate("document.getElementById('program-id').textContent");
+        assert.match(id, /^[0-9a-f]{12}…$/);
+        const result = await devtools.evaluate("document.getElementById('result').textContent");
+        assert.equal(result, "no steering");
+        const coverage = await devtools.evaluate(
+          "document.getElementById('coverage').textContent",
+        );
+        assert.equal(coverage, "all terms expressible");
+      },
+    ],
+    [
+      "an axis can be adjusted with the keyboard alone",
+      async () => {
+        await devtools.evaluate(
+          "document.querySelector('input[aria-label=\"terse coefficient in sigma units\"]').focus()",
+        );
+        for (const type of ["keyDown", "keyUp"]) {
+          await devtools.send("Input.dispatchKeyEvent", {
+            type,
+            key: "ArrowRight",
+            code: "ArrowRight",
+            windowsVirtualKeyCode: 39,
+            nativeVirtualKeyCode: 39,
+          });
+        }
+        await waitFor(
+          devtools,
+          "document.getElementById('result').textContent",
+          (text) => text === "terse 1t",
+          "the arrow key to compile one tick",
+        );
+        // Focus must survive the re-render, otherwise the second press lands on
+        // the body and the panel is mouse-only after one adjustment.
+        assert.equal(
+          await devtools.evaluate("document.activeElement.getAttribute('aria-label')"),
+          "terse coefficient in sigma units",
+        );
+      },
+    ],
+    [
+      "an over-budget program says so, in visible text",
+      async () => {
+        await devtools.evaluate(`(() => {
+          const slider = document.querySelector('input[aria-label="terse coefficient in sigma units"]');
+          slider.value = "2";
+          slider.dispatchEvent(new Event("input", { bubbles: true }));
+        })()`);
+        await waitFor(
+          devtools,
+          "document.getElementById('note').textContent",
+          (text) => typeof text === "string" && text.startsWith("over budget: lower a coefficient"),
+          "the budget refusal",
+        );
+        assert.equal(
+          await devtools.evaluate("document.getElementById('budget-bar').dataset.over"),
+          "true",
+        );
+      },
+    ],
+    [
+      "the page raised no exceptions or console errors",
+      async () => {
+        assert.deepEqual(devtools.exceptions, []);
+        assert.deepEqual(devtools.consoleErrors, []);
+      },
+    ],
+  ];
+
+  let failures = 0;
+  for (const [name, run] of steps) {
+    try {
+      await run();
+      console.log(`ok - ${name}`);
+    } catch (error) {
+      failures += 1;
+      console.error(`not ok - ${name}\n  ${error.message.split("\n")[0]}`);
+    }
+  }
+
+  if (failures > 0) {
+    if (chromeLog !== "") console.error(`\nChrome stderr:\n${chromeLog}`);
+    console.error(`\nsmoke: ${failures} of ${steps.length} checks failed`);
+    process.exitCode = 1;
+  } else {
+    console.log(`smoke: ${steps.length} checks passed against ${PAGE}`);
+  }
+} catch (error) {
+  console.error(`smoke: ${error.message}`);
+  if (chromeLog !== "") console.error(`Chrome stderr:\n${chromeLog}`);
+  process.exitCode = 1;
+} finally {
+  devtools?.close();
+  chrome?.kill("SIGKILL");
+  server.close();
+  await rm(profile, { recursive: true, force: true }).catch(() => {});
+}

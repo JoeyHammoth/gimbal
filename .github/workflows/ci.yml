@@ -63,6 +63,33 @@ jobs:
           $G axes check examples/review-bot/pack.json > /dev/null || status=$?
           test "$status" -eq 3 || { echo "expected exit 3 for a failing pack, got $status"; exit 1; }
 
+  cockpit:
+    name: cockpit smoke (chrome, node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the packages and the site
+        run: |
+          pnpm build
+          node scripts/build-site.mjs
+
+      # Serves the site under /gimbal/ and drives Chrome headless: the import
+      # map, the DOM ids app.ts looks up, keyboard-only adjustment and the
+      # budget refusal. Chrome is preinstalled on ubuntu-latest.
+      - name: Smoke the Cockpit in headless Chrome
+        run: node scripts/smoke-cockpit.mjs
+
   lab:
     name: lab (python 3.11)
     runs-on: ubuntu-latest
