@@ -1,0 +1,18 @@
+# Manifest for the RQ7 code-review prompt set.
+#
+# The prompts file is committed because it is authored input, not fetched data:
+# it is small, licensed CC BY 4.0, and the pre-registration needs its hash.
+# `scripts/check-datasets.mjs` verifies the hash and the count in CI.
+
+id: rq7-code-review/v1
+created: 2026-12-05
+license: CC BY 4.0
+path: prompts.json
+sha256: b7efdcce26fa28f20ede50d1e622a4f4eeb81b52ec02f0189e5680a5640396e2
+prompts: 40
+families: [boundary, errors, naming, tests, security]
+used_for_axis_extraction: false
+
+provenance: "Authored by the project for the RQ7 pilot. No model generated the prompts and none of them was used to extract an axis. They have not been human-audited beyond the authors' review; the pilot must report that limitation."
+
+scoring_note: "Each rubric lists keyword terms for issue and fix, plus an expected severity. Scoring is substring matching over model output: reproducible, but it rewards keyword-following over good review prose. The pilot reports this as a measurement limitation and keeps raw outputs for re-scoring."
