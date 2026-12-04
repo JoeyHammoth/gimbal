@@ -14,6 +14,26 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Dependency review needs the repository's dependency graph. If that
+      # repository-level toggle is off, say so loudly instead of failing with a
+      # stack trace that reads like a code problem.
+      - name: Check the dependency graph is available
+        id: graph
+        run: |
+          set -euo pipefail
+          status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/dependency-graph/compare/${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
+          echo "dependency graph: HTTP $status"
+          if [ "$status" = "200" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Dependency graph disabled::Enable Dependency graph under Settings > Advanced Security; dependency review cannot run without it (docs/08 section 6.5.1)."
+          fi
+
       - if: steps.graph.outputs.available == 'true'
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
         with:
