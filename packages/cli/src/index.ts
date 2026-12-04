@@ -1,0 +1,601 @@
+/**
+ * `gimbal` — the command line.
+ *
+ * Unix-shaped: reads files, writes stdin/stdout, exits with a code CI can
+ * branch on. `gimbal` is the stable contract; the Cockpit is a projection of
+ * the same files.
+ */
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import {
+  budgetOf,
+  canonicalize,
+  emptySteerFile,
+  enforceBudget,
+  estimateResponse,
+  gramReport,
+  isGimbalError,
+  orthogonalize,
+  packHash,
+  packToJson,
+  parseGrammar,
+  parseObservationsJson,
+  parsePackJson,
+  parseSteerFile,
+  programFromSteerFile,
+  programId,
+  renderPrompt,
+  serializeSteerFile,
+  solveTargets,
+  validatePack,
+  scopeText,
+  type AxisPack,
+  type OrthoMode,
+  type Program,
+} from "@gimbal/core";
+
+export const EXIT = { ok: 0, usage: 2, conformance: 3, failure: 4 } as const;
+
+const VERSION = "0.1.0";
+
+interface Args {
+  readonly positionals: string[];
+  readonly flags: Map<string, string | true>;
+}
+
+function parseArgs(argv: readonly string[]): Args {
+  const positionals: string[] = [];
+  const flags = new Map<string, string | true>();
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index]!;
+    if (!token.startsWith("--")) {
+      positionals.push(token);
+      continue;
+    }
+    const [name, inline] = token.slice(2).split("=");
+    if (inline !== undefined) {
+      flags.set(name!, inline);
+      continue;
+    }
+    const next = argv[index + 1];
+    if (next !== undefined && !next.startsWith("--")) {
+      flags.set(name!, next);
+      index += 1;
+    } else {
+      flags.set(name!, true);
+    }
+  }
+  return { positionals, flags };
+}
+
+function flag(args: Args, name: string): string | undefined {
+  const value = args.flags.get(name);
+  return typeof value === "string" ? value : undefined;
+}
+
+function has(args: Args, name: string): boolean {
+  return args.flags.has(name);
+}
+
+function numberFlag(args: Args, name: string, fallback: number): number {
+  const raw = flag(args, name);
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) {
+    throw new UsageError(`--${name} needs a number, got "${raw}"`);
+  }
+  return value;
+}
+
+class UsageError extends Error {}
+
+function out(text: string): void {
+  process.stdout.write(`${text}\n`);
+}
+
+async function readText(file: string): Promise<string> {
+  try {
+    return await readFile(file, "utf8");
+  } catch {
+    throw new UsageError(`cannot read "${file}"`);
+  }
+}
+
+async function readPack(file: string): Promise<AxisPack> {
+  const text = await readText(file);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new UsageError(`"${file}" is not JSON`);
+  }
+  return parsePackJson(parsed);
+}
+
+const HELP = `gimbal ${VERSION} — steer by laws, not by vibes
+
+USAGE
+  gimbal <command> [options]
+
+COMMANDS
+  init [dir]                      Scaffold .steer.yaml
+  axes check <pack.json>          Gram matrix, kappa, principal angles
+        [--min-angle 20] [--max-kappa 10] [--json]
+  axes ortho <pack.json>          Orthogonalize with locks (pure preview)
+        [--order a,b] [--lock a] [--mode gs|modified-gs|lowdin]
+        [--out orthogonalized.json] [--json]
+  steer "<grammar>"               Compile a steering program
+        [--pack pack.json] [--prompt "text"] [--json]
+  matrix <observations.json>      Estimate the response matrix M
+        [--json]
+  solve <observations.json>       Solve for controls that hit a target
+        --target terse=0.8,formal=0.2 [--json]
+  check <file.steer.yaml>         Validate a program without generating
+        [--pack pack.json] [--mean-norm 1] [--max-budget-frac 1.5]
+  prompt <file.steer.yaml>        Render the program for a prompt backend
+        [--pack pack.json]
+
+EXIT CODES
+  0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
+
+Every check is exact or measured; nothing is inferred.`;
+
+function fixed(value: number, digits = 3): string {
+  if (!Number.isFinite(value)) return "∞";
+  return value.toFixed(digits);
+}
+
+async function commandInit(args: Args): Promise<number> {
+  const directory = args.positionals[1] ?? ".";
+  const target = path.resolve(directory);
+  await mkdir(target, { recursive: true });
+  const file = path.join(target, ".steer.yaml");
+  if (existsSync(file) && !has(args, "force")) {
+    throw new UsageError(`${file} exists; pass --force to overwrite`);
+  }
+  await writeFile(
+    file,
+    serializeSteerFile(
+      emptySteerFile(""),
+    ).replace("terms:\n", "terms:\n  - { axis: terse, coeff: +6t, scope: decode }\n"),
+    "utf8",
+  );
+  out(`wrote ${file}`);
+  out("next: build an Axis Pack with gimbal_lab, then `gimbal axes check pack.json`");
+  return EXIT.ok;
+}
+
+async function commandAxesCheck(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  if (file === undefined) throw new UsageError("axes check needs a pack.json");
+  const pack = await readPack(file);
+  const reports = validatePack(pack);
+  const gram = gramReport(pack, { minAngleDeg: numberFlag(args, "min-angle", 20) });
+  const maxKappa = numberFlag(args, "max-kappa", 10);
+  const uncalibrated = reports.filter((report) => !report.calibrated).map((report) => report.id);
+  const overKappa = gram.kappa > maxKappa;
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        {
+          pack: pack.id,
+          model: pack.model,
+          layer: pack.layer,
+          hash: packHash(pack),
+          axes: reports,
+          kappa: gram.kappa,
+          minAngleDeg: gram.minAngleDeg,
+          warning: gram.warning,
+          uncalibrated,
+          pass: !overKappa && gram.warning === null,
+        },
+        null,
+        2,
+      ),
+    );
+    return overKappa || gram.warning !== null ? EXIT.conformance : EXIT.ok;
+  }
+
+  out(`pack        ${pack.id}  (${pack.model} L${pack.layer})`);
+  out(`hash        sha256:${packHash(pack).slice(0, 12)}…`);
+  out(`axes        ${reports.length} (${reports.length - uncalibrated.length} calibrated)`);
+  out(`kappa       ${fixed(gram.kappa)}   closest pair ${fixed(gram.minAngleDeg, 1)}°`);
+  out(`policy      max kappa ${fixed(maxKappa, 1)} · min angle ${fixed(numberFlag(args, "min-angle", 20), 0)}°`);
+  if (gram.warning !== null) out(`warning     ${gram.warning}`);
+  if (uncalibrated.length > 0) {
+    out(`uncalibrated ${uncalibrated.join(", ")} — σ-units are not comparable there`);
+  }
+  out(`RESULT      ${overKappa || gram.warning !== null ? "fail" : "pass"}`);
+  return overKappa || gram.warning !== null ? EXIT.conformance : EXIT.ok;
+}
+
+async function commandAxesOrtho(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  if (file === undefined) throw new UsageError("axes ortho needs a pack.json");
+  const pack = await readPack(file);
+  validatePack(pack);
+  const order = (flag(args, "order") ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+  const locks = (flag(args, "lock") ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+  const mode = (flag(args, "mode") ?? "modified-gs") as OrthoMode;
+  const result = orthogonalize(pack, { order, locks, mode });
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        {
+          mode,
+          order: result.pack.axes.map((axis) => axis.id),
+          reports: result.reports,
+          dropped: result.dropped,
+          kappaBefore: result.kappaBefore,
+          kappaAfter: result.kappaAfter,
+          minAngleBeforeDeg: result.minAngleBeforeDeg,
+          minAngleAfterDeg: result.minAngleAfterDeg,
+          warnings: result.warnings,
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    out(`mode        ${mode}`);
+    out(`order       ${result.pack.axes.map((axis) => axis.id).join(", ")}`);
+    out(`kappa       ${fixed(result.kappaBefore)} -> ${fixed(result.kappaAfter)}`);
+    out(`min angle   ${fixed(result.minAngleBeforeDeg, 1)}° -> ${fixed(result.minAngleAfterDeg, 1)}°`);
+    out("");
+    out("axis        collateral  removed  note");
+    for (const report of result.reports) {
+      const note = report.locked
+        ? "locked"
+        : report.redundant
+          ? "redundant given higher-priority axes"
+          : `loses ${(report.removedFraction * 100).toFixed(1)}%`;
+      out(
+        `${report.id.padEnd(11)} ${fixed(report.collateral).padStart(10)} ${fixed(
+          report.removedFraction,
+        ).padStart(8)}  ${note}`,
+      );
+    }
+    for (const warning of result.warnings) out(`warning     ${warning}`);
+  }
+
+  const output = flag(args, "out");
+  if (output !== undefined) {
+    await writeFile(output, packToJson({ ...result.pack, hash: packHash(result.pack) }), "utf8");
+    out(`wrote ${output}`);
+  }
+  return EXIT.ok;
+}
+
+async function commandSteer(args: Args): Promise<number> {
+  const grammar = args.positionals[1];
+  if (grammar === undefined) {
+    throw new UsageError('steer needs a program, e.g. gimbal steer "+0.8σ terse"');
+  }
+  const packFile = flag(args, "pack");
+  const pack = packFile === undefined ? null : await readPack(packFile);
+  if (pack !== null) validatePack(pack);
+
+  const program = canonicalize(
+    parseGrammar(grammar, {
+      pack: pack === null ? "" : packHash(pack),
+    }),
+  );
+  const budget =
+    pack === null
+      ? null
+      : budgetOf(program, pack, {
+          meanNorm: numberFlag(args, "mean-norm", 1),
+          maxBudgetFrac: numberFlag(args, "max-budget-frac", 1.5),
+        });
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        {
+          programId: programId(program),
+          pack: program.pack,
+          metric: program.metric,
+          order: program.order,
+          locks: program.locks,
+          terms: program.terms,
+          budget,
+        },
+        null,
+        2,
+      ),
+    );
+    return EXIT.ok;
+  }
+
+  out(`program     ${programId(program).slice(0, 12)}…`);
+  out(`pack        ${pack === null ? "(none: prompt backend)" : `sha256:${program.pack.slice(0, 12)}…`}`);
+  out(`order       ${program.order.join(" -> ") || "(none)"}`);
+  out(`locks       ${program.locks.join(", ") || "(none)"}`);
+  out("");
+  for (const current of program.terms) {
+    out(`term        ${describeTerm(current)}`);
+  }
+
+  if (budget !== null) {
+    out("");
+    out(`budget      ${fixed(budget.worst)} of ${fixed(budget.cap ?? 0)} (${fixed((budget.fracUsed ?? 0) * 100, 0)}%)`);
+    if (budget.uncalibrated.length > 0) out(`uncalibrated ${budget.uncalibrated.join(", ")}`);
+  }
+
+  const prompt = flag(args, "prompt");
+  if (prompt !== undefined) {
+    const rendered = renderPrompt(program, pack);
+    out("");
+    out(rendered.text);
+    out("");
+    out(`--- prompt ---\n${prompt}`);
+    if (rendered.inexpressible.length > 0) {
+      out(`not expressible as text: ${rendered.inexpressible.join(", ")}`);
+    }
+  }
+
+  if (budget !== null && budget.over) {
+    enforceBudget(budget);
+  }
+  return EXIT.ok;
+}
+
+function describeTerm(current: Program["terms"][number]): string {
+  const where =
+    current.layers.from === 0 && current.layers.to >= 1_000_000
+      ? "all layers"
+      : current.layers.from === current.layers.to
+        ? `L${current.layers.from}`
+        : `L${current.layers.from}..${current.layers.to}`;
+  const scope = current.scope.k === "all" ? "" : ` @${scopeText(current.scope)}`;
+  switch (current.op) {
+    case "add":
+      return `${current.axis} ${current.c > 0 ? "+" : ""}${current.c}t (${fixed(current.c / 8)}σ) ${where}${scope}`;
+    case "ablate":
+      return `!${current.axis} ${where}${scope}`;
+    case "flip":
+      return `flip(${current.axis}) ${where}${scope}`;
+    case "clamp":
+      return `clamp(${current.axis}, ${current.lo}t, ${current.hi}t) ${where}${scope}`;
+    case "rot":
+      return `rot(${current.a}, ${current.b}, ${current.angleDeg}°) ${where}${scope}`;
+  }
+}
+
+async function commandMatrix(args: Args): Promise<number> {
+  const file = args.positionals[1];
+  if (file === undefined) throw new UsageError("matrix needs an observations.json");
+  const parsed = parseObservationsJson(JSON.parse(await readText(file)));
+  const response = estimateResponse(parsed.observations);
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        {
+          axes: parsed.axes,
+          m: response.m.map((row) => Array.from(row)),
+          kappa: response.kappa,
+          leakage: response.leakage,
+          deadKnobs: response.deadKnobs.map((index) => parsed.axes[index] ?? String(index)),
+          unreachableTargets: response.unreachableTargets.map(
+            (index) => parsed.axes[index] ?? String(index),
+          ),
+          effectiveRank: response.effectiveRank,
+        },
+        null,
+        2,
+      ),
+    );
+    return EXIT.ok;
+  }
+
+  out(`axes        ${parsed.axes.join(", ")}`);
+  out("");
+  out(`M           (readout per unit of control)`);
+  for (let i = 0; i < response.m.length; i += 1) {
+    out(`  ${(parsed.axes[i] ?? String(i)).padEnd(10)} ${Array.from(response.m[i]!)
+      .map((value) => fixed(value, 2).padStart(8))
+      .join(" ")}`);
+  }
+  out("");
+  out(`kappa       ${fixed(response.kappa)}`);
+  out(`leakage     ${fixed(response.leakage, 3)} (behavioural interference)`);
+  out(`effective   ${response.effectiveRank} degrees of freedom`);
+  if (response.deadKnobs.length > 0) {
+    out(`dead knobs  ${response.deadKnobs.map((index) => parsed.axes[index]).join(", ")}`);
+  }
+  if (response.unreachableTargets.length > 0) {
+    out(`unreachable ${response.unreachableTargets.map((index) => parsed.axes[index]).join(", ")}`);
+  }
+  return EXIT.ok;
+}
+
+async function commandSolve(args: Args): Promise<number> {
+  const file = args.positionals[1];
+  const target = flag(args, "target");
+  if (file === undefined || target === undefined) {
+    throw new UsageError("solve needs observations.json and --target a=0.8,b=0.2");
+  }
+  const parsed = parseObservationsJson(JSON.parse(await readText(file)));
+  const response = estimateResponse(parsed.observations);
+  const values = new Array<number>(parsed.axes.length).fill(0);
+  for (const pair of target.split(",")) {
+    const [name, raw] = pair.split("=");
+    const index = parsed.axes.indexOf((name ?? "").trim());
+    if (index === -1) throw new UsageError(`target axis "${name}" is not in the observations`);
+    const value = Number(raw);
+    if (!Number.isFinite(value)) throw new UsageError(`target ${name} needs a number`);
+    values[index] = value;
+  }
+  const solved = solveTargets(response, values, {
+    maxControl: numberFlag(args, "max-control", 4),
+  });
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        {
+          controls: Array.from(solved.controls),
+          predicted: Array.from(solved.predicted),
+          residual: solved.residual,
+          controlMagnitude: solved.controlMagnitude,
+          maxControl: solved.maxControl,
+          reachable: solved.reachable,
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    out("axis        control   predicted   target");
+    for (let i = 0; i < parsed.axes.length; i += 1) {
+      out(
+        `${(parsed.axes[i] ?? String(i)).padEnd(11)} ${fixed(solved.controls[i] ?? 0).padStart(7)} ${fixed(
+          solved.predicted[i] ?? 0,
+        ).padStart(11)} ${fixed(values[i] ?? 0).padStart(8)}`,
+      );
+    }
+    out("");
+    out(`residual    ${fixed(solved.residual)}`);
+    out(
+      `control     max ${fixed(solved.controlMagnitude)} of ${fixed(solved.maxControl)} allowed`,
+    );
+    out(
+      `RESULT      ${
+        solved.reachable
+          ? "reachable"
+          : solved.residual > 1e-6
+            ? "unreachable target"
+            : "target needs a control outside the allowed range"
+      }`,
+    );
+  }
+  return solved.reachable ? EXIT.ok : EXIT.conformance;
+}
+
+async function commandCheck(args: Args): Promise<number> {
+  const file = args.positionals[1];
+  if (file === undefined) throw new UsageError("check needs a .steer.yaml");
+  const steerFile = parseSteerFile(await readText(file));
+  const program = programFromSteerFile(steerFile);
+  const packFile = flag(args, "pack");
+
+  let budgetNote = "not checked (no --pack or no --mean-norm)";
+  let budgetOver = false;
+  const pack = packFile === undefined ? null : await readPack(packFile);
+  if (pack !== null) {
+    validatePack(pack);
+    const expected = packHash(pack);
+    if (steerFile.pack.length > 0 && steerFile.pack !== expected) {
+      out(`pack hash mismatch: file says ${steerFile.pack}, pack is ${expected}`);
+      return EXIT.conformance;
+    }
+    if (has(args, "mean-norm")) {
+      const budget = budgetOf(program, pack, {
+        meanNorm: numberFlag(args, "mean-norm", 1),
+        maxBudgetFrac: numberFlag(args, "max-budget-frac", 1.5),
+      });
+      budgetOver = budget.over;
+      budgetNote = `${fixed(budget.worst)} of ${fixed(budget.cap ?? 0)} (${fixed(
+        (budget.fracUsed ?? 0) * 100,
+        0,
+      )}%)`;
+    }
+  }
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        {
+          programId: programId(program),
+          terms: program.terms.length,
+          order: program.order,
+          locks: program.locks,
+          metric: program.metric,
+          budgetOver,
+          pass: !budgetOver,
+        },
+        null,
+        2,
+      ),
+    );
+    return budgetOver ? EXIT.conformance : EXIT.ok;
+  }
+
+  out(`file        ${file}`);
+  out(`program     ${programId(program).slice(0, 12)}…`);
+  out(`terms       ${program.terms.length}`);
+  out(`metric      ${program.metric}`);
+  out(`order       ${program.order.join(" -> ") || "(none)"}`);
+  out(`locks       ${program.locks.join(", ") || "(none)"}`);
+  out(`budget      ${budgetNote}`);
+  out(`RESULT      ${budgetOver ? "fail" : "pass"}`);
+  return budgetOver ? EXIT.conformance : EXIT.ok;
+}
+
+async function commandPrompt(args: Args): Promise<number> {
+  const file = args.positionals[1];
+  if (file === undefined) throw new UsageError("prompt needs a .steer.yaml");
+  const steerFile = parseSteerFile(await readText(file));
+  const program = programFromSteerFile(steerFile);
+  const packFile = flag(args, "pack");
+  const pack = packFile === undefined ? null : await readPack(packFile);
+  const rendered = renderPrompt(program, pack);
+  out(rendered.text);
+  if (rendered.inexpressible.length > 0) {
+    out("");
+    out(`not expressible as text: ${rendered.inexpressible.join(", ")}`);
+  }
+  return EXIT.ok;
+}
+
+export async function main(argv: readonly string[]): Promise<number> {
+  const args = parseArgs(argv);
+  const [command, subcommand] = args.positionals;
+  if (command === undefined || command === "help" || has(args, "help")) {
+    out(HELP);
+    return command === undefined ? EXIT.usage : EXIT.ok;
+  }
+  if (command === "version" || has(args, "version")) {
+    out(VERSION);
+    return EXIT.ok;
+  }
+
+  try {
+    switch (command) {
+      case "init":
+        return await commandInit(args);
+      case "axes":
+        if (subcommand === "check") return await commandAxesCheck(args);
+        if (subcommand === "ortho") return await commandAxesOrtho(args);
+        throw new UsageError("axes needs a subcommand: check or ortho");
+      case "steer":
+        return await commandSteer(args);
+      case "matrix":
+        return await commandMatrix(args);
+      case "solve":
+        return await commandSolve(args);
+      case "check":
+        return await commandCheck(args);
+      case "prompt":
+        return await commandPrompt(args);
+      default:
+        throw new UsageError(`unknown command "${command}"`);
+    }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      process.stderr.write(`gimbal: ${error.message}\n`);
+      process.stderr.write(`run \`gimbal help\` for usage\n`);
+      return EXIT.usage;
+    }
+    if (isGimbalError(error)) {
+      process.stderr.write(`gimbal: ${error.code}: ${error.message}\n`);
+      if (error.hint !== undefined) process.stderr.write(`        ${error.hint}\n`);
+      return EXIT.failure;
+    }
+    throw error;
+  }
+}
