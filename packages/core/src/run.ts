@@ -11,7 +11,9 @@
  * verifier verdict or a budget above its cap is a bug in the writer, and
  * accepting it would let a broken run look like a result.
  */
+import { packHash, type AxisPack } from "./axes.js";
 import { fail } from "./errors.js";
+import { programId, type Program } from "./program.js";
 
 export type RunBackendKind = "prompt" | "activation" | "unsteered" | "random";
 export type RunVerdict = "pass" | "fail" | "unknown";
@@ -257,6 +259,52 @@ export function runRecordToJson(record: RunRecord): Record<string, unknown> {
       : { verifier: record.verifier.map((entry) => ({ ...entry })) }),
     ...(record.clampsFired === undefined ? {} : { clamps_fired: [...record.clampsFired] }),
     client: { ...record.client },
+  };
+}
+
+export interface FieldCheck {
+  readonly recorded: string;
+  readonly computed: string;
+  readonly matches: boolean;
+}
+
+export interface RunVerification {
+  readonly ok: boolean;
+  readonly programId: FieldCheck;
+  readonly packHash: FieldCheck;
+  /** The program carries the pack it was compiled against; it must be the same pack. */
+  readonly programPack: FieldCheck;
+  readonly problems: readonly string[];
+}
+
+/**
+ * Check a record against the artifacts it claims: the program (content-addressed
+ * by `programId`) and the pack (content-addressed by `packHash`). This cannot
+ * prove the output came from the backend, but it does catch a record edited,
+ * recycled, or paired with the wrong program or pack.
+ */
+export function verifyRunRecord(record: RunRecord, program: Program, pack: AxisPack): RunVerification {
+  const computedProgram = programId(program);
+  const computedPack = packHash(pack);
+  const programMatches = computedProgram === record.programId;
+  const packMatches = computedPack === record.packHash;
+  const programPackMatches = program.pack === computedPack;
+  const problems: string[] = [];
+  if (!programMatches) {
+    problems.push(`record programId ${record.programId.slice(0, 12)}… does not match the program (${computedProgram.slice(0, 12)}…)`);
+  }
+  if (!packMatches) {
+    problems.push(`record packHash ${record.packHash.slice(0, 12)}… does not match the pack (${computedPack.slice(0, 12)}…)`);
+  }
+  if (!programPackMatches) {
+    problems.push(`the program was compiled against pack ${program.pack.slice(0, 12)}…, not ${computedPack.slice(0, 12)}…`);
+  }
+  return {
+    ok: programMatches && packMatches && programPackMatches,
+    programId: { recorded: record.programId, computed: computedProgram, matches: programMatches },
+    packHash: { recorded: record.packHash, computed: computedPack, matches: packMatches },
+    programPack: { recorded: program.pack, computed: computedPack, matches: programPackMatches },
+    problems,
   };
 }
 

@@ -29,6 +29,7 @@ import {
   formatRunRecord,
   parseRunRecordJson,
   runRecordToJson,
+  verifyRunRecord,
   serializeSteerFile,
   solveTargets,
   validatePack,
@@ -140,6 +141,8 @@ COMMANDS
         [--pack pack.json]
   run show <record.json>          Summarise a Run Record
         [--json]
+  run verify <record.json>        Check a record against its program and pack
+        --steer <file.steer.yaml> --pack <pack.json> [--json]
 
 EXIT CODES
   0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
@@ -541,9 +544,7 @@ async function commandCheck(args: Args): Promise<number> {
   return budgetOver ? EXIT.conformance : EXIT.ok;
 }
 
-async function commandRunShow(args: Args): Promise<number> {
-  const file = args.positionals[2];
-  if (file === undefined) throw new UsageError("run show needs a Run Record JSON file");
+async function readRunRecord(file: string): Promise<ReturnType<typeof parseRunRecordJson>> {
   const text = await readText(file);
   let parsed: unknown;
   try {
@@ -551,13 +552,43 @@ async function commandRunShow(args: Args): Promise<number> {
   } catch {
     throw new UsageError(`"${file}" is not JSON`);
   }
-  const record = parseRunRecordJson(parsed);
+  return parseRunRecordJson(parsed);
+}
+
+async function commandRunShow(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  if (file === undefined) throw new UsageError("run show needs a Run Record JSON file");
+  const record = await readRunRecord(file);
   if (has(args, "json")) {
     out(JSON.stringify(runRecordToJson(record), null, 2));
   } else {
     out(formatRunRecord(record));
   }
   return EXIT.ok;
+}
+
+async function commandRunVerify(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  if (file === undefined) throw new UsageError("run verify needs a Run Record JSON file");
+  const steerFile = flag(args, "steer");
+  const packFile = flag(args, "pack");
+  if (steerFile === undefined || packFile === undefined) {
+    throw new UsageError("run verify needs --steer <file.steer.yaml> and --pack <pack.json>");
+  }
+  const record = await readRunRecord(file);
+  const program = programFromSteerFile(parseSteerFile(await readText(steerFile)));
+  const pack = await readPack(packFile);
+  const report = verifyRunRecord(record, program, pack);
+
+  if (has(args, "json")) {
+    out(JSON.stringify(report, null, 2));
+  } else {
+    out(`program     ${report.programId.matches ? "ok" : "MISMATCH"}  ${report.programId.recorded.slice(0, 12)}…`);
+    out(`pack        ${report.packHash.matches ? "ok" : "MISMATCH"}  sha256:${report.packHash.recorded.slice(0, 12)}…`);
+    out(`program→pack ${report.programPack.matches ? "ok" : "MISMATCH"}  ${report.programPack.recorded.slice(0, 12)}…`);
+    for (const problem of report.problems) out(`  ${problem}`);
+  }
+  return report.ok ? EXIT.ok : EXIT.conformance;
 }
 
 async function commandPrompt(args: Args): Promise<number> {
@@ -608,7 +639,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         return await commandPrompt(args);
       case "run":
         if (subcommand === "show") return await commandRunShow(args);
-        throw new UsageError("run needs a subcommand: show");
+        if (subcommand === "verify") return await commandRunVerify(args);
+        throw new UsageError("run needs a subcommand: show or verify");
       default:
         throw new UsageError(`unknown command "${command}"`);
     }

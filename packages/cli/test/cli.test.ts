@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { EXIT, main } from "../src/index.js";
 
@@ -81,6 +83,34 @@ test("run show summarises a synthetic Run Record", async () => {
 
 test("run show reports a missing record as a usage error", async () => {
   assert.equal(await main(["run", "show", "does-not-exist.json"]), EXIT.usage);
+});
+
+test("run verify accepts the example against its program and pack", async () => {
+  assert.equal(
+    await main(["run", "verify", runFile, "--steer", steerFile, "--pack", pack]),
+    EXIT.ok,
+  );
+});
+
+test("run verify fails conformance on an edited record", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-run-"));
+  try {
+    const record = JSON.parse(readFileSync(runFile, "utf8")) as Record<string, unknown>;
+    record["programId"] = "0".repeat(64);
+    const tampered = path.join(dir, "run.json");
+    writeFileSync(tampered, JSON.stringify(record), "utf8");
+    assert.equal(
+      await main(["run", "verify", tampered, "--steer", steerFile, "--pack", pack]),
+      EXIT.conformance,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("run verify requires both artifacts", async () => {
+  assert.equal(await main(["run", "verify", runFile]), EXIT.usage);
+  assert.equal(await main(["run", "verify", runFile, "--steer", steerFile]), EXIT.usage);
 });
 
 test("prompt renders a .steer file for a prompt backend", async () => {
