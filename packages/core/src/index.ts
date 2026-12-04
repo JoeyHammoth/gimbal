@@ -1,0 +1,176 @@
+/**
+ * `@gimbal/core` — the lawful core.
+ *
+ * Pure, deterministic, isomorphic: no I/O, no network, no process access. Every
+ * export either computes an exact quantity, measures an empirical one, or refuses
+ * with a coded error. The guarantee travels with the function.
+ */
+export { GimbalError, fail, isGimbalError, type GimbalErrorCode } from "./errors.js";
+export { sha256Hex, shortHash } from "./sha256.js";
+
+export {
+  vec,
+  mat,
+  cols,
+  rows,
+  zeros,
+  identity,
+  dot,
+  norm,
+  normFro,
+  scale,
+  add,
+  sub,
+  unit,
+  cosine,
+  matVec,
+  transpose,
+  matMul,
+  gram,
+  symmetricEigen,
+  svd,
+  singularValues,
+  pinv,
+  rank,
+  conditionNumber,
+  orthonormalRows,
+  principalAnglesDeg,
+  median,
+  mean,
+  stdev,
+  type Vec,
+  type Mat,
+  type Eigen,
+  type Svd,
+  type EigenOptions,
+  type PinvOptions,
+} from "./linalg.js";
+
+export {
+  validatePack,
+  sortedAxes,
+  packHash,
+  requireAxis,
+  normalizePack,
+  calibrate,
+  gramReport,
+  DEFAULT_MIN_ANGLE_DEG,
+  type Axis,
+  type AxisPack,
+  type AxisReport,
+  type GramReport,
+} from "./axes.js";
+
+export {
+  orthogonalize,
+  type OrthoMode,
+  type OrthoOptions,
+  type OrthoAxisReport,
+  type OrthoResult,
+} from "./orthogonalize.js";
+
+export {
+  canonicalize,
+  programId,
+  canonicalJson,
+  termKey,
+  term,
+  layersText,
+  parseLayers,
+  normalizeLayers,
+  scheduleKey,
+  diffPrograms,
+  addPrograms,
+  negateProgram,
+  emptyProgram,
+  DELTA_DIVISOR,
+  FULL_LAYERS,
+  CONST_SCHEDULE,
+  type Tick,
+  type AxisId,
+  type Metric,
+  type LayerSet,
+  type Schedule,
+  type Term,
+  type TermBase,
+  type TermInput,
+  type Op,
+  type Program,
+  type CanonicalProgram,
+  type ProgramDiff,
+} from "./program.js";
+
+export {
+  ALL,
+  phase,
+  role,
+  andScope,
+  orScope,
+  notScope,
+  canonicalScope,
+  scopeMatches,
+  scopeKey,
+  scopeText,
+  type Scope,
+  type Phase,
+  type Role,
+  type Position,
+} from "./scope.js";
+
+export {
+  parseGrammar,
+  tokenize,
+  parseScopeAtom,
+  parseScopeTokens,
+  parseSchedule,
+  parseCoefficientToken,
+} from "./grammar.js";
+
+export { parseYaml, parseFlow, parseScalar, scalarText, type YamlValue, type YamlMap } from "./yaml.js";
+
+export {
+  parseSteerFile,
+  steerFileFromValue,
+  programFromSteerFile,
+  steerFileWithProgram,
+  serializeSteerFile,
+  emptySteerFile,
+  type SteerFile,
+  type SteerBackend,
+} from "./steerfile.js";
+
+export { parsePackJson, packToJson, parseObservationsJson, PACK_FORMAT } from "./pack-json.js";
+
+export {
+  budgetOf,
+  enforceBudget,
+  clampProjection,
+  DEFAULT_MAX_BUDGET_FRAC,
+  type BudgetOptions,
+  type BudgetReport,
+  type BudgetContribution,
+} from "./budget.js";
+
+export {
+  applyProgram,
+  projectOut,
+  addScaled,
+  type SteerOptions,
+  type SteerResult,
+  type AppliedTerm,
+} from "./steer.js";
+
+export {
+  estimateResponse,
+  solveTargets,
+  closedLoopStep,
+  doseResponse,
+  matrixScale,
+  type Observation,
+  type ResponseMatrix,
+  type SolveResult,
+  type DosePoint,
+  type DoseResponse,
+} from "./response.js";
+
+export { renderPrompt, promptCoverage, type RenderedPrompt, type RenderOptions } from "./prompt.js";
