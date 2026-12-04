@@ -1,0 +1,58 @@
+# Changelog
+
+All notable changes are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Pre-1.0, a minor
+version may break an interface; the Control IR and the pack format break only with
+an RFC and a migration note.
+
+## [Unreleased]
+
+### Added
+
+- Nothing yet.
+
+## [0.1.0] — 2026-12-05
+
+First working core. No model has been run; every empirical claim is still open.
+
+### Added
+
+- `@gimbal/core`: dense linear algebra with a dependency-free symmetric
+  eigendecomposition (cyclic Jacobi), SVD, Moore–Penrose pseudoinverse, numerical
+  rank and condition number, principal angles, and a pure-TS SHA-256 for content
+  addressing.
+- Axis Packs: validation, content hashing that is independent of axis order,
+  calibration of σ from a reference corpus, and a Gram report with κ and the
+  closest pair.
+- Orthogonalization with locks in three modes: classical and modified
+  Gram–Schmidt, and Löwdin inside the complement of the locked span, with a
+  per-axis collateral report.
+- The Control IR: integer tick coefficients, canonical form, content address, the
+  abelian group (add, negate, diff) and a Boolean-ring scope algebra.
+- `.steer.yaml` parsing and canonical serialization that round-trips to the same
+  program id, on a deliberately small YAML subset.
+- The steering grammar (`+0.8σ terse ⟂ caution @decode L14..18`, `!axis`,
+  `flip(…)`, `clamp(…)`, `rot(…)`, `~decay(…)`).
+- A norm budget by the triangle inequality, and clamps as guardrails.
+- The response matrix `M` with κ, leakage, dead knobs, unreachable targets, the
+  decoupler and one closed-loop step.
+- `gimbal`: `init`, `axes check`, `axes ortho`, `steer`, `matrix`, `solve`,
+  `check`, `prompt`; exit codes `0` ok, `2` usage, `3` conformance, `4` coded
+  error.
+- The Cockpit: a static panel with an axes rail, a Gram heatmap, a budget bar and
+  a text renderer, over a synthetic demo pack.
+- A docs site built from `docs/` by `scripts/build-site.mjs`, deployed to GitHub
+  Pages.
+- A deterministic synthetic example in `examples/review-bot/`, with a real gimbal
+  lock built in.
+
+### Changed
+
+- The documents are Gimbal's own: the prior-art reading is archived as input
+  material, and attribution lives in `NOTICE` and `THIRD_PARTY_NOTICES.md`.
+
+### Security
+
+- The norm budget is enforced in the core and reported by the CLI; no
+  refusal-direction packs ship.
