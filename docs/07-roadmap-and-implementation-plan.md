@@ -71,6 +71,28 @@ a first external contributor PR.
 | 1.11 | Docs: "Your first steering vector", concept pages | P |
 | 1.12 | **RQ7 pilot**: the same `.steer.yaml` through the prompt backend and the activation backend, one model, pre-registered, threshold fixed in [11](11-when-to-stop.md) | R |
 
+**Status (Dec 2026):** the tooling is ahead of the model work. No model has been
+run and no real pack exists.
+
+- **1.1** capture/extract, PCA/diffmean and G7 gauge-fixing exist in
+  `python/gimbal_lab`; never run on a real model.
+- **1.2** JSON pack writer/reader, hashes and `axes check` exist. **Safetensors
+  is not implemented**; `python/README.md` records JSON as the current contract.
+  Stability is in Python (`stability_bootstrap`), not in `axes check`.
+- **1.3** `calibrate_sigma` and the norm budget exist and are tested on synthetic
+  activations.
+- **1.5** Run Record schema, `run show`, `run verify`, `run diff`, `run replay`
+  and the metrics registry exist. Replay prints deterministic inputs and refuses
+  a mismatched prompt; it does not invoke a backend.
+- **1.12** pre-registration, 40-prompt set, blind scorer and model revision pin
+  are done. The run is **blocked** on steward approval, a real pack hash, and HF
+  access (see `research/notes/gemma-pack-attempt.md`).
+- **1.4, 1.6, 1.7, 1.8, 1.9, 1.11** are not started. **1.10** has two spike laws;
+  `--verdict` remains unknown without Lean 4.34.
+
+Next by dependency: a real pack (1.1–1.2, needs HF access and a
+`transformers` upgrade), then the activation path (1.4), then RQ7 (1.12).
+
 **Why 1.12 is here and not in Phase 2.** Phase 1 was ordered by dependency — pack, then measurement, then control — which is not the same as ordered by what would falsify the project. RQ7 needs only the pack from 1.1–1.2 and the two backends Phase 0 and Phase 1 already build; the orthogonalizer, the response matrix and the conformance suite are worth building only if the activation arm is not a clear loss against a compiled prompt. Moving the pilot forward costs nothing and buys the decision a phase earlier. It is a reordering, not new scope: the confirmatory RQ7 number still lands in Phase 2 on three models.
 
 ### Phase 2 — Measured, lawful control (12 weeks)
