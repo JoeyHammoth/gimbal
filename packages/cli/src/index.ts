@@ -26,8 +26,11 @@ import {
   programFromSteerFile,
   programId,
   renderPrompt,
+  diffRunRecords,
+  formatRunDiff,
   formatRunRecord,
   parseRunRecordJson,
+  planReplay,
   runRecordToJson,
   verifyRunRecord,
   serializeSteerFile,
@@ -143,6 +146,11 @@ COMMANDS
         [--json]
   run verify <record.json>        Check a record against its program and pack
         --steer <file.steer.yaml> --pack <pack.json> [--json]
+  run diff <a.json> <b.json>      Compare two Run Records and their metrics
+        [--json]
+  run replay <record.json>        Print the deterministic replay inputs
+        --steer <file.steer.yaml> --pack <pack.json>
+        [--prompt "text"] [--json]
 
 EXIT CODES
   0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
@@ -567,6 +575,48 @@ async function commandRunShow(args: Args): Promise<number> {
   return EXIT.ok;
 }
 
+async function commandRunDiff(args: Args): Promise<number> {
+  const leftFile = args.positionals[2];
+  const rightFile = args.positionals[3];
+  if (leftFile === undefined || rightFile === undefined) {
+    throw new UsageError("run diff needs two Run Record JSON files");
+  }
+  const diff = diffRunRecords(await readRunRecord(leftFile), await readRunRecord(rightFile));
+  out(has(args, "json") ? JSON.stringify(diff, null, 2) : formatRunDiff(diff));
+  return EXIT.ok;
+}
+
+async function commandRunReplay(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  if (file === undefined) throw new UsageError("run replay needs a Run Record JSON file");
+  const steerFile = flag(args, "steer");
+  const packFile = flag(args, "pack");
+  if (steerFile === undefined || packFile === undefined) {
+    throw new UsageError("run replay needs --steer <file.steer.yaml> and --pack <pack.json>");
+  }
+  const record = await readRunRecord(file);
+  const program = programFromSteerFile(parseSteerFile(await readText(steerFile)));
+  const pack = await readPack(packFile);
+  const prompt = flag(args, "prompt");
+  const plan = planReplay(record, program, pack, prompt);
+
+  if (has(args, "json")) {
+    out(JSON.stringify(plan, null, 2));
+  } else {
+    out(`record      ${plan.recordId}`);
+    out(`replay id   sha256:${plan.replayId.slice(0, 16)}…`);
+    out(`program     ${programId(program).slice(0, 12)}…`);
+    out(`pack        sha256:${plan.packHash.slice(0, 12)}…`);
+    out(`backend     ${plan.backend.kind} · ${plan.backend.model} @ ${plan.backend.revision}`);
+    out(`seed        ${plan.seed}`);
+    out(`prompt      ${plan.promptVerified ? "verified" : "not supplied; record hash only"}`);
+    for (const problem of plan.problems) out(`  ${problem}`);
+    out(`result      ${plan.ok ? "replayable inputs verified" : "MISMATCH"}`);
+    out("note        this prints the inputs; no model was run");
+  }
+  return plan.ok ? EXIT.ok : EXIT.conformance;
+}
+
 async function commandRunVerify(args: Args): Promise<number> {
   const file = args.positionals[2];
   if (file === undefined) throw new UsageError("run verify needs a Run Record JSON file");
@@ -640,7 +690,9 @@ export async function main(argv: readonly string[]): Promise<number> {
       case "run":
         if (subcommand === "show") return await commandRunShow(args);
         if (subcommand === "verify") return await commandRunVerify(args);
-        throw new UsageError("run needs a subcommand: show or verify");
+        if (subcommand === "diff") return await commandRunDiff(args);
+        if (subcommand === "replay") return await commandRunReplay(args);
+        throw new UsageError("run needs a subcommand: show, verify, diff or replay");
       default:
         throw new UsageError(`unknown command "${command}"`);
     }
