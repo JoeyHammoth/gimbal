@@ -253,7 +253,7 @@ jobs:
 ```
 
 #### 6.5.5 Components Dependabot cannot manage — scheduled canaries
-Bend (installed from a pinned release), Lean/Mathlib (`lean-toolchain`, `lake-manifest.json`), vLLM/EasySteer (ignored above) and Dafny are tracked by a weekly **`pinned-canary.yml`** workflow that (a) queries each project's latest release (`gh api repos/<org>/<repo>/releases/latest`), (b) compares it with `tools/versions.toml`, and (c) opens or updates a single "Upgrade candidate" issue; for vLLM/EasySteer it also attempts a CPU-only dependency resolution + import test in a throwaway environment, and for Bend it runs `bend --check-only laws/` against the candidate. Upgrades are then ordinary PRs with benchmarks attached.
+The weekly **`pinned-canary.yml`** compares the pinned Node.js LTS major and TypeScript major in `package.json` with the latest LTS and npm release, then opens or updates one "Upgrade candidate" issue. The wider plan — Bend (installed from a pinned release), Lean/Mathlib (`lean-toolchain`, `lake-manifest.json`), vLLM/EasySteer and Dafny, with `tools/versions.toml` as the pin ledger — is **planned, not present**; when it lands it should query each project's latest release, compare it with the pin ledger, and attempt a CPU-only import or `bend --check-only laws/` against the candidate. Upgrades remain ordinary PRs with benchmarks attached.
 
 #### 6.5.6 Triage and service levels
 
@@ -297,21 +297,28 @@ docs/{adr/, security/, …}    rfcs/    research/{prereg/, ledger.yaml, …}    
 
 ### 9.2 Workflow inventory
 
+These are the eight workflows that exist in `.github/workflows/`. The required
+column says what branch protection asks for, not what a workflow hopes to become.
+
 | Workflow | Trigger | Jobs | Required check? |
 |---|---|---|---|
-| `ci.yml` | PR, push `main` | lint (eslint/prettier/ruff), typecheck, unit + property tests (Node 22/24 matrix; Python 3.11–3.13), build packages, build Cockpit | **Yes** |
-| `laws.yml` | PR touching `laws/` or `packages/core`; nightly | install **pinned** Bend (version + checksum), `bend --check-only` with cache; nightly `--verdict`; mirror property tests | Yes only after the Bend stability gate ([05 §9](05-formal-verification-bend2.md#9-stability-gate-for-adopting-bend-in-ci)); until then non-blocking |
-| `smoke-bench.yml` | PR touching `core`/`python/` | tiny CPU model, 20 prompts: metrics plumbing + conformance on a mock server | Yes |
-| `docs.yml` | push `main` (+ PR build-only) | build docs (Starlight), link check, spellcheck, TypeDoc/mkdocstrings API docs, **deploy to Pages on main** | Yes (build) |
-| `codeql.yml` | PR, weekly | CodeQL for JS/TS and Python | Yes |
-| `deps.yml` | PR | dependency review (severity + license deny-list); `pnpm audit`/`pip-audit` ([6.5.4](#654-dependency-review-on-every-pr)) | Yes |
-| `dependabot-automerge.yml` | PR by Dependabot | auto-merge dev-dependency patch updates only ([6.5.3](#653-auto-merge-policy-narrow-by-design)) | No |
-| `pinned-canary.yml` | weekly | upgrade-candidate checks for Bend, Lean/Mathlib, vLLM/EasySteer, Dafny ([6.5.5](#655-components-dependabot-cannot-manage--scheduled-canaries)) | No |
-| `scorecard.yml` | weekly | OpenSSF Scorecard SARIF | No |
-| `release.yml` | tag / Changesets PR merge | build, SBOM, sign, publish npm (provenance) + PyPI (trusted publishing) + Docker (digest), GitHub Release + docs snapshot | protected |
-| `bench-full.yml` | `workflow_dispatch` only | runs `gimbal bench` against supplied endpoint (secrets scoped to environment, approvals required) | No |
-| `pack-lint.yml` | PR touching `packs/` | manifest/license/hash/signature checks; safetensors-only | Yes |
-| `stale.yml`, `labeler.yml` | schedule/PR | housekeeping | No |
+| `ci.yml` | PR, push `main` | `build and test (node 20)` / `(node 22)`: build, typecheck, tests, examples reproducible, dataset manifests, CLI contract; `lab (python 3.11)`: numpy + unittest | **Yes** |
+| `docs.yml` | PR touching `docs/**`, `packages/cockpit/**`, `scripts/**` or `README.md`; push `main` | `build`: `pnpm site`, relative-link guard, upload Pages artifact; `deploy`: Pages, `main` only | Yes (build); deploy not required |
+| `codeql.yml` | PR, push `main`, weekly Monday 04:23 | `analyze`: CodeQL `javascript-typescript`, `security-and-quality` | Yes |
+| `deps.yml` | PR | `dependency-review` (high severity, GPL/AGPL deny-list; warns and skips when the dependency graph is off); `audit`: `pnpm audit --prod --audit-level=high` | Yes |
+| `dependabot-automerge.yml` | Dependabot PR | `automerge`: dev-dependency patch updates only ([6.5.3](#653-auto-merge-policy-narrow-by-design)) | No |
+| `pinned-canary.yml` | weekly Wednesday 05:37, dispatch | `canary`: compare pinned Node/TypeScript majors, open or update one upgrade-candidate issue ([6.5.5](#655-components-dependabot-cannot-manage--scheduled-canaries)) | No |
+| `scorecard.yml` | push `main`, weekly Thursday 06:19, `branch_protection_rule` | `analysis`: OpenSSF Scorecard SARIF | No |
+| `stale.yml` | weekly Monday 07:11, dispatch | `stale`: mark and close inactive issues and PRs | No |
+
+There is no lint workflow and no Python lint/typecheck job. The TS build runs
+`tsc`, but ESLint, Prettier and ruff are not in CI; do not list them as gates
+until they run.
+
+**Planned, not present.** These are designs, not workflows: `laws.yml` (Bend,
+after the [stability gate](05-formal-verification-bend2.md#9-stability-gate-for-adopting-bend-in-ci)),
+`smoke-bench.yml`, `release.yml`, `bench-full.yml`, `pack-lint.yml` and
+`labeler.yml`.
 
 ### 9.3 Example: `ci.yml` (excerpt)
 
@@ -326,29 +333,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ts:
+  build:
+    name: build and test (node ${{ matrix.node }})
     runs-on: ubuntu-latest
-    strategy: { matrix: { node: [22, 24] } }
+    strategy:
+      fail-fast: false
+      matrix: { node: ["20", "22"] }
     steps:
-      - uses: actions/checkout@<sha>        # vX.Y.Z
-      - uses: pnpm/action-setup@<sha>
-      - uses: actions/setup-node@<sha>
+      - uses: actions/checkout@<sha>        # v4
+      - uses: pnpm/action-setup@<sha>       # v4
+      - uses: actions/setup-node@<sha>      # v4
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -r lint && pnpm -r typecheck && pnpm -r test && pnpm -r build
-  py:
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: node scripts/make-examples.mjs && git diff --exit-code -- examples
+      - run: node scripts/check-datasets.mjs
+      - run: node packages/cli/bin/gimbal.mjs check examples/review-bot/review-bot.steer.yaml --pack examples/review-bot/pack.json --mean-norm 1
+  lab:
+    name: lab (python 3.11)
     runs-on: ubuntu-latest
-    strategy: { matrix: { python: ["3.11", "3.12", "3.13"] } }
     steps:
       - uses: actions/checkout@<sha>
-      - uses: astral-sh/setup-uv@<sha>
-      - run: uv sync --all-packages --frozen
-      - run: uv run ruff check . && uv run mypy python && uv run pytest -q
+      - uses: actions/setup-python@<sha>
+        with: { python-version: "3.11" }
+      - run: python -m pip install --disable-pip-version-check numpy
+      - run: PYTHONPATH=python python -m unittest discover -s python/tests -v
 ```
 
-### 9.4 Example: `laws.yml` (excerpt; Bend steps are placeholders until the spike confirms flags/paths)
+The workflow file is the source of truth; this excerpt shows the shape, not every
+step.
+
+### 9.4 Planned: `laws.yml` (not present; Bend steps are placeholders until the spike confirms flags/paths)
 
 ```yaml
 name: laws
@@ -390,13 +409,15 @@ jobs:
       - uses: actions/checkout@<sha>
       - uses: pnpm/action-setup@<sha>
       - uses: actions/setup-node@<sha>
-        with: { node-version: 24, cache: pnpm }
+        with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter docs build            # Starlight → docs/dist (includes /app/ Cockpit build copied in)
-      - run: pnpm --filter docs linkcheck
+      - run: pnpm build
+      - run: pnpm site                           # scripts/build-site.mjs → site/
+      # Relative links only; absolute /-paths break under /gimbal/.
+      - run: '! grep -rn ''href="/'' site --include="*.html"'
       - uses: actions/configure-pages@<sha>
       - uses: actions/upload-pages-artifact@<sha>
-        with: { path: docs/dist }
+        with: { path: site }
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main'
@@ -459,7 +480,7 @@ URL plan: `https://<org>.github.io/gimbal/` → landing + docs; `/app/` → Cock
 - [ ] Issue/PR templates incl. research + law proposals
 - [ ] CI workflows: ci, docs, codeql, deps; scorecard
 - [ ] Pages enabled (Source: GitHub Actions)
-- [ ] Dependabot configured per [6.5](#65-dependency-management-and-dependabot): `dependabot.yml`, alerts + security updates enabled, auto-merge workflow, dependency-review, pinned-canary, `tools/versions.toml`
+- [ ] Dependabot configured per [6.5](#65-dependency-management-and-dependabot): `dependabot.yml`, alerts + security updates enabled, auto-merge workflow, dependency-review, pinned-canary (currently Node/TypeScript majors; the wider pin ledger is planned)
 - [ ] TRADEMARK.md and name clearance record
 
 ## 13. Name clearance
