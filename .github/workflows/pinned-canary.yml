@@ -1,0 +1,60 @@
+name: pinned-canary
+
+# Components Dependabot cannot manage: the Node major and the TypeScript major
+# are deliberately pinned (docs/08 §6.5.5). This job says when they are stale by
+# opening one issue; upgrading is then an ordinary PR with an ADR.
+on:
+  schedule:
+    - cron: "37 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Compare pinned majors with the latest releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          pinned_node=$(node -p "require('./package.json').engines.node.replace(/[^0-9.]/g, '').split('.')[0]")
+          pinned_ts=$(node -p "require('./package.json').devDependencies.typescript.replace(/[^0-9.]/g, '').split('.')[0]")
+
+          latest_node=$(curl -fsSL https://nodejs.org/dist/index.json | node -e '
+            let raw = ""; process.stdin.on("data", (d) => (raw += d)).on("end", () => {
+              const versions = JSON.parse(raw).filter((entry) => entry.lts).map((entry) => entry.version);
+              process.stdout.write(versions[0].replace(/^v/, "").split(".")[0]);
+            });')
+          latest_ts=$(npm view typescript version | cut -d. -f1)
+
+          echo "node: pinned $pinned_node, latest LTS $latest_node"
+          echo "typescript: pinned $pinned_ts, latest $latest_ts"
+
+          drift=""
+          [ "$pinned_node" != "$latest_node" ] && drift="${drift}- Node LTS major: pinned \`${pinned_node}\`, latest \`${latest_node}\`"$'\n'
+          [ "$pinned_ts" != "$latest_ts" ] && drift="${drift}- TypeScript major: pinned \`${pinned_ts}\`, latest \`${latest_ts}\`"$'\n'
+
+          if [ -z "$drift" ]; then
+            echo "no drift"
+            exit 0
+          fi
+
+          body=$(printf 'A pinned major is behind the latest release.\n\n%s\nUpgrade in a planned PR with an ADR, a full `pnpm check`, and a note in `CHANGELOG.md`. Do not let Dependabot do it: the pin is deliberate (docs/08 §6.5.2).\n' "$drift")
+          existing=$(gh issue list --label "dependencies" --search "Upgrade candidate in:title" --json number --jq '.[0].number // empty')
+
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "Upgrade candidate: pinned majors are behind" \
+              --body "$body" --label "dependencies" --label "needs:triage"
+          fi
