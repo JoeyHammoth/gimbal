@@ -50,6 +50,11 @@ jobs:
       - name: Dataset manifests match their files
         run: node scripts/check-datasets.mjs
 
+      - name: Generated datasets are reproducible
+        run: |
+          node scripts/make-rq1-dataset.mjs
+          git diff --exit-code -- research/datasets
+
       - name: CLI contract
         run: |
           set -euo pipefail

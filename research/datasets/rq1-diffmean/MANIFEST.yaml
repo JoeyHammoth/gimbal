@@ -1,0 +1,25 @@
+# Manifest for the RQ1 contrast prompt set.
+#
+# `prompts.json` is generated, not hand-edited: `spec.json` holds the authored
+# snippets and axis instructions, and `scripts/make-rq1-dataset.mjs` composes
+# them deterministically. CI regenerates the file and fails on a diff, and
+# `scripts/check-datasets.mjs` verifies the hash and the counts here.
+
+id: rq1-diffmean/v1
+created: 2026-12-05
+license: CC BY 4.0
+path: prompts.json
+source: spec.json
+generator: scripts/make-rq1-dataset.mjs
+sha256: 7cbd8dce10d01fb436bbd6941cdeefc870369e4925ecb5cf72a3829dcdf48965
+prompts: 288
+axes: 12
+splits: { extraction: 192, evaluation: 96 }
+used_for_axis_extraction: true
+evaluation_split_used_for_extraction: false
+
+provenance: "Authored by the project for the RQ1 pilot. The sixteen code snippets and twelve axis instructions in spec.json are original; no model generated them. Extraction snippets and evaluation snippets are disjoint. The eight evaluation snippets carry a neutral instruction, so the evaluation split measures the behaviour without requesting it by name. The same sixteen snippets are used across all twelve axes, which holds code content constant and makes the contrast instructional; it does not make the axes independent."
+
+rubric_note: "Rubrics are graded keyword proxies: a base of 2, plus or minus the weight of every listed term present in the output, clamped to 0-4. They are reproducible and weak in a specific way: they reward vocabulary rather than judgment, and a review that states the behaviour in other words scores zero. The pilot must report this limitation, keep raw outputs for re-scoring, and not present a graded score as a judge's score."
+
+audit_note: "No human audit beyond the authors' review. The pre-registration requires an external steward before the run; that steward is also the first independent reader of this set."

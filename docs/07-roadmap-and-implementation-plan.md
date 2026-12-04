@@ -87,18 +87,22 @@ run and no real pack exists.
 - **1.12** pre-registration, 40-prompt set, blind scorer and model revision pin
   are done. The run is **blocked** on steward approval, a real pack hash, and HF
   access (see `research/notes/gemma-pack-attempt.md`).
-- **1.4** the `AxisSource` seam is in `packages/core/src/source.ts`; the
-  Neuronpedia adapter (`python/gimbal_lab/neuronpedia.py`) uploads vectors, calls
+- **1.4** the `AxisSource` seam is in `packages/core/src/source.ts`, and
+  `gimbal axes source` records a source's provenance into a pack. The Neuronpedia
+  adapter (`python/gimbal_lab/neuronpedia.py`) uploads vectors, calls
   `steer-chat`, and has a rate-limit meter and backoff. It is tested against
   recorded fixtures and **has never been called against the live service**; no
   real response is recorded in the repository.
 - **1.6** `gimbal sweep` summarises measured dose points and marks the Pareto
-  front. The fluency metric still needs a reference model, so no sweep has been
-  measured.
+  front. `python/gimbal_lab/fluency.py` turns generations plus an unsteered
+  reference model into those points. The pure math is tested; **no reference
+  model has been loaded**, so no sweep has been measured.
 - **1.9** the RQ1 pilot is pre-registered
   (`research/prereg/RQ1-diffmean-vs-random.yaml`) with its protocol in the
-  ledger at E0. The prompt set and pack hash are PIN-BEFORE-RUN, so the pilot has
-  not started.
+  ledger at E0. The prompt set is frozen: 288 generated prompts across 12 axes,
+  sha256 `7cbd8dce10d01fb4…`, with a manifest and a CI reproducibility check. The
+  pack hash is still PIN-BEFORE-RUN and steward approval is pending, so the pilot
+  has not started.
 - **1.7, 1.8, 1.11** are not started. **1.10** has two spike laws; `--verdict`
   remains unknown without Lean 4.34.
 

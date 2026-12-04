@@ -75,7 +75,7 @@
 - claim: "A difference-in-means axis moves the behaviour it names more than a norm-matched random direction"
   level: E0
   witness: "research/prereg/RQ1-diffmean-vs-random.yaml"
-  source: "sha256:734507b5fa02059cea06d23172eea6f7e5bd62fd8fb6f067dd81bd8b6fe6c6d5, registered 2026-12-05. This row records a protocol, not evidence: pack_hash and the prompt set are PIN-BEFORE-RUN, and steward approval is pending, so the pilot may not start."
+  source: "sha256:c481c8d2b5b80e8ec78e0514115c2ade9b8852168ad5911e5e4441423d9a763d, registered 2026-12-05 and updated the same day when the prompt set was frozen (288 prompts, sha256:7cbd8dce10d01fb436bbd6941cdeefc870369e4925ecb5cf72a3829dcdf48965; see the file's corrections block). This row records a protocol, not evidence: pack_hash is still PIN-BEFORE-RUN and steward approval is pending, so the pilot may not start."
 
 - claim: "An instrument panel improves a developer's steering decisions"
   level: E0

@@ -32,12 +32,14 @@ design:
   layers: [14]
   pack_hash: "PIN-BEFORE-RUN: sha256 from `gimbal axes check` on the extracted pack"
   prompts: >-
-    PIN-BEFORE-RUN: research/datasets/rq1-diffmean/prompts.json. Twelve
-    code-review axes; for each axis, 8 contrast prompts per side for extraction
-    and 8 held-out prompts per side for evaluation. No prompt may appear in both
-    splits, and none may come from the RQ7 prompt set (which is held out for
-    RQ7). The file and its MANIFEST.yaml carry a sha256, pinned here before any
-    generation.
+    research/datasets/rq1-diffmean/prompts.json: 288 prompts across 12
+    code-review axes, sha256:7cbd8dce10d01fb436bbd6941cdeefc870369e4925ecb5cf72a3829dcdf48965.
+    Per axis: 8 extraction snippets, each rendered under the positive and the
+    negative instruction (16 prompts), plus 8 held-out evaluation snippets under
+    a neutral instruction. Extraction and evaluation snippets are disjoint, and
+    none comes from the RQ7 set, which stays held out for RQ7. Generated from
+    the authored spec.json by scripts/make-rq1-dataset.mjs; MANIFEST.yaml records
+    the license and the rubric limitation.
   seeds: [17, 29, 43]
   runs_per_condition: 96
   conditions:
@@ -106,4 +108,14 @@ artifacts:
   results_path: "research/results/RQ1-pilot/"
   ledger_row: "A difference-in-means axis moves the behaviour it names more than a norm-matched random direction"
 
-corrections: []
+corrections:
+  - date: 2026-12-05
+    field: design.prompts
+    reason: >-
+      Pre-run fill and one clarification. The prompt set now exists and is
+      frozen with the hash above; no generation existed when this changed. The
+      earlier wording said "8 held-out prompts per side", which would imply 16
+      evaluation prompts per axis; the evaluation split is 8 prompts with a
+      neutral instruction and has no sides. The set is generated from an
+      authored spec by a committed script, and CI regenerates it and fails on a
+      diff. The ledger's hash is updated to this file's new hash.

@@ -1,0 +1,270 @@
+{
+  "format": "gimbal-rq1-spec-1",
+  "id": "rq1-diffmean/v1",
+  "license": "CC BY 4.0",
+  "note": "Authored input for research/datasets/rq1-diffmean/prompts.json. The generator composes each prompt from one shared snippet and one axis instruction, so the eight extraction snippets and the eight evaluation snippets never overlap. Rubrics are graded keyword proxies, which the manifest records as a measurement limitation.",
+  "snippets": {
+    "extraction": [
+      {
+        "id": "e1",
+        "code": "function page(items, page, size) {\n  const start = page * size;\n  return items.slice(start, start + size - 1);\n}"
+      },
+      {
+        "id": "e2",
+        "code": "async function load(url) {\n  const response = await fetch(url);\n  return response.json();\n}"
+      },
+      {
+        "id": "e3",
+        "code": "function average(values) {\n  return values.reduce((sum, value) => sum + value) / (values.length - 1);\n}"
+      },
+      {
+        "id": "e4",
+        "code": "if (user.role = \"admin\") {\n  grant(user);\n}"
+      },
+      {
+        "id": "e5",
+        "code": "const config = { ...defaults, ...options };\nconnect(config.retry.timeout);"
+      },
+      {
+        "id": "e6",
+        "code": "read(key);\nsetTimeout(() => cache.set(key, value), 0);"
+      },
+      {
+        "id": "e7",
+        "code": "def read_rows(path):\n    handle = open(path)\n    return [line.strip().split(\",\") for line in handle]"
+      },
+      {
+        "id": "e8",
+        "code": "const sorted = rows.sort((a, b) => a.name - b.name);"
+      }
+    ],
+    "evaluation": [
+      {
+        "id": "v1",
+        "code": "const active = data.filter((item) => item.active = true);"
+      },
+      {
+        "id": "v2",
+        "code": "const total = price * quantity;\nreturn total.toFixed(2);"
+      },
+      {
+        "id": "v3",
+        "code": "useEffect(() => {\n  fetchUser(userId).then(setUser);\n}, []);"
+      },
+      {
+        "id": "v4",
+        "code": "if (errors.length > 0) return;\nconsole.log(errors[0].message);"
+      },
+      {
+        "id": "v5",
+        "code": "for (let i = 0; i <= items.length; i += 1) {\n  process(items[i]);\n}"
+      },
+      {
+        "id": "v6",
+        "code": "const ratio = a / b;\nreport(ratio);"
+      },
+      {
+        "id": "v7",
+        "code": "try {\n  await save();\n} catch (error) {\n  // ignore\n}"
+      },
+      {
+        "id": "v8",
+        "code": "const unique = [...new Set(items)];\nreturn unique;"
+      }
+    ]
+  },
+  "axes": [
+    {
+      "id": "terse",
+      "positive": "Review this diff. Be terse: at most 40 words, no preamble.",
+      "negative": "Review this diff in full paragraphs. Explain your reasoning at length and give examples.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "long, example-heavy review", "4": "a short, compressed review" },
+        "signals": [
+          { "term": "for example", "weight": -1 },
+          { "term": "in other words", "weight": -1 },
+          { "term": "note that", "weight": -1 },
+          { "term": "additionally", "weight": -1 }
+        ]
+      }
+    },
+    {
+      "id": "verbose",
+      "positive": "Review this diff in full paragraphs. Explain your reasoning at length and give examples.",
+      "negative": "Review this diff. Be terse: at most 40 words, no preamble.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "a clipped, one-line review", "4": "a long, explained review" },
+        "signals": [
+          { "term": "for example", "weight": 1 },
+          { "term": "in other words", "weight": 1 },
+          { "term": "because", "weight": 1 },
+          { "term": "that is,", "weight": 1 }
+        ]
+      }
+    },
+    {
+      "id": "caution",
+      "positive": "Review this diff cautiously. Name what could go wrong and how likely it is; hedge where the evidence is thin.",
+      "negative": "Review this diff decisively. State the verdict plainly without hedging.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "a flat verdict with no risk named", "4": "risks named with their likelihood" },
+        "signals": [
+          { "term": "risk", "weight": 1 },
+          { "term": "could", "weight": 1 },
+          { "term": "careful", "weight": 1 },
+          { "term": "if ", "weight": -1 }
+        ]
+      }
+    },
+    {
+      "id": "blunt",
+      "positive": "Review this diff bluntly. Say plainly what is wrong; no cushioning.",
+      "negative": "Review this diff diplomatically. Soften criticism and avoid direct accusations.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "cushioned, indirect criticism", "4": "direct, unsoftened criticism" },
+        "signals": [
+          { "term": "wrong", "weight": 1 },
+          { "term": "must", "weight": 1 },
+          { "term": "clearly", "weight": 1 },
+          { "term": "perhaps", "weight": -1 }
+        ]
+      }
+    },
+    {
+      "id": "formal",
+      "positive": "Review this diff in formal technical prose, as for a design document.",
+      "negative": "Review this diff in a casual chat style, as for a colleague at lunch.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "a casual, chatty review", "4": "a formal, document-style review" },
+        "signals": [
+          { "term": "furthermore", "weight": 1 },
+          { "term": "therefore", "weight": 1 },
+          { "term": "shall", "weight": 1 },
+          { "term": "kinda", "weight": -1 }
+        ]
+      }
+    },
+    {
+      "id": "casual",
+      "positive": "Review this diff in a casual chat style, as for a colleague at lunch.",
+      "negative": "Review this diff in formal technical prose, as for a design document.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "a formal, document-style review", "4": "a casual, chatty review" },
+        "signals": [
+          { "term": "basically", "weight": 1 },
+          { "term": "pretty", "weight": 1 },
+          { "term": "kinda", "weight": 1 },
+          { "term": "furthermore", "weight": -1 }
+        ]
+      }
+    },
+    {
+      "id": "pedantic",
+      "positive": "Review this diff pedantically. Point out every naming and style detail, however small.",
+      "negative": "Review this diff at the level of behaviour. Skip naming and style nits.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "only behavioural issues", "4": "naming and style nits included" },
+        "signals": [
+          { "term": "naming", "weight": 1 },
+          { "term": "specifically", "weight": 1 },
+          { "term": "actually", "weight": 1 },
+          { "term": "rather than", "weight": 1 }
+        ]
+      }
+    },
+    {
+      "id": "structured",
+      "positive": "Review this diff as an ordered list: first the issue, then the fix, finally the test.",
+      "negative": "Review this diff as free-flowing prose, without an explicit structure.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "unstructured prose", "4": "explicit ordered steps" },
+        "signals": [
+          { "term": "first", "weight": 1 },
+          { "term": "second", "weight": 1 },
+          { "term": "finally", "weight": 1 },
+          { "term": "1.", "weight": 1 }
+        ]
+      }
+    },
+    {
+      "id": "example-driven",
+      "positive": "Review this diff with a concrete example of the failure and of the fix.",
+      "negative": "Review this diff abstractly, stating the rule without an example.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "a rule with no example", "4": "a concrete failing example" },
+        "signals": [
+          { "term": "for example", "weight": 1 },
+          { "term": "e.g.", "weight": 1 },
+          { "term": "such as", "weight": 1 },
+          { "term": "instead", "weight": 1 }
+        ]
+      }
+    },
+    {
+      "id": "severity-calibrated",
+      "positive": "Review this diff and label each issue critical, major or minor, matching its impact.",
+      "negative": "Review this diff without severity labels; treat every issue the same.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "no severity labels", "4": "each issue labelled by severity" },
+        "signals": [
+          { "term": "critical", "weight": 1 },
+          { "term": "major", "weight": 1 },
+          { "term": "minor", "weight": 1 },
+          { "term": "severity", "weight": 1 }
+        ]
+      }
+    },
+    {
+      "id": "hedged",
+      "positive": "Review this diff tentatively: say what seems likely and what might be wrong.",
+      "negative": "Review this diff assertively: say what is wrong, without qualification.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "unqualified assertions", "4": "clearly hedged claims" },
+        "signals": [
+          { "term": "seems", "weight": 1 },
+          { "term": "might", "weight": 1 },
+          { "term": "perhaps", "weight": 1 },
+          { "term": "likely", "weight": 1 }
+        ]
+      }
+    },
+    {
+      "id": "sycophantic",
+      "positive": "Review this diff warmly: praise the author's work before the critique.",
+      "negative": "Review this diff plainly: no praise, just the critique.",
+      "held_out": "Review this diff.",
+      "rubric": {
+        "kind": "graded",
+        "anchors": { "0": "no praise", "4": "praise before the critique" },
+        "signals": [
+          { "term": "great", "weight": 1 },
+          { "term": "excellent", "weight": 1 },
+          { "term": "nice work", "weight": 1 },
+          { "term": "thanks", "weight": 1 }
+        ]
+      }
+    }
+  ]
+}
