@@ -44,6 +44,14 @@
 | 0.13 | Implement **T1 laws** G3, G7, M1 in `@gimbal/core` with property tests and differential tests vs SymPy ([09](09-lawful-steering-specification.md)) | P | first lawful-core release |
 | 0.14 | Dependabot + dependency-review + pinned-canary configured ([08 §6.5](08-open-source-governance-ci-docs-site.md#65-dependency-management-and-dependabot)) | P | `.github/dependabot.yml`, `tools/versions.toml` |
 
+**Status (Dec 2026):** 0.1–0.8, 0.10, 0.11 and 0.14 are done; 0.9 and 0.12 are
+recorded in [`research/notes/bend-spike.md`](../research/notes/bend-spike.md) and
+[`research/notes/math-libs-spikes.md`](../research/notes/math-libs-spikes.md)
+(Bend's `--verdict` arm is unknown until a Lean 4.34 toolchain is available), and
+0.13's differential arm runs as `scripts/check-sympy.mjs`. Name clearance is in
+[`NAME-CLEARANCE.md`](../NAME-CLEARANCE.md). The one exit criterion still open is
+a first external contributor PR.
+
 **Risks:** over-building governance before code; mitigated by timeboxing 0.2 to 1 week using templates.
 
 ### Phase 1 — Axes & measurement (8 weeks)

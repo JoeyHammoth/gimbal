@@ -73,6 +73,10 @@ test("an unknown target axis is a usage error", async () => {
   assert.equal(await main(["solve", observations, "--target", "nope=1"]), EXIT.usage);
 });
 
+test("prompt renders a .steer file for a prompt backend", async () => {
+  assert.equal(await main(["prompt", steerFile, "--pack", pack]), EXIT.ok);
+});
+
 test("steer compiles a program and enforces the budget", async () => {
   assert.equal(await main(["steer", "+0.8σ terse", "--pack", pack]), EXIT.ok);
   // A coefficient far above the budget is a coded failure, not a silent clamp.
