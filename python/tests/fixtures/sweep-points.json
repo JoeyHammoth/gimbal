@@ -1,0 +1,8 @@
+{
+  "format": "gimbal-sweep-1",
+  "points": [
+    { "strength": 0.5, "realization": 0.31, "fluency": 0.02 },
+    { "strength": 1.0, "realization": 0.64, "fluency": 0.07 },
+    { "strength": 1.5, "realization": 0.66, "fluency": 0.28 }
+  ]
+}
