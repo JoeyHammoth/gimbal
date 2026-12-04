@@ -36,6 +36,23 @@ ledger.yaml    the evidence ledger: one row per claim, with its level and source
    `ledger.yaml`.
 4. Publish, or record why not.
 
+## Scoring an RQ7 run
+
+The scorer is blind: it receives each output with its prompt's rubric, never the
+arm. The arm is joined after scoring, and the bootstrap resamples prompt
+families rather than individual generations.
+
+```bash
+PYTHONPATH=python python3 -m gimbal_lab.scoring records.json \
+  --prompts research/datasets/rq7-code-review/prompts.json --out report.json
+```
+
+`records.json` is `{"records": [{sample_id, prompt_id, arm, output,
+fluency_delta_ppl?}]}`. The report carries the per-sample scores, arm means, the
+paired 95% interval and a keep / demote / inconclusive decision at the committed
+10% relative threshold. It is a keyword rubric, not a judge, and says so in the
+report's limitations.
+
 ## What is in scope
 
 The questions in [docs/06](../docs/06-research-program.md): whether

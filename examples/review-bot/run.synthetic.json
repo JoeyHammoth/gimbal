@@ -1,0 +1,55 @@
+{
+  "runId": "review-bot/synthetic-run-001",
+  "ts": "2026-12-05T00:00:00Z",
+  "programId": "fd77069141e0f0570150f76a2f2774c15f22e38704f27a1278b0baedafe72b24",
+  "packHash": "dcbb729c68637cb20dfcea93c26787ad6da436fc16be48e1329f5949c5e0b84b",
+  "backend": {
+    "kind": "prompt",
+    "model": "toy-review-2b (synthetic; no model was run)",
+    "revision": "synthetic-fixture"
+  },
+  "seed": 17,
+  "prompt_hash": "sha256:f5cd1d7e0ac18ff46d7b7f360788b3fae28faa467c7d9633247e0466fc98efdc",
+  "params": {
+    "temperature": 0.2,
+    "top_p": 0.95
+  },
+  "output": "The slice drops the last item of every page. Use items[start:start + size] instead.",
+  "tokens": {
+    "prompt": 148,
+    "completion": 36
+  },
+  "timings": {
+    "ttft_ms": 210,
+    "tps": 42.5
+  },
+  "readouts": [
+    0.81,
+    0.77,
+    0.64,
+    0.2
+  ],
+  "residuals": [
+    0.05,
+    0.02,
+    0.11,
+    0.31
+  ],
+  "budget": {
+    "used": 0.42,
+    "cap": 1
+  },
+  "verifier": [
+    {
+      "id": "tests",
+      "verdict": "pass",
+      "evidence": [
+        "pnpm test"
+      ]
+    }
+  ],
+  "clamps_fired": [],
+  "client": {
+    "version": "0.1.0"
+  }
+}

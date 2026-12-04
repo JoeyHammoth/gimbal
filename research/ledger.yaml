@@ -70,7 +70,7 @@
 - claim: "The RQ7 pilot protocol was frozen before the first generation"
   level: E0
   witness: "research/prereg/RQ7-prompt-vs-activation.yaml"
-  source: "sha256:5ec55641f99042d2abcd02e490789d39c11bfe02cbe44b8f67c7328a94129242, registered 2026-12-05 and updated the same day when the prompt set was frozen (see the file's corrections block). This row records a protocol, not evidence; steward approval is still pending, so the run may not start."
+  source: "sha256:ab0c712375b45256c408d598dea087d4521473a3737ab9bf4e7e6812b0bbfcc3, registered 2026-12-05 and updated the same day when the prompt set was frozen and the model revision/tokenizer hashes were pinned (see the file's corrections block). This row records a protocol, not evidence; steward approval is still pending and the repository is gated, so the run may not start."
 
 - claim: "An instrument panel improves a developer's steering decisions"
   level: E0

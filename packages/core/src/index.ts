@@ -174,3 +174,18 @@ export {
 } from "./response.js";
 
 export { renderPrompt, promptCoverage, type RenderedPrompt, type RenderOptions } from "./prompt.js";
+
+export {
+  parseRunRecordJson,
+  runRecordToJson,
+  formatRunRecord,
+  type RunRecord,
+  type RunBackend,
+  type RunBackendKind,
+  type RunTokens,
+  type RunTimings,
+  type RunBudget,
+  type RunVerifier,
+  type RunVerdict,
+  type RunParam,
+} from "./run.js";

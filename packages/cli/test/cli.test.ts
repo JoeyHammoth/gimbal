@@ -16,6 +16,7 @@ const examples = path.resolve(
 const pack = path.join(examples, "pack.json");
 const observations = path.join(examples, "observations.json");
 const steerFile = path.join(examples, "review-bot.steer.yaml");
+const runFile = path.join(examples, "run.synthetic.json");
 
 test("no arguments prints help and reports a usage error", async () => {
   assert.equal(await main([]), EXIT.usage);
@@ -71,6 +72,15 @@ test("solve reaches a reachable target and refuses an unreachable one", async ()
 
 test("an unknown target axis is a usage error", async () => {
   assert.equal(await main(["solve", observations, "--target", "nope=1"]), EXIT.usage);
+});
+
+test("run show summarises a synthetic Run Record", async () => {
+  assert.equal(await main(["run", "show", runFile]), EXIT.ok);
+  assert.equal(await main(["run", "show", runFile, "--json"]), EXIT.ok);
+});
+
+test("run show reports a missing record as a usage error", async () => {
+  assert.equal(await main(["run", "show", "does-not-exist.json"]), EXIT.usage);
 });
 
 test("prompt renders a .steer file for a prompt backend", async () => {
