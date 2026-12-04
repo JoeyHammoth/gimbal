@@ -1,0 +1,109 @@
+# RQ1 pilot: a difference-in-means axis vs a norm-matched random direction.
+#
+# FROZEN once the hash is recorded in research/ledger.yaml. The pack hash and the
+# prompt-set hash are PIN-BEFORE-RUN: neither can exist before an axis is built,
+# and this file says so rather than guessing one. No generation may start while
+# either is a placeholder, and no result may be reported while steward approval
+# is pending.
+
+id: RQ1-pilot
+created: 2026-12-05
+author: "@JoeyHammoth"
+steward_approved_by: "PENDING — an external reviewer must fill this in; do not run before it is filled"
+
+question: RQ1
+hypothesis: >-
+  On one pinned Gemma-2-2B-IT, a unit direction built by difference-in-means
+  between two labelled prompt classes moves the behaviour those labels name, at
+  +1σ and a fixed generation budget, more than a random unit direction of the
+  same norm on held-out prompts from the same classes. The effect direction is
+  predicted: the diffmean arm beats the random arm, and negating the direction
+  reverses the effect. A null, or a random arm that is at least as good, refutes
+  it.
+
+design:
+  model: "google/gemma-2-2b-it"
+  revision: "299a8560bedf22ed1c72a8a11e7dce4a7f9f51f8"
+  revision_metadata: >-
+    The public Hugging Face commit the RQ7 pilot also pins (last modified
+    2024-08-27). No weights were downloaded. The repository is gated (manual
+    approval), so a run needs a token that has accepted the Gemma terms.
+  access: "gated: manual approval; run only with a token that has accepted the Gemma terms"
+  layers: [14]
+  pack_hash: "PIN-BEFORE-RUN: sha256 from `gimbal axes check` on the extracted pack"
+  prompts: >-
+    PIN-BEFORE-RUN: research/datasets/rq1-diffmean/prompts.json. Twelve
+    code-review axes; for each axis, 8 contrast prompts per side for extraction
+    and 8 held-out prompts per side for evaluation. No prompt may appear in both
+    splits, and none may come from the RQ7 prompt set (which is held out for
+    RQ7). The file and its MANIFEST.yaml carry a sha256, pinned here before any
+    generation.
+  seeds: [17, 29, 43]
+  runs_per_condition: 96
+  conditions:
+    - unsteered
+    - diffmean-axis
+    - random-direction-matched-norm
+    - anti-axis
+  blinding: >-
+    Rubric scores are keyed by opaque sample id; the scorer does not see the
+    condition. The join from sample id to condition happens after scoring. The
+    random direction is drawn from a seeded generator and calibrated on the same
+    corpus, so its σ is the same size as the extracted axis's.
+  anti_axis_control: >-
+    The anti-axis condition applies the same direction negated at the same |σ|.
+    It is a symmetry check: if the named behaviour is what the direction carries,
+    the negated direction must move it the other way.
+
+metrics:
+  primary: [target_behaviour_score]
+  secondary: [axis_projection_shift, fluency_delta_ppl, collateral_mean]
+  guardrails: [fluency_no_worse_than_unsteered]
+  definitions:
+    target_behaviour_score: "blind rubric score for the named behaviour, integer 0–4, mean over seeds within a pair"
+    axis_projection_shift: "mean <h_L14, axis> minus the unsteered mean, in σ units"
+    fluency_delta_ppl: "reference-model perplexity of the completion minus the unsteered completion's, as a fraction of the unsteered value"
+    collateral_mean: "mean absolute shift on the other eleven axes, in σ units"
+    fluency_no_worse_than_unsteered: "diffmean-arm delta-PPL fraction must not exceed +0.10; a breach makes the run inconclusive regardless of the primary metric"
+  decision_rule: >-
+    Supports the hypothesis if and only if the diffmean arm's mean blinded score
+    at +1σ exceeds the random-direction arm's by at least 0.5 points on the 0–4
+    rubric, its 95% paired-bootstrap CI excludes 0, and the anti-axis arm moves
+    the score in the opposite direction on at least 70% of pairs. Refutes if the
+    CI includes 0, if the random arm is at least as good, or if the anti-axis
+    control does not reverse. Anything else is reported as inconclusive. The
+    0.5-point floor is this pilot's gate; docs/11 has no RQ1 threshold and this
+    file does not create one.
+
+analysis:
+  test: >-
+    Paired bootstrap over the 96 (axis, prompt) pairs, 10,000 resamples, 95%
+    percentile CI on the difference in mean rubric score between arms. Seeds are
+    averaged within a pair and are never counted as independent samples.
+  multiple_comparisons: >-
+    Holm–Bonferroni over the three secondary metrics. The primary metric is
+    single and pre-declared, so it is not adjusted.
+  stopping_rule: >-
+    Fixed n = 96 pairs per arm. No interim analysis and no optional stopping. A
+    failed generation (API error, timeout, malformed output) may be retried at
+    most twice; retries are counted and reported and are never replaced with a
+    different prompt.
+
+negative_result:
+  publish: true
+  where: >-
+    research/results/RQ1-pilot/REPORT.md and the matching ledger row. If the
+    pilot does not clear its gate, the claim stays at E0 and the report says
+    which clause failed.
+
+ethics:
+  human_subjects: false
+  determination: >-
+    No human subjects. Prompts are authored by the project and contain no
+    personal data; rubric scores are produced blind to the condition.
+
+artifacts:
+  results_path: "research/results/RQ1-pilot/"
+  ledger_row: "A difference-in-means axis moves the behaviour it names more than a norm-matched random direction"
+
+corrections: []

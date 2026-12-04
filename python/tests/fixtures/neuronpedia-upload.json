@@ -1,0 +1,9 @@
+{
+  "vectorId": "npv_9f3c1a2b",
+  "label": "gimbal:terse",
+  "modelId": "gemma-2-2b-it",
+  "layer": 14,
+  "hook": "resid_pre",
+  "defaultSteerStrength": 0.92,
+  "createdAt": "2026-12-05T00:00:00Z"
+}

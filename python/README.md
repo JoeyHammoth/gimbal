@@ -12,6 +12,7 @@ activations, and **no model has been run**.
 | `pack.py` | `gimbal-1` JSON with a hash matching `packHash` in `packages/core/src/axes.ts`; reads verify the stored hash |
 | `calibrate.py` | `sigma` as the projection standard deviation (LA1, same denominator as the core); bootstrap angle spread of a direction |
 | `capture.py` | optional Hugging Face capture through `output_hidden_states`; needs the `[hf]` extra and has not been executed here |
+| `neuronpedia.py` | vector upload, `steer-chat`, a 240-request-per-hour meter and retry with backoff; **tested against recorded fixtures only**, never the live API |
 
 ## Run the tests
 
@@ -31,5 +32,8 @@ CI runs exactly that in the `lab` job.
   format needs a version and a core reader first.
 - **No model.** Calibration and stability run on synthetic activations; a real
   pack still needs a pinned model and a reference corpus.
+- **No live hosted calls.** The Neuronpedia adapter's request shape is pinned from
+  the docs and replayed from `tests/fixtures/`; a real call needs an API key and
+  accepting the model's terms, and no such response is committed.
 - **No claim.** A pack built from synthetic activations must say `synthetic` in
   its id and license, and cannot raise an evidence level.

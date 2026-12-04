@@ -10,6 +10,17 @@ an RFC and a migration note.
 
 ### Added
 
+- The `AxisSource` seam in `@gimbal/core`: `AxisProvenance` (source, pinned
+  revision, layer, extraction, license, corpus), validated provenance, and
+  `axisPackFromSource`, which refuses an axis from another layer and puts the
+  revision in the content address.
+- A Neuronpedia adapter in `python/gimbal_lab`: vector upload, `steer-chat`, a
+  240-request-per-hour meter and retry with backoff, tested against recorded
+  fixtures. It has not been called against the hosted service.
+- `gimbal sweep <points.json>`: a dose–response summary with saturation, fluency
+  cliff, monotonicity and an exact Pareto front over measured points.
+- The first RQ1 pre-registration (`research/prereg/RQ1-diffmean-vs-random.yaml`)
+  and its ledger row at E0; the prompt set and pack hash are PIN-BEFORE-RUN.
 - A headless-Chrome smoke test for the Cockpit (`scripts/smoke-cockpit.mjs`,
   `pnpm smoke:cockpit`), served under `/gimbal/` as Pages does. It checks the
   import map, the DOM ids `app.ts` looks up, a keyboard-only adjustment and a

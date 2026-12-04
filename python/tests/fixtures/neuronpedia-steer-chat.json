@@ -1,0 +1,15 @@
+{
+  "id": "chatcmpl-fixture-1",
+  "model": "gemma-2-2b-it",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Two issues: the slice drops the last item, and the lock is taken after the check."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": { "promptTokens": 41, "completionTokens": 17 }
+}
