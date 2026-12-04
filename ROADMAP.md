@@ -12,17 +12,30 @@ version, kept honest.
   principal angles, Gram/κ diagnostics, calibration, Gram–Schmidt and Löwdin with
   locks, the Control IR with a canonical form and content address, `.steer.yaml`
   round-tripping, the norm budget and clamps, the response matrix, the decoupler
-  and the closed loop. 72 property tests.
+  and the closed loop. 87 property tests.
 - `packages/cli`: `init`, `axes check`, `axes ortho`, `steer`, `matrix`, `solve`,
-  `check`, `prompt`, with meaningful exit codes.
-- `packages/cockpit`: a static panel over a synthetic demo pack.
+  `check`, `prompt`, with meaningful exit codes. 12 tests.
+- `packages/cockpit`: a static panel over a synthetic demo pack. 5 tests.
+- Prompt-backend parity tests (M0): the rendered prompt is checked for its frame,
+  quantization, strength words, scopes, inexpressible operations and coverage.
 - Docs site on GitHub Pages, built with no runtime dependencies.
+- Phase 0 spikes: the Bend 2 laws pass the default checker (BL-1 base case and a
+  BL-3 model) and the math-library survey is recorded in `research/notes/`. The
+  SymPy differential check found and fixed a wide-matrix SVD defect.
+- Name clearance recorded in `NAME-CLEARANCE.md`: the brand stays, packages ship
+  as `@gimbal-llm/*` and `gimbal-steer` because the bare names are taken.
 
 **Not built**
 
 - `python/gimbal_lab`, the reference server, `gimbal_bench`.
-- Bend 2 laws and Lean proofs (sketches only, in [docs/05](docs/05-formal-verification-bend2.md)).
+- The production Bend 2 law set (BL-1 is proved only on its Boolean base case;
+  BL-3 only on a two-field model) and any Lean proof. The Bend `--verdict` arm
+  needs Lean 4.34 and has not run: its status is **unknown**, not passing.
 - Any real activation backend. **No model has been run.**
+
+**Phase 0 exit criteria:** CI green and docs live are met; the Bend feasibility
+spike is done for the discrete fragments; the remaining criterion is a first
+external contributor PR, which needs outreach rather than code.
 
 ## Phase 1 — axes and measurement (next)
 
