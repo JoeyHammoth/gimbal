@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  cols,
   conditionNumber,
   cosine,
   dot,
@@ -12,6 +13,7 @@ import {
   pinv,
   principalAnglesDeg,
   rank,
+  rows,
   singularValues,
   symmetricEigen,
   transpose,
@@ -163,6 +165,32 @@ test("principal angles are zero for a subspace and itself, and 90 for orthogonal
   const orthogonal = [vec([0, 0, 1])];
   const angles = principalAnglesDeg(left, orthogonal);
   assert.ok(Math.abs(angles[0]! - 90) < 1e-6);
+});
+
+test("a wide matrix has min(rows, cols) singular values, never null-space noise", () => {
+  const wide = mat([
+    [3, -4, 1, 2],
+    [-1, 2, 0, 4],
+  ]);
+  const values = singularValues(wide);
+  // The old decomposition used the 4x4 A^T A and returned two extra values of
+  // order 1e-8, which made pinv invert numerical noise.
+  assert.equal(values.length, 2);
+  assert.ok(values[1]! > 1);
+});
+
+test("pinv of a wide matrix satisfies A A+ A = A", () => {
+  const wide = mat([
+    [3, -4, 1, 2],
+    [-1, 2, 0, 4],
+  ]);
+  const inverse = pinv(wide);
+  const reconstructed = matMul(matMul(wide, inverse), wide);
+  for (let i = 0; i < rows(wide); i += 1) {
+    for (let j = 0; j < cols(wide); j += 1) {
+      assert.ok(Math.abs(reconstructed[i]![j]! - wide[i]![j]!) < 1e-9);
+    }
+  }
 });
 
 test("orthonormalRows drops parallel directions and reports rank", () => {

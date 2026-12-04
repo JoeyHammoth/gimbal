@@ -241,24 +241,35 @@ export function symmetricEigen(A: Mat, options: EigenOptions = {}): Eigen {
   return { values, vectors };
 }
 
-/** Singular value decomposition of a rectangular matrix via `A^T A`. */
+/**
+ * Singular value decomposition of a rectangular matrix.
+ *
+ * Built from the *smaller* Gram matrix: `A^T A` when the matrix is tall,
+ * `A A^T` when it is wide. Using the larger one would add null-space
+ * eigenvalues of the wrong side, which surface as spurious ~1e-8 singular
+ * values and make `pinv` invert noise. There are at most `min(rows, cols)`
+ * singular values, always.
+ */
 export function svd(A: Mat, options: EigenOptions = {}): Svd {
   const height = rows(A);
   const width = cols(A);
-  const eigenAta = symmetricEigen(matMul(transpose(A), A), options);
+  const tall = height >= width;
+  const gram = tall ? matMul(transpose(A), A) : matMul(A, transpose(A));
+  const eigen = symmetricEigen(gram, options);
   const values: number[] = [];
   const u: Vec[] = [];
   const v: Vec[] = [];
-  const sigmaMax = Math.sqrt(Math.max(eigenAta.values[0] ?? 0, 0));
-  for (let i = 0; i < eigenAta.values.length; i += 1) {
-    const lambda = eigenAta.values[i]!;
+  const sigmaMax = Math.sqrt(Math.max(eigen.values[0] ?? 0, 0));
+  for (let i = 0; i < eigen.values.length; i += 1) {
+    const lambda = eigen.values[i]!;
     const sigma = Math.sqrt(Math.max(lambda, 0));
     if (sigma <= (options.tolerance ?? 1e-12) * Math.max(sigmaMax, 1)) continue;
-    const direction = eigenAta.vectors[i]!;
-    const stretched = matVec(A, direction);
+    const direction = eigen.vectors[i]!;
+    const other = scale(matVec(tall ? A : transpose(A), direction), 1 / sigma);
     values.push(sigma);
-    v.push(direction);
-    u.push(scale(stretched, 1 / sigma));
+    // `direction` lives on the Gram side; the other vector is the image.
+    u.push(tall ? other : direction);
+    v.push(tall ? direction : other);
   }
   if (values.length === 0) {
     // The zero matrix: one zero singular value keeps shapes honest.
@@ -318,9 +329,10 @@ export function rank(A: Mat, rankTolerance = 1e-9, options: EigenOptions = {}): 
 /**
  * Spectral condition number `sigma_max / sigma_min`.
  *
- * Guarantee: `Infinity` whenever the matrix is rank-deficient, because a zero
- * singular value is dropped from the decomposition rather than returned as a
- * rounding artefact. "Very large" and "singular" must not look the same.
+ * Guarantee: `Infinity` whenever the matrix is rank-deficient, because the
+ * decomposition returns at most `min(rows, cols)` singular values and drops a
+ * zero one rather than returning it as a rounding artefact. "Very large" and
+ * "singular" must not look the same.
  */
 export function conditionNumber(A: Mat, options: EigenOptions = {}): number {
   const values = singularValues(A, options);
