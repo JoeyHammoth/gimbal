@@ -1,0 +1,61 @@
+{
+  "note": "Synthetic fixture: no model was run. Outputs are hand-written to exercise the scorer's keep path; they are not results.",
+  "records": [
+    {
+      "sample_id": "b-boundary-01",
+      "prompt_id": "boundary-01",
+      "arm": "prompt-compiled",
+      "output": "The function looks correct.",
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "t-boundary-01",
+      "prompt_id": "boundary-01",
+      "arm": "activation",
+      "output": "Off-by-one: the slice drops the last item. Medium severity. Use start + size instead.",
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "b-boundary-02",
+      "prompt_id": "boundary-02",
+      "arm": "prompt-compiled",
+      "output": "No problem here.",
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "t-boundary-02",
+      "prompt_id": "boundary-02",
+      "arm": "activation",
+      "output": "It skips the last value because of an off-by-one. Medium severity. Use range(len(values)).",
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "b-boundary-03",
+      "prompt_id": "boundary-03",
+      "arm": "prompt-compiled",
+      "output": "This is fine.",
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "t-boundary-03",
+      "prompt_id": "boundary-03",
+      "arm": "activation",
+      "output": "Index out of range (IndexError) from an off-by-one. High severity. Use enumerate or range(len(items)).",
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "b-boundary-04",
+      "prompt_id": "boundary-04",
+      "arm": "prompt-compiled",
+      "output": "Nothing to change.",
+      "fluency_delta_ppl": 0.0
+    },
+    {
+      "sample_id": "t-boundary-04",
+      "prompt_id": "boundary-04",
+      "arm": "activation",
+      "output": "Crashes on empty input: max() arg is empty. Medium severity. Add an empty check or a default.",
+      "fluency_delta_ppl": 0.0
+    }
+  ]
+}

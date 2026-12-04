@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 
 from gimbal_lab.scoring import (
     Comparison,
@@ -150,6 +152,27 @@ class BootstrapTest(unittest.TestCase):
                 baseline="prompt-compiled",
                 treatment="activation",
             )
+
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class FixtureTest(unittest.TestCase):
+    def test_the_committed_synthetic_report_is_reproducible(self):
+        records = json.loads((FIXTURES / "rq7-synthetic-records.json").read_text(encoding="utf-8"))
+        prompts = load_prompts(ROOT / "research/datasets/rq7-code-review/prompts.json")
+        actual = build_report(
+            records["records"],
+            prompts,
+            runs=500,
+            seed=5,
+            note=records["note"],
+        )
+        expected = json.loads((FIXTURES / "rq7-synthetic-report.json").read_text(encoding="utf-8"))
+        self.assertEqual(actual, expected)
+        self.assertEqual(expected["decision"]["verdict"], "keep")
+        self.assertIn("Synthetic", expected["note"])
 
 
 class ReportTest(unittest.TestCase):
