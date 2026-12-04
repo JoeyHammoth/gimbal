@@ -8,7 +8,15 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { packHash, packToJson } from "../packages/core/dist/src/index.js";
+import {
+  packHash,
+  packToJson,
+  parseSteerFile,
+  programFromSteerFile,
+  programId,
+  runRecordToJson,
+  sha256Hex,
+} from "../packages/core/dist/src/index.js";
 
 const root = path.resolve(import.meta.dirname, "..");
 const outDir = path.join(root, "examples", "review-bot");
@@ -133,4 +141,39 @@ verify: { laws: laws/review.bend, tests: ["pnpm test"], freeze_spec: true }
 `;
 await writeFile(path.join(outDir, "review-bot.steer.yaml"), steer, "utf8");
 
-console.log(`examples: wrote ${path.relative(root, outDir)}/{pack.json,observations.json,review-bot.steer.yaml}`);
+// One synthetic Run Record, so `gimbal run show` and the schema have a fixture.
+// Its id, model and revision say synthetic; no model produced it.
+const program = programFromSteerFile(parseSteerFile(steer));
+const prompt = "Review this diff and name the most important issue.\n\n- return items[start:start + size - 1]";
+const run = {
+  runId: "review-bot/synthetic-run-001",
+  ts: "2026-12-05T00:00:00Z",
+  programId: programId(program),
+  packHash: resolved.hash,
+  backend: {
+    kind: "prompt",
+    model: "toy-review-2b (synthetic; no model was run)",
+    revision: "synthetic-fixture",
+  },
+  seed: 17,
+  promptHash: `sha256:${sha256Hex(prompt)}`,
+  params: { temperature: 0.2, top_p: 0.95 },
+  output: "The slice drops the last item of every page. Use items[start:start + size] instead.",
+  tokens: { prompt: 148, completion: 36 },
+  timings: { ttftMs: 210, tps: 42.5 },
+  readouts: [0.81, 0.77, 0.64, 0.2],
+  residuals: [0.05, 0.02, 0.11, 0.31],
+  budget: { used: 0.42, cap: 1.0 },
+  verifier: [{ id: "tests", verdict: "pass", evidence: ["pnpm test"] }],
+  clampsFired: [],
+  client: { version: "0.1.0" },
+};
+await writeFile(
+  path.join(outDir, "run.synthetic.json"),
+  `${JSON.stringify(runRecordToJson(run), null, 2)}\n`,
+  "utf8",
+);
+
+console.log(
+  `examples: wrote ${path.relative(root, outDir)}/{pack.json,observations.json,review-bot.steer.yaml,run.synthetic.json}`,
+);

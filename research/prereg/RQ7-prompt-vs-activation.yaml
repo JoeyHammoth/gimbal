@@ -20,7 +20,19 @@ hypothesis: >-
 
 design:
   model: "google/gemma-2-2b-it"
-  revision: "PIN-BEFORE-RUN: Hugging Face commit hash and tokenizer hash"
+  revision: "299a8560bedf22ed1c72a8a11e7dce4a7f9f51f8"
+  revision_metadata: >-
+    Hugging Face model revision, last modified 2024-08-27T19:41:44Z. Resolved
+    from the public model API on 2026-12-05; no weights were downloaded. The
+    repository is gated (manual approval): a run still needs access to Google's
+    Gemma terms and a token, which is why the access line is separate.
+  tokenizer_hash: >-
+    sha256:3f289bc05132635a8bc7aca7aa21255efd5e18f3710f43e3cdb96bcd41be4922
+    (tokenizer.json), sha256:61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2
+    (tokenizer.model), git-blob 36ba12877e7efaba5252f7b17ab337a59d953563
+    (tokenizer_config.json). From the same API response; the LFS sha256 is the
+    file content hash, the git blob id is not.
+  access: "gated: manual approval; run only with a token that has accepted the Gemma terms"
   layers: [14]                 # the layer of the pack from tasks 1.1–1.2
   pack_hash: "PIN-BEFORE-RUN: sha256 from `gimbal axes check`"
   prompts: "research/datasets/rq7-code-review/prompts.json: 40 held-out prompt families, sha256:b7efdcce26fa28f20ede50d1e622a4f4eeb81b52ec02f0189e5680a5640396e2, five generations per family. None was used to extract an axis; MANIFEST.yaml records the license and provenance."
@@ -77,6 +89,18 @@ artifacts:
   ledger_row: "Steering beats prompting on developer tasks"
 
 corrections:
+  - date: 2026-12-05
+    field: design.revision, design.tokenizer_hash
+    reason: >-
+      Pre-run fill of the remaining PIN-BEFORE-RUN artifact fields. The revision
+      is the public Hugging Face commit 299a8560bedf22ed1c72a8a11e7dce4a7f9f51f8
+      (last modified 2024-08-27); the tokenizer hashes are the LFS sha256 values
+      for tokenizer.json and tokenizer.model plus the git blob id for
+      tokenizer_config.json, read from the same public API response. No weights
+      were downloaded and no gated access was exercised, so the tokenizer hash
+      is the registry's hash, not a local re-hash. No generation existed when
+      this changed; the ledger's hash is updated to this file's new hash.
+
   - date: 2026-12-05
     field: design.prompts
     reason: >-

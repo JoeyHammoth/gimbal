@@ -26,6 +26,9 @@ import {
   programFromSteerFile,
   programId,
   renderPrompt,
+  formatRunRecord,
+  parseRunRecordJson,
+  runRecordToJson,
   serializeSteerFile,
   solveTargets,
   validatePack,
@@ -135,6 +138,8 @@ COMMANDS
         [--pack pack.json] [--mean-norm 1] [--max-budget-frac 1.5]
   prompt <file.steer.yaml>        Render the program for a prompt backend
         [--pack pack.json]
+  run show <record.json>          Summarise a Run Record
+        [--json]
 
 EXIT CODES
   0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
@@ -536,6 +541,25 @@ async function commandCheck(args: Args): Promise<number> {
   return budgetOver ? EXIT.conformance : EXIT.ok;
 }
 
+async function commandRunShow(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  if (file === undefined) throw new UsageError("run show needs a Run Record JSON file");
+  const text = await readText(file);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new UsageError(`"${file}" is not JSON`);
+  }
+  const record = parseRunRecordJson(parsed);
+  if (has(args, "json")) {
+    out(JSON.stringify(runRecordToJson(record), null, 2));
+  } else {
+    out(formatRunRecord(record));
+  }
+  return EXIT.ok;
+}
+
 async function commandPrompt(args: Args): Promise<number> {
   const file = args.positionals[1];
   if (file === undefined) throw new UsageError("prompt needs a .steer.yaml");
@@ -582,6 +606,9 @@ export async function main(argv: readonly string[]): Promise<number> {
         return await commandCheck(args);
       case "prompt":
         return await commandPrompt(args);
+      case "run":
+        if (subcommand === "show") return await commandRunShow(args);
+        throw new UsageError("run needs a subcommand: show");
       default:
         throw new UsageError(`unknown command "${command}"`);
     }
