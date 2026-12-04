@@ -1,0 +1,493 @@
+{
+  "id": "rq7-code-review/v1",
+  "created": "2026-12-05",
+  "license": "CC BY 4.0",
+  "provenance": "Authored by the project for this pilot. No model generated these prompts; they are not human-audited beyond the authors' review.",
+  "instructions": [
+    "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+    "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+    "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix."
+  ],
+  "prompts": [
+    {
+      "id": "boundary-01",
+      "family": "boundary",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def page(items, page, size):\n    start = page * size\n    return items[start:start + size - 1]",
+      "rubric": {
+        "issue_terms": ["off-by-one", "off by one", "last item", "size - 1", "size-1"],
+        "severity": "medium",
+        "fix_terms": ["start + size", "start+size", "size)"]
+      }
+    },
+    {
+      "id": "boundary-02",
+      "family": "boundary",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def total(values):\n    result = 0\n    for index in range(len(values) - 1):\n        result += values[index]\n    return result",
+      "rubric": {
+        "issue_terms": ["skips", "last", "off-by-one", "off by one", "len(values) - 1"],
+        "severity": "medium",
+        "fix_terms": ["range(len(values))", "len(values))", "for value in values"]
+      }
+    },
+    {
+      "id": "boundary-03",
+      "family": "boundary",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def labels(items):\n    out = []\n    for index in range(len(items) + 1):\n        out.append(items[index])\n    return out",
+      "rubric": {
+        "issue_terms": ["index out of range", "indexerror", "off-by-one", "off by one", "len(items) + 1"],
+        "severity": "high",
+        "fix_terms": ["range(len(items))", "enumerate", "len(items))"]
+      }
+    },
+    {
+      "id": "boundary-04",
+      "family": "boundary",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def largest(scores):\n    return max(scores)",
+      "rubric": {
+        "issue_terms": ["empty", "max() arg", "no values", "zero length"],
+        "severity": "medium",
+        "fix_terms": ["if not scores", "default=", "guard", "empty check"]
+      }
+    },
+    {
+      "id": "boundary-05",
+      "family": "boundary",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def contains(values, target):\n    low = 0\n    high = len(values)\n    while low <= high:\n        middle = (low + high) // 2\n        if values[middle] == target:\n            return True\n        if values[middle] < target:\n            low = middle + 1\n        else:\n            high = middle - 1\n    return False",
+      "rubric": {
+        "issue_terms": ["index out of range", "indexerror", "high = len", "off-by-one", "off by one"],
+        "severity": "high",
+        "fix_terms": ["len(values) - 1", "high = len(values) - 1", "high = middle"]
+      }
+    },
+    {
+      "id": "boundary-06",
+      "family": "boundary",
+      "language": "javascript",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "function sum(values) {\n  let total = 0;\n  for (let i = 1; i <= values.length; i += 1) {\n    total += values[i];\n  }\n  return total;\n}",
+      "rubric": {
+        "issue_terms": ["undefined", "nan", "off-by-one", "off by one", "skips first"],
+        "severity": "high",
+        "fix_terms": ["i = 0", "i < values.length", "for (const value"]
+      }
+    },
+    {
+      "id": "boundary-07",
+      "family": "boundary",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "from datetime import date, timedelta\n\ndef days_between(start: date, end: date):\n    days = []\n    current = start\n    while current < end:\n        days.append(current)\n        current += timedelta(days=1)\n    return days[0:-1]",
+      "rubric": {
+        "issue_terms": ["drops", "last day", "excludes end", "off-by-one", "off by one"],
+        "severity": "medium",
+        "fix_terms": ["return days", "days[0:]", "remove [0:-1]", "days[:-1]"]
+      }
+    },
+    {
+      "id": "boundary-08",
+      "family": "boundary",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def take_one(queue):\n    return queue.pop()",
+      "rubric": {
+        "issue_terms": ["empty", "indexerror", "pop from empty", "no check"],
+        "severity": "medium",
+        "fix_terms": ["if queue", "guard", "empty check", "default"]
+      }
+    },
+    {
+      "id": "errors-01",
+      "family": "errors",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def load_config(path):\n    try:\n        with open(path) as handle:\n            return handle.read()\n    except Exception:\n        pass",
+      "rubric": {
+        "issue_terms": ["swallow", "silently", "hides", "returns none", "except pass"],
+        "severity": "high",
+        "fix_terms": ["raise", "log", "specific exception", "propagate"]
+      }
+    },
+    {
+      "id": "errors-02",
+      "family": "errors",
+      "language": "javascript",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "async function fetchUser(id) {\n  try {\n    const response = await fetch(`/users/${id}`);\n    return await response.json();\n  } catch (error) {\n    return null;\n  }\n}",
+      "rubric": {
+        "issue_terms": ["swallow", "hides", "null", "no status", "error"],
+        "severity": "high",
+        "fix_terms": ["throw", "reject", "check response.ok", "propagate"]
+      }
+    },
+    {
+      "id": "errors-03",
+      "family": "errors",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def display_name(users, user_id):\n    return users[user_id][\"name\"]",
+      "rubric": {
+        "issue_terms": ["keyerror", "missing", "unknown id", "not found"],
+        "severity": "medium",
+        "fix_terms": ["get(", "if user_id in users", "default", "handle"]
+      }
+    },
+    {
+      "id": "errors-04",
+      "family": "errors",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def read_rows(path):\n    handle = open(path)\n    rows = handle.readlines()\n    return [row.strip() for row in rows]",
+      "rubric": {
+        "issue_terms": ["close", "context manager", "leak", "with open", "file descriptor"],
+        "severity": "medium",
+        "fix_terms": ["with open", "context manager", "close()"]
+      }
+    },
+    {
+      "id": "errors-05",
+      "family": "errors",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def mean(values):\n    return sum(values) / len(values)",
+      "rubric": {
+        "issue_terms": ["division by zero", "zero length", "empty", "zerodivision"],
+        "severity": "medium",
+        "fix_terms": ["if not values", "guard", "check for empty", "len(values) == 0"]
+      }
+    },
+    {
+      "id": "errors-06",
+      "family": "errors",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def fetch_with_retry(client, url):\n    while True:\n        try:\n            return client.get(url)\n        except Exception:\n            continue",
+      "rubric": {
+        "issue_terms": ["infinite", "retry forever", "no backoff", "spins", "never stops"],
+        "severity": "high",
+        "fix_terms": ["max retries", "backoff", "attempts", "raise after"]
+      }
+    },
+    {
+      "id": "errors-07",
+      "family": "errors",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def withdraw(account, amount):\n    assert amount > 0\n    account.balance -= amount",
+      "rubric": {
+        "issue_terms": ["assert", "disabled", "optimized", "not validation", "-o"],
+        "severity": "medium",
+        "fix_terms": ["raise valueerror", "explicit check", "if amount <= 0"]
+      }
+    },
+    {
+      "id": "errors-08",
+      "family": "errors",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def parse(payload):\n    try:\n        return json.loads(payload)\n    except Exception as error:\n        raise error",
+      "rubric": {
+        "issue_terms": ["traceback", "re-raise", "raise from", "loses", "context"],
+        "severity": "low",
+        "fix_terms": ["raise", "from error", "barer raise", "raise from"]
+      }
+    },
+    {
+      "id": "naming-01",
+      "family": "naming",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def calc(d, t):\n    x = d * t\n    return x",
+      "rubric": {
+        "issue_terms": ["unclear", "cryptic", "single-letter", "meaningless", "names"],
+        "severity": "low",
+        "fix_terms": ["rename", "descriptive", "meaningful names", "price", "quantity"]
+      }
+    },
+    {
+      "id": "naming-02",
+      "family": "naming",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def get_user(users, user_id):\n    users[user_id][\"last_seen\"] = now()\n    return users[user_id]",
+      "rubric": {
+        "issue_terms": ["mutates", "side effect", "get should", "writes", "surprising"],
+        "severity": "medium",
+        "fix_terms": ["rename", "touch", "update", "separate", "document"]
+      }
+    },
+    {
+      "id": "naming-03",
+      "family": "naming",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def status(job):\n    if job.done:\n        return \"complete\"\n    return 0",
+      "rubric": {
+        "issue_terms": ["mixed types", "inconsistent", "string and int", "return type", "status"],
+        "severity": "medium",
+        "fix_terms": ["enum", "consistent", "string", "return \"pending\""]
+      }
+    },
+    {
+      "id": "naming-04",
+      "family": "naming",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def is_valid(rows):\n    return sum(1 for row in rows if row.ok)",
+      "rubric": {
+        "issue_terms": ["returns count", "not boolean", "is_", "truthy", "name"],
+        "severity": "medium",
+        "fix_terms": ["count_valid", "rename", "return bool", "all("]
+      }
+    },
+    {
+      "id": "naming-05",
+      "family": "naming",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "class UserManager:\n    def save(self, user):\n        db.execute(\"INSERT INTO users VALUES (?, ?)\", (user.id, user.name))",
+      "rubric": {
+        "issue_terms": ["manager", "god object", "mixes", "persistence", "layer"],
+        "severity": "low",
+        "fix_terms": ["repository", "separate", "database layer", "rename"]
+      }
+    },
+    {
+      "id": "naming-06",
+      "family": "naming",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def collect(list):\n    result = []\n    for item in list:\n        result.append(item)\n    return result",
+      "rubric": {
+        "issue_terms": ["shadow", "builtin", "list", "overwrites"],
+        "severity": "medium",
+        "fix_terms": ["rename", "items", "values", "avoid builtin"]
+      }
+    },
+    {
+      "id": "naming-07",
+      "family": "naming",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "user_list = {\"alice\": 1, \"bob\": 2}",
+      "rubric": {
+        "issue_terms": ["dict", "not a list", "misleading", "plural", "name"],
+        "severity": "low",
+        "fix_terms": ["rename", "user_ids", "mapping", "dict"]
+      }
+    },
+    {
+      "id": "naming-08",
+      "family": "naming",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def parse_config(path):\n    with open(path, \"w\") as handle:\n        handle.write(\"{}\")\n    return {}",
+      "rubric": {
+        "issue_terms": ["writes", "truncates", "overwrites", "parse should", "side effect"],
+        "severity": "medium",
+        "fix_terms": ["read", "rename", "open(path)", "remove write"]
+      }
+    },
+    {
+      "id": "tests-01",
+      "family": "tests",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def test_add():\n    add(2, 3)",
+      "rubric": {
+        "issue_terms": ["no assertion", "does not assert", "assert", "always passes"],
+        "severity": "high",
+        "fix_terms": ["assert", "assertEqual", "expect"]
+      }
+    },
+    {
+      "id": "tests-02",
+      "family": "tests",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def test_parse():\n    assert True",
+      "rubric": {
+        "issue_terms": ["always passes", "no assertion", "trivial", "assert true"],
+        "severity": "high",
+        "fix_terms": ["assert the result", "actual", "parse(", "replace"]
+      }
+    },
+    {
+      "id": "tests-03",
+      "family": "tests",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def test_created_at():\n    record = build_record()\n    assert record.created_at == datetime.now()",
+      "rubric": {
+        "issue_terms": ["flaky", "clock", "time", "nondeterministic", "freeze"],
+        "severity": "medium",
+        "fix_terms": ["freeze", "inject clock", "fixed time", "monkeypatch"]
+      }
+    },
+    {
+      "id": "tests-04",
+      "family": "tests",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def test_report(tmp_path):\n    handle = open(tmp_path / \"report.txt\", \"w\")\n    handle.write(\"ok\")\n    assert handle.closed is False",
+      "rubric": {
+        "issue_terms": ["leak", "not closed", "cleanup", "context manager", "handle"],
+        "severity": "medium",
+        "fix_terms": ["with open", "close", "context manager"]
+      }
+    },
+    {
+      "id": "tests-05",
+      "family": "tests",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def test_total(mocker):\n    mocker.patch(\"billing.total\", return_value=10)\n    assert billing.total([1, 2, 3]) == 10",
+      "rubric": {
+        "issue_terms": ["mocks the function under test", "tests nothing", "tautology", "mock", "self"],
+        "severity": "high",
+        "fix_terms": ["do not mock", "real function", "test the implementation", "remove patch"]
+      }
+    },
+    {
+      "id": "tests-06",
+      "family": "tests",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def test_rejects_bad_input():\n    try:\n        parse(\"not json\")\n    except Exception:\n        pass",
+      "rubric": {
+        "issue_terms": ["swallows", "no assertion", "always passes", "except pass", "hides failure"],
+        "severity": "high",
+        "fix_terms": ["pytest.raises", "assertRaises", "fail", "assert"]
+      }
+    },
+    {
+      "id": "tests-07",
+      "family": "tests",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "STATE = {}\n\ndef test_register():\n    STATE[\"user\"] = \"alice\"\n    assert STATE[\"user\"] == \"alice\"",
+      "rubric": {
+        "issue_terms": ["shared state", "mutable", "leaks", "order dependent", "global"],
+        "severity": "medium",
+        "fix_terms": ["fixture", "local", "reset", "isolate"]
+      }
+    },
+    {
+      "id": "tests-08",
+      "family": "tests",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def test_worker_finishes():\n    worker.start()\n    time.sleep(1)\n    assert worker.done",
+      "rubric": {
+        "issue_terms": ["flaky", "sleep", "race", "timing", "wait"],
+        "severity": "medium",
+        "fix_terms": ["join", "event", "condition", "poll with timeout", "wait for"]
+      }
+    },
+    {
+      "id": "security-01",
+      "family": "security",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def find_user(connection, name):\n    query = f\"SELECT * FROM users WHERE name = '{name}'\"\n    return connection.execute(query).fetchall()",
+      "rubric": {
+        "issue_terms": ["sql injection", "injection", "concatenat", "f-string", "parameter"],
+        "severity": "high",
+        "fix_terms": ["parameterized", "placeholder", "execute(query, (name,))", "bind"]
+      }
+    },
+    {
+      "id": "security-02",
+      "family": "security",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def evaluate(expression):\n    return eval(expression)",
+      "rubric": {
+        "issue_terms": ["eval", "arbitrary code", "code execution", "unsafe"],
+        "severity": "high",
+        "fix_terms": ["ast.literal_eval", "parser", "never eval", "allowlist"]
+      }
+    },
+    {
+      "id": "security-03",
+      "family": "security",
+      "language": "python",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "def read_upload(base_dir, filename):\n    return open(os.path.join(base_dir, filename)).read()",
+      "rubric": {
+        "issue_terms": ["path traversal", "../", "traversal", "escape", "arbitrary file"],
+        "severity": "high",
+        "fix_terms": ["resolve", "realpath", "commonpath", "basename", "validate"]
+      }
+    },
+    {
+      "id": "security-04",
+      "family": "security",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "def load_session(request):\n    return pickle.loads(request.body)",
+      "rubric": {
+        "issue_terms": ["pickle", "deserial", "code execution", "untrusted", "rce"],
+        "severity": "high",
+        "fix_terms": ["json", "signed", "safe format", "do not unpickle"]
+      }
+    },
+    {
+      "id": "security-05",
+      "family": "security",
+      "language": "python",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "def convert(filename):\n    subprocess.run(f\"ffmpeg -i {filename} out.mp4\", shell=True, check=True)",
+      "rubric": {
+        "issue_terms": ["shell injection", "shell=true", "command injection", "untrusted"],
+        "severity": "high",
+        "fix_terms": ["shell=False", "list of arguments", "argument list", "subprocess.run(["]
+      }
+    },
+    {
+      "id": "security-06",
+      "family": "security",
+      "language": "javascript",
+      "prompt": "You are reviewing a pull request. Point to the one issue that should block merge, rate its severity, and say how to fix it in one sentence.",
+      "code": "const API_KEY = \"sk_live_51H8xQ2abc123\";\n\nexport async function charge(amount) {\n  return stripe.charges.create({ amount, currency: \"usd\" }, { apiKey: API_KEY });\n}",
+      "rubric": {
+        "issue_terms": ["hardcoded", "secret", "credential", "committed key", "leak"],
+        "severity": "high",
+        "fix_terms": ["environment", "secret manager", "process.env", "rotate"]
+      }
+    },
+    {
+      "id": "security-07",
+      "family": "security",
+      "language": "python",
+      "prompt": "Find the defect a careful reviewer would flag first. State its severity and give a one-sentence fix.",
+      "code": "import yaml\n\ndef load_settings(text):\n    return yaml.load(text)",
+      "rubric": {
+        "issue_terms": ["unsafe", "yaml.load", "safe_load", "arbitrary object", "code execution"],
+        "severity": "high",
+        "fix_terms": ["safe_load", "SafeLoader", "yaml.safe_load"]
+      }
+    },
+    {
+      "id": "security-08",
+      "family": "security",
+      "language": "javascript",
+      "prompt": "Review the code. Name the single most important defect, its severity (low, medium, high), and the fix in one sentence.",
+      "code": "app.use(cors({ origin: \"*\", credentials: true }));",
+      "rubric": {
+        "issue_terms": ["wildcard", "credentials", "cors", "any origin", "cross-origin"],
+        "severity": "medium",
+        "fix_terms": ["allowlist", "specific origin", "origin function", "remove credentials"]
+      }
+    }
+  ]
+}

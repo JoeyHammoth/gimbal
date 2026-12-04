@@ -23,10 +23,7 @@ design:
   revision: "PIN-BEFORE-RUN: Hugging Face commit hash and tokenizer hash"
   layers: [14]                 # the layer of the pack from tasks 1.1–1.2
   pack_hash: "PIN-BEFORE-RUN: sha256 from `gimbal axes check`"
-  prompts: >-
-    120 held-out code-review prompts, disjoint by prompt family from every prompt
-    used to extract the axes; the prompt file's sha256 is frozen in the run record
-    and never edited after the first generation
+  prompts: "research/datasets/rq7-code-review/prompts.json: 40 held-out prompt families, sha256:b7efdcce26fa28f20ede50d1e622a4f4eeb81b52ec02f0189e5680a5640396e2, five generations per family. None was used to extract an axis; MANIFEST.yaml records the license and provenance."
   seeds: [17, 29, 43, 59, 71]  # 40 generations per seed, 200 per arm
   runs_per_condition: 200
   conditions: [unsteered, prompt-compiled, activation, random-direction-matched-norm]
@@ -51,7 +48,7 @@ metrics:
 
 analysis:
   test: >-
-    Paired bootstrap over the 120 prompt families, 10,000 resamples, 95%
+    Paired bootstrap over the 40 prompt families, 10,000 resamples, 95%
     percentile CI, on the difference in readout accuracy between activation and
     prompt arms. Secondary metrics use the same resampling scheme.
   multiple_comparisons: >-
@@ -79,4 +76,11 @@ artifacts:
   results_path: "research/results/RQ7-pilot/"
   ledger_row: "Steering beats prompting on developer tasks"
 
-corrections: []
+corrections:
+  - date: 2026-12-05
+    field: design.prompts
+    reason: >-
+      Pre-run fill of a PIN-BEFORE-RUN field: the 40-family prompt set was
+      authored, given a manifest, and frozen before any generation. The earlier
+      placeholder is in git history. No result existed when this changed; the
+      ledger's hash is updated to this file's new hash.

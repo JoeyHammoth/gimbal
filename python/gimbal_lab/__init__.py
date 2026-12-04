@@ -9,18 +9,22 @@ Nothing in this package claims a model result. A pack written from synthetic
 activations is still synthetic and must say so in its id.
 """
 
+from .calibrate import Stability, calibrate_sigma, stability_bootstrap
 from .extract import Axis, centre, diffmean, gauge_fix, pca, unit
 from .pack import Pack, pack_hash, read_pack, write_pack
 
 __all__ = [
     "Axis",
+    "Stability",
     "Pack",
+    "calibrate_sigma",
     "centre",
     "diffmean",
     "gauge_fix",
     "pca",
     "pack_hash",
     "read_pack",
+    "stability_bootstrap",
     "unit",
     "write_pack",
 ]

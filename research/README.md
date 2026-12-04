@@ -18,7 +18,8 @@ artifacts, seeds and pack hash is not a result.
 
 ```
 prereg/        pre-registrations, one file per experiment, fixed before it runs
-datasets/      manifests only; data is fetched, never committed, licenses recorded
+datasets/      manifests, plus small authored prompt sets committed with their manifest;
+               fetched data is never committed, and licenses are recorded
 notebooks/     analysis
 results/       versioned outputs; large artifacts are pointers, not blobs
 papers/        drafts and published papers

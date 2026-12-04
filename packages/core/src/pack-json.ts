@@ -82,7 +82,19 @@ export function parsePackJson(value: unknown): AxisPack {
     axes,
     ...(typeof value["license"] === "string" ? { license: value["license"] } : {}),
   };
-  return { ...pack, hash: packHash(pack) };
+  const computed = packHash(pack);
+  const stored = value["hash"];
+  // A stale or edited pack must not load: the hash is the content address that
+  // run records cite, so accepting a mismatch would let two different packs
+  // share one identity. A missing hash is fine and is filled in.
+  if (typeof stored === "string" && stored !== computed) {
+    fail(
+      "GIMBAL_E_PACK",
+      `pack hash does not match its contents`,
+      `stored ${stored.slice(0, 12)}…, computed ${computed.slice(0, 12)}…; regenerate the pack`,
+    );
+  }
+  return { ...pack, hash: computed };
 }
 
 /** Serialize a pack to JSON, axes sorted so output is stable in review. */
