@@ -1,8 +1,8 @@
 # Gimbal documents
 
 **Status of this set:** December 2026. The core, CLI, Cockpit and docs site are
-**built and tested**; the Python lab, reference server and research program are
-**not**. Every claim below carries an evidence level, and no claim about a real
+**built and tested**, and `python/gimbal_lab` is a tested scaffold that has never
+run on a model; the reference server and the research program are **not** built. Every claim below carries an evidence level, and no claim about a real
 model has been measured. See the [README](../README.md) for what is shipped.
 
 **Evidence levels** — **E0** idea only · **E1** mathematics exact, behaviour

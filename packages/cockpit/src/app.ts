@@ -60,6 +60,15 @@ const elements = {
 };
 
 function renderAxes(): void {
+  // The rail is rebuilt on every change. Without this, one arrow-key press
+  // moves focus to the body and the second press does nothing, so the panel
+  // would only be keyboard-adjustable once.
+  const focused = document.activeElement;
+  const focusKey =
+    focused instanceof HTMLElement && elements.axes.contains(focused)
+      ? focused.dataset.focus
+      : undefined;
+
   elements.axes.replaceChildren();
   const axes = [...state.pack.axes].sort((a, b) =>
     state.order.includes(a.id) && state.order.includes(b.id)
@@ -78,6 +87,7 @@ function renderAxes(): void {
     const lock = document.createElement("button");
     lock.className = locked ? "lock on" : "lock";
     lock.type = "button";
+    lock.dataset.focus = `lock:${axis.id}`;
     lock.setAttribute("aria-pressed", locked ? "true" : "false");
     lock.title = locked ? "Locked: never modified" : "Unlocked";
     lock.textContent = locked ? "🔒" : "🔓";
@@ -106,6 +116,7 @@ function renderAxes(): void {
     slider.step = String(1 / DELTA_DIVISOR);
     slider.value = String(current);
     slider.className = "slider";
+    slider.dataset.focus = `slider:${axis.id}`;
     slider.setAttribute("aria-label", `${axis.label} coefficient in sigma units`);
     slider.addEventListener("input", () => {
       state.coefficients.set(axis.id, Number(slider.value));
@@ -121,6 +132,15 @@ function renderAxes(): void {
 
     row.append(head, slider, meta);
     elements.axes.append(row);
+  }
+
+  if (focusKey !== undefined) {
+    for (const node of Array.from(elements.axes.querySelectorAll<HTMLElement>("[data-focus]"))) {
+      if (node.dataset.focus === focusKey) {
+        node.focus();
+        break;
+      }
+    }
   }
 }
 
@@ -176,13 +196,15 @@ function render(): void {
       ? "all terms expressible"
       : `${rendered.inexpressible.length} not expressible: ${rendered.inexpressible.join(", ")}`;
 
-  elements.note.textContent =
-    report.warning ??
-    (program.terms.length === 0
-      ? "no steering: move a slider"
-      : budget.over
-        ? "over budget: lower a coefficient"
-        : "within budget");
+  // The pack's Gram warning is permanent; an over-budget program is something
+  // the user can fix right now. Both stay visible, the refusal first.
+  const notes: string[] = [];
+  if (budget.over) notes.push("over budget: lower a coefficient");
+  if (report.warning !== null) notes.push(report.warning);
+  if (notes.length === 0) {
+    notes.push(program.terms.length === 0 ? "no steering: move a slider" : "within budget");
+  }
+  elements.note.textContent = notes.join(" · ");
 
   elements.result.textContent = describeTerms(program);
 }

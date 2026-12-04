@@ -9,6 +9,7 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "site": "node scripts/build-site.mjs",
+    "smoke:cockpit": "node scripts/smoke-cockpit.mjs",
     "serve": "node scripts/serve-site.mjs",
     "steer": "node packages/cli/bin/gimbal.mjs",
     "examples": "node scripts/make-examples.mjs"
