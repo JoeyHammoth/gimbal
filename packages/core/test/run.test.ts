@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatRunRecord, parseRunRecordJson, runRecordToJson } from "../src/run.js";
+import { formatRunRecord, parseRunRecordJson, runRecordToJson, verifyRunRecord } from "../src/run.js";
 import { isGimbalError } from "../src/errors.js";
+import { packHash, type AxisPack } from "../src/axes.js";
+import { emptyProgram, programId } from "../src/program.js";
 
 const valid = {
   runId: "synthetic/run-1",
@@ -99,4 +101,44 @@ test("a nested parameter is refused", () => {
 
 test("an empty output is refused rather than shown as a result", () => {
   refusal(withField("output", ""));
+});
+
+const pack: AxisPack = {
+  format: "gimbal-1",
+  id: "test/synthetic",
+  model: "toy (synthetic)",
+  layer: 1,
+  license: "Apache-2.0 (synthetic data)",
+  axes: [],
+};
+const program = emptyProgram(packHash(pack));
+
+function boundRecord(): ReturnType<typeof parseRunRecordJson> {
+  return parseRunRecordJson({ ...valid, programId: programId(program), packHash: packHash(pack) });
+}
+
+test("a record verifies against its program and pack", () => {
+  const report = verifyRunRecord(boundRecord(), program, pack);
+  assert.equal(report.ok, true);
+  assert.equal(report.programId.matches, true);
+  assert.equal(report.packHash.matches, true);
+  assert.equal(report.programPack.matches, true);
+  assert.deepEqual(report.problems, []);
+});
+
+test("an edited program id is caught", () => {
+  const record = { ...boundRecord(), programId: "0".repeat(64) };
+  const report = verifyRunRecord(record, program, pack);
+  assert.equal(report.ok, false);
+  assert.equal(report.programId.matches, false);
+  assert.match(report.problems[0] ?? "", /does not match the program/);
+});
+
+test("a record paired with a different pack is caught twice", () => {
+  const otherPack: AxisPack = { ...pack, model: "toy (synthetic, other)" };
+  const report = verifyRunRecord(boundRecord(), program, otherPack);
+  assert.equal(report.ok, false);
+  assert.equal(report.packHash.matches, false);
+  assert.equal(report.programPack.matches, false);
+  assert.equal(report.problems.length, 2);
 });
