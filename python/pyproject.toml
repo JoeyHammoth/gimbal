@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gimbal-lab"
+version = "0.1.0"
+description = "Axis extraction and Axis Pack writing for Gimbal (Phase 1 scaffold)"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+# Only needed to capture hidden states from a real model; nothing here is run in CI.
+hf = ["torch>=2.2", "transformers>=4.40"]
+
+[tool.setuptools.packages.find]
+include = ["gimbal_lab*"]
