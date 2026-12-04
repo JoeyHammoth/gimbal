@@ -1,0 +1,20 @@
+{
+  "name": "@gimbal/cockpit",
+  "version": "0.1.0",
+  "description": "The Gimbal Cockpit: a static, zero-install instrument panel for steering programs.",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/"
+  },
+  "dependencies": {
+    "@gimbal/core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "@types/node": "^22.10.2"
+  }
+}

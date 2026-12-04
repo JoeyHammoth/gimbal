@@ -1,0 +1,247 @@
+/**
+ * The Cockpit: a projection of the `.steer` file.
+ *
+ * Every control edits text; every text edit moves a control. Nothing here is
+ * hidden state: the YAML export is the same program, and the numbers shown are
+ * either exact (Gram, kappa, budget) or labelled as a demonstration.
+ */
+import {
+  budgetOf,
+  emptySteerFile,
+  gramReport,
+  orthogonalize,
+  packHash,
+  programId,
+  renderPrompt,
+  serializeSteerFile,
+  DELTA_DIVISOR,
+  type AxisPack,
+} from "@gimbal/core";
+import { demoPack, describeTerms, programFromPanel, type PanelState } from "./instrument.js";
+
+interface State extends PanelState {
+  pack: AxisPack;
+  coefficients: Map<string, number>;
+  locks: Set<string>;
+  order: string[];
+  orthoMode: "modified-gs" | "lowdin";
+  prompt: string;
+}
+
+function element<T extends HTMLElement>(id: string): T {
+  const found = document.getElementById(id);
+  if (found === null) throw new Error(`missing element #${id}`);
+  return found as T;
+}
+
+const state: State = {
+  pack: demoPack(),
+  coefficients: new Map(),
+  locks: new Set(["caution"]),
+  order: [],
+  orthoMode: "modified-gs",
+  prompt:
+    "Review this diff for race conditions. Be terse, but do not skip the correctness caveats.",
+};
+
+const elements = {
+  axes: element<HTMLElement>("axes"),
+  heatmap: element<HTMLCanvasElement>("heatmap"),
+  kappa: element<HTMLElement>("kappa"),
+  angle: element<HTMLElement>("angle"),
+  budgetBar: element<HTMLElement>("budget-bar"),
+  budgetText: element<HTMLElement>("budget-text"),
+  programId: element<HTMLElement>("program-id"),
+  coverage: element<HTMLElement>("coverage"),
+  controls: element<HTMLElement>("controls"),
+  prompt: element<HTMLTextAreaElement>("prompt"),
+  result: element<HTMLElement>("result"),
+  note: element<HTMLElement>("note"),
+};
+
+function renderAxes(): void {
+  elements.axes.replaceChildren();
+  const axes = [...state.pack.axes].sort((a, b) =>
+    state.order.includes(a.id) && state.order.includes(b.id)
+      ? state.order.indexOf(a.id) - state.order.indexOf(b.id)
+      : 0,
+  );
+
+  for (const axis of axes) {
+    const row = document.createElement("div");
+    row.className = "axis";
+
+    const head = document.createElement("div");
+    head.className = "axis-head";
+
+    const locked = state.locks.has(axis.id);
+    const lock = document.createElement("button");
+    lock.className = locked ? "lock on" : "lock";
+    lock.type = "button";
+    lock.setAttribute("aria-pressed", locked ? "true" : "false");
+    lock.title = locked ? "Locked: never modified" : "Unlocked";
+    lock.textContent = locked ? "🔒" : "🔓";
+    lock.addEventListener("click", () => {
+      if (state.locks.has(axis.id)) state.locks.delete(axis.id);
+      else state.locks.add(axis.id);
+      if (!state.order.includes(axis.id)) state.order.push(axis.id);
+      render();
+    });
+
+    const name = document.createElement("span");
+    name.className = "axis-name";
+    name.textContent = axis.label;
+
+    const current = state.coefficients.get(axis.id) ?? 0;
+    const value = document.createElement("span");
+    value.className = "axis-value";
+    value.textContent = `${current > 0 ? "+" : ""}${current.toFixed(2)}σ`;
+
+    head.append(lock, name, value);
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "-2";
+    slider.max = "2";
+    slider.step = String(1 / DELTA_DIVISOR);
+    slider.value = String(current);
+    slider.className = "slider";
+    slider.setAttribute("aria-label", `${axis.label} coefficient in sigma units`);
+    slider.addEventListener("input", () => {
+      state.coefficients.set(axis.id, Number(slider.value));
+      if (!state.order.includes(axis.id)) state.order.push(axis.id);
+      render();
+    });
+
+    const meta = document.createElement("div");
+    meta.className = "axis-meta";
+    meta.textContent = `L${axis.layer} · σ ${
+      axis.sigma === undefined ? "uncalibrated" : axis.sigma.toFixed(2)
+    }`;
+
+    row.append(head, slider, meta);
+    elements.axes.append(row);
+  }
+}
+
+function renderHeatmap(report: ReturnType<typeof gramReport>): void {
+  const canvas = elements.heatmap;
+  const context = canvas.getContext("2d");
+  if (context === null) return;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+
+  const count = report.cosine.length;
+  if (count === 0) return;
+  const size = Math.min(canvas.width, canvas.height);
+  const cell = size / count;
+
+  for (let i = 0; i < count; i += 1) {
+    for (let j = 0; j < count; j += 1) {
+      const cosine = report.cosine[i]![j]!;
+      const magnitude = Math.min(1, Math.abs(cosine));
+      const hue = cosine >= 0 ? 168 : 8;
+      context.fillStyle = `hsla(${hue}, 70%, ${28 + magnitude * 42}%, ${
+        i === j ? 0.35 : 0.2 + magnitude * 0.8
+      })`;
+      context.fillRect(j * cell, i * cell, cell - 1, cell - 1);
+      if (i !== j && magnitude > 0.85) {
+        context.strokeStyle = "rgba(255, 120, 90, 0.9)";
+        context.strokeRect(j * cell + 0.5, i * cell + 0.5, cell - 2, cell - 2);
+      }
+    }
+  }
+}
+
+function render(): void {
+  renderAxes();
+  const report = gramReport(state.pack);
+  renderHeatmap(report);
+
+  elements.kappa.textContent = Number.isFinite(report.kappa) ? report.kappa.toFixed(2) : "∞";
+  elements.angle.textContent =
+    state.pack.axes.length > 1 ? `${report.minAngleDeg.toFixed(1)}°` : "—";
+
+  const program = programFromPanel(state);
+  const budget = budgetOf(program, state.pack, { meanNorm: 1, maxBudgetFrac: 1.5 });
+  const used = Math.min(1, budget.fracUsed ?? 0);
+  elements.budgetBar.style.width = `${(used * 100).toFixed(1)}%`;
+  elements.budgetBar.dataset.over = budget.over ? "true" : "false";
+  elements.budgetText.textContent = `${budget.worst.toFixed(2)} / ${(budget.cap ?? 0).toFixed(2)}`;
+  elements.programId.textContent = `${programId(program).slice(0, 12)}…`;
+
+  const rendered = renderPrompt(program, state.pack, { includePackId: false });
+  elements.controls.textContent = rendered.text;
+  elements.coverage.textContent =
+    rendered.inexpressible.length === 0
+      ? "all terms expressible"
+      : `${rendered.inexpressible.length} not expressible: ${rendered.inexpressible.join(", ")}`;
+
+  elements.note.textContent =
+    report.warning ??
+    (program.terms.length === 0
+      ? "no steering: move a slider"
+      : budget.over
+        ? "over budget: lower a coefficient"
+        : "within budget");
+
+  elements.result.textContent = describeTerms(program);
+}
+
+function bindControls(): void {
+  elements.prompt.value = state.prompt;
+  elements.prompt.addEventListener("input", () => {
+    state.prompt = elements.prompt.value;
+  });
+
+  element<HTMLButtonElement>("ortho").addEventListener("click", () => {
+    const result = orthogonalize(state.pack, {
+      order: state.order,
+      locks: [...state.locks],
+      mode: state.orthoMode,
+    });
+    state.pack = result.pack;
+    elements.note.textContent = `orthogonalized (${state.orthoMode}): kappa ${result.kappaBefore.toFixed(
+      2,
+    )} → ${result.kappaAfter.toFixed(2)}; collateral ${result.reports
+      .map((entry) => `${entry.id} ${(entry.collateral * 100).toFixed(0)}%`)
+      .join(", ")}`;
+    render();
+  });
+
+  element<HTMLButtonElement>("mode").addEventListener("click", () => {
+    state.orthoMode = state.orthoMode === "modified-gs" ? "lowdin" : "modified-gs";
+    element<HTMLButtonElement>("mode").textContent = state.orthoMode;
+  });
+
+  element<HTMLButtonElement>("export").addEventListener("click", () => {
+    const program = programFromPanel(state);
+    const file = {
+      ...emptySteerFile(packHash(state.pack)),
+      terms: program.terms,
+      order: state.order,
+      locks: [...state.locks],
+      metric: program.metric,
+      targets: null,
+      verify: null,
+    };
+    const blob = new Blob([serializeSteerFile(file)], { type: "text/yaml" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "review-bot.steer.yaml";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  });
+
+  element<HTMLButtonElement>("load-repo").addEventListener("click", () => {
+    state.pack = demoPack();
+    state.coefficients.clear();
+    state.order = [];
+    state.locks = new Set(["caution"]);
+    elements.note.textContent = "demo pack reloaded";
+    render();
+  });
+}
+
+bindControls();
+render();
