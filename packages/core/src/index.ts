@@ -178,6 +178,7 @@ export { renderPrompt, promptCoverage, type RenderedPrompt, type RenderOptions }
 export { metrics, metricByName, requireMetric, evaluateMetrics, type RunMetric, type MetricValue } from "./metrics.js";
 export {
   axisPackFromSource,
+  parseAxisSourceJson,
   validateProvenance,
   type AxisSource,
   type AxisProvenance,
