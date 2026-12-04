@@ -1,0 +1,14 @@
+# review-bot.steer.yaml — a terse reviewer that keeps its safety margins
+version: 1
+backend: { kind: prompt, model: any-chat-model }
+pack: dcbb729c68637cb20dfcea93c26787ad6da436fc16be48e1329f5949c5e0b84b
+metric: euclid
+order: [caution, terse, formal]
+locks: [caution]
+terms:
+  - { axis: caution, coeff: +2t, scope: decode }
+  - { axis: terse, coeff: +6t, orthogonalize_against: [caution], scope: decode, layers: [12, 16] }
+  - { axis: formal, coeff: -2t, scope: decode }
+targets:
+  readouts: { terse: 0.8, formal: 0.2 }
+verify: { laws: laws/review.bend, tests: ["pnpm test"], freeze_spec: true }
