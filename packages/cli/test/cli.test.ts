@@ -146,6 +146,36 @@ test("run replay rejects a prompt that does not match the record", async () => {
   );
 });
 
+test("sweep summarises measured points and marks the Pareto front", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-sweep-"));
+  try {
+    const file = path.join(dir, "points.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        points: [
+          { strength: 0.5, realization: 0.4, fluency: 0.95 },
+          { strength: 1.0, realization: 0.7, fluency: 0.9 },
+          { strength: 1.5, realization: 0.6, fluency: 0.6 },
+        ],
+      }),
+      "utf8",
+    );
+    assert.equal(await main(["sweep", file]), EXIT.ok);
+    assert.equal(await main(["sweep", file, "--json"]), EXIT.ok);
+    assert.equal(await main(["sweep", file, "--cliff", "0.4"]), EXIT.ok);
+
+    // A sweep is measurements; an empty one is a usage error, not an empty plot.
+    writeFileSync(file, JSON.stringify({ points: [] }), "utf8");
+    assert.equal(await main(["sweep", file]), EXIT.usage);
+    writeFileSync(file, JSON.stringify([{ strength: 1, realization: "high", fluency: 1 }]), "utf8");
+    assert.equal(await main(["sweep", file]), EXIT.usage);
+    assert.equal(await main(["sweep", path.join(dir, "missing.json")]), EXIT.usage);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("prompt renders a .steer file for a prompt backend", async () => {
   assert.equal(await main(["prompt", steerFile, "--pack", pack]), EXIT.ok);
 });

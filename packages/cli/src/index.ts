@@ -29,6 +29,8 @@ import {
   diffRunRecords,
   formatRunDiff,
   formatRunRecord,
+  formatSweep,
+  sweepReport,
   parseRunRecordJson,
   planReplay,
   runRecordToJson,
@@ -151,6 +153,8 @@ COMMANDS
   run replay <record.json>        Print the deterministic replay inputs
         --steer <file.steer.yaml> --pack <pack.json>
         [--prompt "text"] [--json]
+  sweep <points.json>             Dose–response summary and Pareto front
+        [--cliff 0.5] [--json]
 
 EXIT CODES
   0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
@@ -641,6 +645,43 @@ async function commandRunVerify(args: Args): Promise<number> {
   return report.ok ? EXIT.ok : EXIT.conformance;
 }
 
+async function commandSweep(args: Args): Promise<number> {
+  const file = args.positionals[1];
+  if (file === undefined) throw new UsageError("sweep needs a points.json");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readText(file));
+  } catch {
+    throw new UsageError(`"${file}" is not JSON`);
+  }
+  const list = Array.isArray(parsed)
+    ? parsed
+    : typeof parsed === "object" && parsed !== null
+      ? (parsed as { points?: unknown }).points
+      : undefined;
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new UsageError(`"${file}" needs a non-empty \"points\" list`);
+  }
+  const points = list.map((entry, index) => {
+    if (typeof entry !== "object" || entry === null) {
+      throw new UsageError(`points[${index}] must be an object`);
+    }
+    const record = entry as Record<string, unknown>;
+    const value = (key: string): number => {
+      const raw = record[key];
+      if (typeof raw !== "number" || !Number.isFinite(raw)) {
+        throw new UsageError(`points[${index}].${key} must be a finite number`);
+      }
+      return raw;
+    };
+    return { strength: value("strength"), realization: value("realization"), fluency: value("fluency") };
+  });
+
+  const report = sweepReport(points, { cliffFraction: numberFlag(args, "cliff", 0.5) });
+  out(has(args, "json") ? JSON.stringify(report, null, 2) : formatSweep(report));
+  return EXIT.ok;
+}
+
 async function commandPrompt(args: Args): Promise<number> {
   const file = args.positionals[1];
   if (file === undefined) throw new UsageError("prompt needs a .steer.yaml");
@@ -687,6 +728,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         return await commandCheck(args);
       case "prompt":
         return await commandPrompt(args);
+      case "sweep":
+        return await commandSweep(args);
       case "run":
         if (subcommand === "show") return await commandRunShow(args);
         if (subcommand === "verify") return await commandRunVerify(args);

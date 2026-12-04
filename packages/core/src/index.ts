@@ -177,6 +177,20 @@ export { renderPrompt, promptCoverage, type RenderedPrompt, type RenderOptions }
 
 export { metrics, metricByName, requireMetric, evaluateMetrics, type RunMetric, type MetricValue } from "./metrics.js";
 export {
+  axisPackFromSource,
+  validateProvenance,
+  type AxisSource,
+  type AxisProvenance,
+  type AxisSourceKind,
+  type AxisExtraction,
+} from "./source.js";
+export {
+  sweepReport,
+  formatSweep,
+  type SweepPoint,
+  type SweepReport,
+} from "./sweep.js";
+export {
   diffRunRecords,
   formatRunDiff,
   planReplay,
