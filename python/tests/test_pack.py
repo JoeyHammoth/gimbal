@@ -83,6 +83,22 @@ class PackTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             write_pack(self.path, duplicate)
 
+    def test_a_tampered_direction_is_refused_on_read(self):
+        write_pack(self.path, self.pack)
+        document = json.loads(self.path.read_text(encoding="utf-8"))
+        document["axes"][0]["direction"][0] += 0.01
+        self.path.write_text(json.dumps(document), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            read_pack(self.path)
+
+    def test_a_stale_hash_is_refused_on_read(self):
+        write_pack(self.path, self.pack)
+        document = json.loads(self.path.read_text(encoding="utf-8"))
+        document["hash"] = "0" * 64
+        self.path.write_text(json.dumps(document), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            read_pack(self.path)
+
     def test_unknown_format_is_refused(self):
         self.path.write_text(json.dumps({"format": "gimbal-0", "axes": []}), encoding="utf-8")
         with self.assertRaises(ValueError):

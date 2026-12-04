@@ -134,7 +134,7 @@ def write_pack(path: str | Path, pack: Pack) -> str:
 
 
 def read_pack(path: str | Path) -> Pack:
-    """Read a `gimbal-1` pack; reject unknown formats rather than guessing."""
+    """Read a `gimbal-1` pack; reject unknown formats or a mismatched hash."""
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     if document.get("format") != FORMAT:
         raise ValueError(f"pack format must be {FORMAT!r}, got {document.get('format')!r}")
@@ -149,10 +149,17 @@ def read_pack(path: str | Path) -> Pack:
         )
         for entry in document["axes"]
     )
-    return Pack(
+    pack = Pack(
         id=str(document["id"]),
         model=str(document["model"]),
         layer=int(document["layer"]),
         axes=axes,
         license=document.get("license"),
     )
+    stored = document.get("hash")
+    if isinstance(stored, str) and stored != pack_hash(pack):
+        raise ValueError(
+            f"pack hash does not match its contents (stored {stored[:12]}…, "
+            f"computed {pack_hash(pack)[:12]}…); regenerate the pack"
+        )
+    return pack
