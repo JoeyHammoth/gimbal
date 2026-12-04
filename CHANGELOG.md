@@ -38,6 +38,14 @@ an RFC and a migration note.
 - Dependabot coverage for the Python lab (`pip` at `/python`), with the same
   seven-day cooldown and a separate security group as npm.
 
+### Changed
+
+- The GitHub Pages site now publishes developer documentation for the product
+  only — the `gimbal` CLI and the Cockpit — from `docs/product/{cli,cockpit}/`.
+  Both sections are empty today, so the landing page says so; the project
+  documents under `docs/` are no longer published. The Cockpit page is no longer
+  copied into the site, and its smoke test stages the built page directly.
+
 ### Fixed
 
 - The Cockpit's axes rail restored focus across a re-render, so a second

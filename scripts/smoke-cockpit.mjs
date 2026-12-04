@@ -6,14 +6,18 @@
  * browser: the import map under the Pages sub-path, the element ids `app.ts`
  * looks up, a keyboard-only adjustment, and a visible budget refusal.
  *
- * No npm dependency: it serves `site/`, drives Chrome over the DevTools
- * protocol, and uses the WebSocket client built into Node (Node 22 has it;
- * Node 20 needs the flag, so this script re-execs itself with it once).
- * Assertions are on text a reader can see, never on styling.
+ * The published site no longer hosts the Cockpit (it is product documentation
+ * only), so this stages the built page itself — `packages/cockpit` beside the
+ * core's build output — and serves it under `/gimbal/` exactly as Pages would.
+ *
+ * No npm dependency: it drives Chrome over the DevTools protocol and uses the
+ * WebSocket client built into Node (Node 22 has it; Node 20 needs the flag, so
+ * this script re-execs itself with it once). Assertions are on text a reader
+ * can see, never on styling.
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -34,7 +38,6 @@ if (typeof WebSocket === "undefined") {
 }
 
 const root = path.resolve(import.meta.dirname, "..");
-const siteDir = path.join(root, "site");
 // Pages serves a project site under /<repo>/, so the test uses that prefix:
 // an absolute asset path that works at / would fail here, as it would in
 // production.
@@ -53,14 +56,27 @@ const MIME = new Map([
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 try {
-  await access(path.join(siteDir, "app", "index.html"));
-  await access(path.join(siteDir, "core", "index.js"));
+  await access(path.join(root, "packages", "cockpit", "dist", "app.js"));
+  await access(path.join(root, "packages", "core", "dist", "src", "index.js"));
 } catch {
-  console.error("smoke: no built site; run `pnpm build && node scripts/build-site.mjs` first");
+  console.error("smoke: no built packages; run `pnpm build` first");
   process.exit(1);
 }
 
-/** Static server for `site/`, mounted at PREFIX, mirroring GitHub Pages. */
+// Stage the page the way the old site did: `app/` holds the Cockpit's HTML and
+// its compiled modules, `core/` holds the core build the import map names.
+const staging = await mkdtemp(path.join(tmpdir(), "gimbal-cockpit-site-"));
+const siteDir = path.join(staging, "site");
+const appDir = path.join(siteDir, "app");
+const coreDir = path.join(siteDir, "core");
+await mkdir(appDir, { recursive: true });
+await mkdir(coreDir, { recursive: true });
+await cp(path.join(root, "packages", "cockpit", "index.html"), path.join(appDir, "index.html"));
+await cp(path.join(root, "packages", "cockpit", "styles.css"), path.join(appDir, "styles.css"));
+await cp(path.join(root, "packages", "cockpit", "dist"), appDir, { recursive: true });
+await cp(path.join(root, "packages", "core", "dist", "src"), coreDir, { recursive: true });
+
+/** Static server for the staged page, mounted at PREFIX like GitHub Pages. */
 const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1").pathname);
   if (!pathname.startsWith(`${PREFIX}/`)) {
@@ -111,19 +127,73 @@ async function findChrome() {
   throw new Error("no Chrome or Chromium found; set CHROME to its executable path");
 }
 
-/** The DevTools port Chrome writes once it is listening. */
-async function readDevtoolsPort(profileDir) {
-  const file = path.join(profileDir, "DevToolsActivePort");
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+/** An ephemeral localhost port: bind, read it, release it. */
+async function freePort() {
+  const probe = createServer();
+  const port = await new Promise((resolve, reject) => {
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => resolve(probe.address().port));
+  });
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+/**
+ * Wait until the DevTools HTTP endpoint answers.
+ *
+ * This used to poll the `DevToolsActivePort` file, which Chrome did not write
+ * on one CI run. A fixed port plus an HTTP probe is a direct readiness signal
+ * and does not depend on that file appearing.
+ */
+async function waitForDevtools(port, alive) {
+  const deadline = Date.now() + 25000;
+  while (Date.now() < deadline) {
+    if (!alive()) throw new Error("Chrome exited before its DevTools endpoint answered");
     try {
-      const [portLine] = (await readFile(file, "utf8")).trim().split("\n");
-      if (portLine !== undefined && portLine !== "") return Number(portLine);
+      const response = await fetch(`http://127.0.0.1:${port}/json/version`, {
+        signal: AbortSignal.timeout(1000),
+      });
+      if (response.ok) return;
     } catch {
-      // not written yet
+      // not listening yet
     }
-    await delay(100);
+    await delay(200);
   }
-  throw new Error("Chrome did not open a DevTools port");
+  throw new Error(`Chrome did not answer on DevTools port ${port}`);
+}
+
+async function startChrome(chromePath) {
+  const port = await freePort();
+  const profileDir = await mkdtemp(path.join(tmpdir(), "gimbal-cockpit-"));
+  const child = spawn(
+    chromePath,
+    [
+      "--headless=new",
+      "--disable-gpu",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-background-networking",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--hide-scrollbars",
+      "--mute-audio",
+      `--user-data-dir=${profileDir}`,
+      `--remote-debugging-port=${port}`,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  child.stderr.on("data", (chunk) => {
+    chromeLog = `${chromeLog}${chunk}`.slice(-4000);
+  });
+  try {
+    await waitForDevtools(port, () => child.exitCode === null);
+  } catch (error) {
+    child.kill("SIGKILL");
+    await rm(profileDir, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+  return { child, profileDir, port };
 }
 
 /** Minimal DevTools client: request/response plus the events the test needs. */
@@ -208,36 +278,29 @@ async function waitFor(devtools, expression, predicate, label, timeoutMs = 10000
   throw new Error(`timed out waiting for ${label} (last value: ${JSON.stringify(last)})`);
 }
 
-const profile = await mkdtemp(path.join(tmpdir(), "gimbal-cockpit-"));
 let chrome;
 let devtools;
+let profile = "";
 let chromeLog = "";
 
 try {
   const chromePath = await findChrome();
-  chrome = spawn(
-    chromePath,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-sandbox",
-      "--disable-dev-shm-usage",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--hide-scrollbars",
-      "--mute-audio",
-      `--user-data-dir=${profile}`,
-      "--remote-debugging-port=0",
-      "about:blank",
-    ],
-    { stdio: ["ignore", "ignore", "pipe"] },
-  );
-  chrome.stderr.on("data", (chunk) => {
-    chromeLog = `${chromeLog}${chunk}`.slice(-4000);
-  });
+  // A runner occasionally starts Chrome without a usable DevTools socket; one
+  // fresh attempt is cheaper than a red build.
+  let started;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      started = await startChrome(chromePath);
+      break;
+    } catch (error) {
+      if (attempt >= 2) throw error;
+      chromeLog = `${chromeLog}\nretrying Chrome after: ${error.message}\n`.slice(-4000);
+    }
+  }
+  chrome = started.child;
+  profile = started.profileDir;
 
-  const debugPort = await readDevtoolsPort(profile);
-  const target = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, {
+  const target = await fetch(`http://127.0.0.1:${started.port}/json/new?about:blank`, {
     method: "PUT",
   }).then((response) => response.json());
 
@@ -379,5 +442,6 @@ try {
   devtools?.close();
   chrome?.kill("SIGKILL");
   server.close();
-  await rm(profile, { recursive: true, force: true }).catch(() => {});
+  if (profile !== "") await rm(profile, { recursive: true, force: true }).catch(() => {});
+  await rm(staging, { recursive: true, force: true }).catch(() => {});
 }

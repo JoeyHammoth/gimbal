@@ -449,6 +449,8 @@ Scripts and styles are referenced relatively, so the site works under the `/gimb
 
 URL plan: `https://<org>.github.io/gimbal/` → landing + docs; `/app/` → Cockpit; `/research/` → ledger dashboard and reports; `/api/ts/` and `/api/py/` → generated reference.
 
+**Status (Dec 2026):** the deployed site publishes **developer documentation for the product only** — the `gimbal` CLI and the Cockpit — from `docs/product/{cli,cockpit}/`. Both sections are empty today, so the landing page says "No developer documentation yet" rather than describing an interface nobody has written down. The project documents in `docs/` (research, mathematics, roadmap, governance, ADRs) are not published. The URL plan above, including `/app/` and `/research/`, is the target and is not the current deployment.
+
 ### 10.2 Information architecture (Diátaxis)
 
 | Section | Content |
