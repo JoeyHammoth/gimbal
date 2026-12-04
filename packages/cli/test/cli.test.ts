@@ -113,6 +113,39 @@ test("run verify requires both artifacts", async () => {
   assert.equal(await main(["run", "verify", runFile, "--steer", steerFile]), EXIT.usage);
 });
 
+test("run diff compares a record with itself", async () => {
+  assert.equal(await main(["run", "diff", runFile, runFile]), EXIT.ok);
+  assert.equal(await main(["run", "diff", runFile, runFile, "--json"]), EXIT.ok);
+});
+
+test("run diff needs two records", async () => {
+  assert.equal(await main(["run", "diff", runFile]), EXIT.usage);
+});
+
+test("run replay verifies inputs and notes that no model ran", async () => {
+  assert.equal(
+    await main(["run", "replay", runFile, "--steer", steerFile, "--pack", pack]),
+    EXIT.ok,
+  );
+});
+
+test("run replay rejects a prompt that does not match the record", async () => {
+  assert.equal(
+    await main([
+      "run",
+      "replay",
+      runFile,
+      "--steer",
+      steerFile,
+      "--pack",
+      pack,
+      "--prompt",
+      "a different prompt",
+    ]),
+    EXIT.conformance,
+  );
+});
+
 test("prompt renders a .steer file for a prompt backend", async () => {
   assert.equal(await main(["prompt", steerFile, "--pack", pack]), EXIT.ok);
 });

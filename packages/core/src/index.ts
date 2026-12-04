@@ -175,6 +175,15 @@ export {
 
 export { renderPrompt, promptCoverage, type RenderedPrompt, type RenderOptions } from "./prompt.js";
 
+export { metrics, metricByName, requireMetric, evaluateMetrics, type RunMetric, type MetricValue } from "./metrics.js";
+export {
+  diffRunRecords,
+  formatRunDiff,
+  planReplay,
+  type RunDiff,
+  type ReplayPlan,
+} from "./replay.js";
+
 export {
   parseRunRecordJson,
   runRecordToJson,
