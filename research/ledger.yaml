@@ -3,6 +3,10 @@
 #
 # level: E0 idea · E1 math exact, behaviour untested · E2 toy/synthetic pack
 #        E3 replicated across >=3 models, pre-registered · E4 shipped and measured
+#        X  external evidence, cited and not reproduced here; the witness is the
+#           artefact (paper, benchmark, code) and it can only support our claims,
+#           never promote them. X rows exist so the literature that gates the
+#           thesis is in the ledger rather than only in prose.
 #
 # Nothing in this repository is above E2, and no model has been run.
 
@@ -61,9 +65,46 @@
 - claim: "Steering beats prompting on developer tasks"
   level: E0
   witness: "not measured"
-  source: "docs/06 RQ7; see the AxBench and FLAS results for the concept-steering case"
+  source: "docs/06 RQ7; threshold pre-committed in docs/11 §2; pilot is Phase 1 task 1.12. External evidence currently points against it — see the X rows below."
 
 - claim: "An instrument panel improves a developer's steering decisions"
   level: E0
   witness: "not measured"
   source: "docs/06 RQ4 (ethics determination required)"
+
+# External evidence. Ordered by how directly it bears on "should this project exist".
+
+- claim: "Prompting outperforms published representation-steering methods on AxBench concept steering"
+  level: X
+  witness: "https://proceedings.mlr.press/v267/wu25a.html"
+  source: "Wu et al., ICML 2025 (Gemma-2-2B and 9B; 4 method families). The baseline this project must beat."
+
+- claim: "No activation-steering method among 23 evaluated beats a prompt baseline on efficacy without larger composite side effects"
+  level: X
+  witness: "https://arxiv.org/html/2610.07722"
+  source: "Does Steering Break Your Model?, 2026 (4 families, 2 model scales). Side effects worsen on out-of-distribution prompts, mainly instruction relevance and fluency."
+
+- claim: "Learned activation steering can outperform prompting on AxBench"
+  level: X
+  witness: "https://arxiv.org/html/2605.05892"
+  source: "FLAS, 2026: held-out HMean 1.015 / 1.113 vs prompting 0.762 / 1.091 on Gemma-2-2B/9B-IT. Self-reported; not replicated here."
+
+- claim: "Activation steering trained to imitate prompting reaches parity with, and on some benchmarks beats, prompt steering"
+  level: X
+  witness: "https://proceedings.mlr.press/v306/heyman26a.html"
+  source: "Prompt Steering Replacement, PMLR v306 (2026)."
+
+- claim: "An instruction plus a latent intervention beats either arm alone on some tasks, and the ordering is task-dependent"
+  level: X
+  witness: "https://arxiv.org/html/2506.13734"
+  source: "InstABoost (2025/2026). Also reports latent-only winning where instructions fail (jailbreak tasks) — dual-use evidence."
+
+- claim: "Code language/library directions can override an explicit request and degrade output at high strength"
+  level: X
+  witness: "https://arxiv.org/html/2603.23629"
+  source: "Steering code LLMs with activation directions, 2026 (3 open-weight code models, 5 language/library pairs)."
+
+- claim: "A steering method must win on quality, not on cost: a 50-400 token prompt costs under 0.06% compute at 4k context"
+  level: X
+  witness: "https://nlp.stanford.edu/~wuzhengx/steer/index.html"
+  source: "Wu, 'On representation steering', Jul 2025. An argument from arithmetic, not an experiment."
