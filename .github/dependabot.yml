@@ -1,7 +1,7 @@
 # Dependabot. Alerts, security updates and private vulnerability reporting are
 # switched on in repository settings, not here (docs/08 §6.5.1).
 #
-# The Python, Docker and devcontainer entries in docs/08 §6.5.2 arrive with those
+# The Docker and devcontainer entries in docs/08 §6.5.2 arrive with those
 # trees. Adding them before the trees exist produces noise, not coverage.
 version: 2
 
@@ -41,6 +41,40 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # Python lab: python/pyproject.toml (PEP 621 dependencies plus the `hf`
+  # extra). `pip` reads it today; there is no uv.lock, so the `uv` entry in
+  # docs/08 §6.5.2 remains the target rather than the current state.
+  - package-ecosystem: "pip"
+    directory: "/python"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:30"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    labels: ["dependencies", "python"]
+    commit-message:
+      prefix: "deps"
+      prefix-development: "deps-dev"
+      include: "scope"
+    groups:
+      py-minor-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+      py-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # Capture runs are only comparable at a fixed toolchain. A major arrives
+      # as a planned change with a rebuilt pack, never as a drive-by bump.
+      - dependency-name: "torch"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "transformers"
         update-types: ["version-update:semver-major"]
 
   # GitHub Actions: pinned by commit SHA with the tag in a trailing comment, so a

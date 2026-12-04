@@ -190,6 +190,8 @@ updates:
 
 Notes: (1) review ownership comes from **CODEOWNERS** (the old `reviewers` key is deprecated); (2) cooldown values are a security trade-off — **7 days** blunts "malicious release caught within days" scenarios while security fixes remain prioritized; (3) group *security* updates separately so a critical fix never waits for a batch; (4) keep `ignore` rules *narrow* and documented — each has an owner and a re-evaluation date in `docs/adr/0007-dependencies.md`; (5) Dependabot supports the `uv` ecosystem and cooldown for it, but confirm feature parity at Phase 0 and fall back to `pip` or Renovate if not.
 
+**Status (Dec 2026):** npm and GitHub Actions are configured. The lab's `python/pyproject.toml` is covered by a `pip` entry at `/python`; there is no `uv.lock` yet, so the `uv` form above is still the target rather than the current state. The Docker and devcontainer entries arrive with their trees. `.github/dependabot.yml` is the source of truth.
+
 #### 6.5.3 Auto-merge policy (narrow by design)
 
 | Update | Auto-merge? | Condition |
