@@ -6,17 +6,18 @@
 
 1. Build the **exact core** and a **prompt backend** first — useful on day one with any API, and the substrate for everything else.
 2. Add the **free activation path** (Neuronpedia) and the **Axis Lab** — the first place the math can be tested.
-3. Put **measurement** (M, κ, sweeps, run records) in before fancy features; features without measurement can't earn evidence.
-4. Add **verification** after the harness exists, so Bend/Dafny arms are experiments, not decoration.
-5. Interactive polish (Cockpit richness, editor plugins) last; the `.steer` file and CLI are the stable contract.
+3. **Compare the two backends on the same program as soon as one pack exists** (RQ7 pilot). This is the cheapest test of the project's central hypothesis and it decides whether the rest is worth building, so it now sits before the orthogonalizer, the response matrix and the conformance suite rather than after them. [11](11-when-to-stop.md) states in advance what result would stop the project.
+4. Put **measurement** (M, κ, sweeps, run records) in before fancy features; features without measurement can't earn evidence.
+5. Add **verification** after the harness exists, so Bend/Dafny arms are experiments, not decoration.
+6. Interactive polish (Cockpit richness, editor plugins) last; the `.steer` file and CLI are the stable contract.
 
 ## 2. Phase overview
 
 | Phase | Window | Theme | Headline deliverable | Exit criteria |
 |---|---|---|---|---|
 | **0 Foundations** | Jan–Feb 2027 | Repo, governance, spec | `v0.1` core + docs site skeleton + prompt backend + prompt-parity demo | CI green; docs live on Pages; first external contributor PR merged; Bend feasibility spike done |
-| **1 Axes & measurement** | Mar–Apr | Activation path + Axis Lab | `v0.2`: Neuronpedia backend, Axis Packs, Gram/κ, sweeps, run records, CLI | Pack built & used end-to-end on Gemma-2-2B; RQ1/RQ3 pilot running; Bend stability trial started |
-| **2 Measured, lawful control** | May–Jul | The core thesis | `v0.3`: GS/Löwdin w/ locks, response matrix M, decoupler, dead-knob/unreachable, conformance suite, reference server (alpha) | RQ1–3 pilot reports; RQ7 pilot; C2/C3 checks catch seeded bugs; Cockpit v1 (Axes rail, Gram, token lanes, compare) |
+| **1 Axes & measurement** | Mar–Apr | Activation path + Axis Lab | `v0.2`: Neuronpedia backend, Axis Packs, Gram/κ, sweeps, run records, CLI | Pack built & used end-to-end on Gemma-2-2B; RQ1/RQ3 pilot running; **RQ7 pilot reported** ([11](11-when-to-stop.md)); Bend stability trial started |
+| **2 Measured, lawful control** | May–Jul | The core thesis | `v0.3`: GS/Löwdin w/ locks, response matrix M, decoupler, dead-knob/unreachable, conformance suite, reference server (alpha) | RQ1–3 pilot reports; RQ7 confirmatory (≥3 models); C2/C3 checks catch seeded bugs; Cockpit v1 (Axes rail, Gram, token lanes, compare) |
 | **3 Verified & scoped** | Aug–Oct | Verification + algebraic extras | `v0.4`: verifier lane (tests + Bend/Dafny), frozen-spec guard, spec-strength meter, scope algebra + automation lanes, rotation/flip | RQ5 pilot; Bend stability gate decision; preprint #1 draft |
 | **4 Reach** | Nov 2027–Feb 2028 (est.) | Integration & consolidation | `v1.0` candidate: VS Code ext, MCP server (read-mostly), self-hosted packaging, labs R-features, RQ4 study | RQ4 completed; ledger-backed defaults; security review; 1.0 release criteria met |
 
@@ -60,6 +61,9 @@
 | 1.9 | **RQ1/RQ3 pilot** (prereg, 1 model, ~8 axes) | R |
 | 1.10 | Bend trial: prove ≥4 laws; collect contributor-friction notes | R |
 | 1.11 | Docs: "Your first steering vector", concept pages | P |
+| 1.12 | **RQ7 pilot**: the same `.steer.yaml` through the prompt backend and the activation backend, one model, pre-registered, threshold fixed in [11](11-when-to-stop.md) | R |
+
+**Why 1.12 is here and not in Phase 2.** Phase 1 was ordered by dependency — pack, then measurement, then control — which is not the same as ordered by what would falsify the project. RQ7 needs only the pack from 1.1–1.2 and the two backends Phase 0 and Phase 1 already build; the orthogonalizer, the response matrix and the conformance suite are worth building only if the activation arm is not a clear loss against a compiled prompt. Moving the pilot forward costs nothing and buys the decision a phase earlier. It is a reordering, not new scope: the confirmatory RQ7 number still lands in Phase 2 on three models.
 
 ### Phase 2 — Measured, lawful control (12 weeks)
 
@@ -72,7 +76,7 @@
 | 2.5 | `gimbal-serve` alpha (EasySteer-based, GSP v0, budget enforcement, readouts) + Modal deploy recipe | P |
 | 2.6 | Interaction map (G4) + order test (G5) | P/R |
 | 2.7 | Cockpit v1: targets bar, A/B/n compare, sweep strip, run drawer, dead-knob toasts, evidence badges | P |
-| 2.8 | RQ1–3 confirmatory prereg (3 models); RQ7 pilot; RQ6f/6g/6h | R |
+| 2.8 | RQ1–3 confirmatory prereg (3 models); RQ7 confirmatory (3 models); RQ6f/6g/6h | R |
 | 2.9 | Security pass #1: threat model review; caps; pack signing | P |
 | 2.10 | Upstream engagement: propose GSP to EasySteer/vllm-steering maintainers | P |
 

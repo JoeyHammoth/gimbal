@@ -44,7 +44,8 @@ loop and replaces the stand-ins with structure you can check:
    unsteerable or anti-steerable; composition is documented as brittle. The
    research question is not "can we steer?" but **"does orthogonal, calibrated,
    verifiable steering give measurably better control than prompting?"** — with a
-   pre-registered willingness to publish a negative result.
+   pre-registered willingness to publish a negative result. What would end the
+   project, stated before any run, is in [11](11-when-to-stop.md).
 3. **Orthogonality is weaker evidence than it looks.** Random directions in high
    dimensions are nearly orthogonal anyway, so "cosine ≈ 0" proves little.
    *Behavioural* leakage is the criterion; geometry is a tool.
@@ -77,6 +78,7 @@ loop and replaces the stand-ins with structure you can check:
 | 08 | [Governance, CI, docs site](08-open-source-governance-ci-docs-site.md) | Product | Licenses, policies, security, Dependabot, Actions, Pages |
 | 09 | [Lawful steering specification](09-lawful-steering-specification.md) | Both | The definition, the tree of law tiers and defects, 23 feature cards |
 | 10 | [Math libraries survey](10-math-libraries-survey.md) | Product | Libraries, runtime/offline/oracle/proof layering, differential testing, spikes |
+| 11 | [When to stop](11-when-to-stop.md) | Research | The pre-committed thresholds that would demote a feature, shrink the product or end the project |
 | — | [Prior art reading](prior-art.md) | Archive | The source reading that started the project (archived; no code reused) |
 
 ### Product vs. research split (the one rule)
@@ -100,8 +102,12 @@ loop and replaces the stand-ins with structure you can check:
 
 ## 5. Caveats to read before trusting any of this
 
-- Web research was a single pass on 4 Dec 2026. Free-tier quotas, API availability
-  and tool versions change fast; **re-verify every number marked (verify)**.
+- Web research was a single pass on 4 Dec 2026, with a second pass on 5 Dec 2026
+  for the prompt-versus-steering literature specifically ([11 §5](11-when-to-stop.md)).
+  The ordering is genuinely contested — prompting led on AxBench in 2025, learned
+  steering reported beating it in 2026 — so **treat any single citation here as one
+  data point, not a settled result**. Free-tier quotas, API availability and tool
+  versions change fast; **re-verify every number marked (verify)**.
 - Papers cited from background knowledge rather than retrieved this session are
   marked *(background)*.
 - "These features can *only* arise from the abstractions" is too strong. The
