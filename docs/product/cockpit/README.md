@@ -1,0 +1,77 @@
+# Cockpit
+
+The Cockpit is a browser instrument panel over the same steering program the CLI
+compiles: a rail of calibrated axes, the Gram matrix, the norm budget and the
+text the program renders to.
+
+**Status:** a demo, not a workbench. It runs the compiled `@gimbal/core` in the
+browser against a synthetic six-axis pack. No model is called, no file is loaded
+from disk, and nothing is saved between visits. The numbers it shows are computed
+exactly; the pack is not a measurement of a real model, and the panel says so.
+
+Open the Cockpit demo from the [site home](../index.html) — or run it locally:
+
+```console
+$ pnpm build
+$ pnpm site
+$ pnpm serve
+```
+
+Then open `http://localhost:4321/app/index.html`.
+
+## The panel
+
+| Zone | What it shows |
+|---|---|
+| **Axes rail** | One row per axis: coefficient in σ, its layer, whether σ is calibrated. The slider spans −2σ to +2σ in 1/8σ steps. |
+| **Program** | The compiled program as text, and the prompt the steered request would carry. The text is the file; the controls are a view of it. |
+| **Inspector** | κ for the pack, the closest pair's angle, text coverage, the Gram matrix as a heat map, and the applied terms. |
+| **Budget bar** | Worst-case norm against the cap, coloured by whether the program is over. |
+
+The heat map draws cosines between axes. A red outline marks a pair above 0.85:
+that is a geometric warning, not evidence that the behaviours interfere. The
+response matrix, which measures interference, is a CLI command.
+
+## Controls
+
+| Control | Effect |
+|---|---|
+| Slider | Sets that axis's coefficient; a change adds the axis to the program's order. |
+| Lock (🔒/🔓) | Pins the axis so orthogonalization never modifies it. `caution` starts locked. |
+| **Orthogonalize** | Runs the selected mode with the current order and locks, then shows κ before → after and the collateral each axis loses. |
+| **modified-gs / lowdin** | Switches the orthogonalization mode; the button label is the current mode. |
+| **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
+| **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. |
+
+Keyboard: Tab reaches each lock and slider, and the arrow keys adjust a slider
+without losing focus across the re-render. The budget refusal is visible text, not
+only a colour.
+
+## What the numbers mean
+
+- **κ** is the condition number of the pack's Gram matrix. `∞` means an axis is
+  linearly dependent on the others.
+- **Closest pair** is the smallest principal angle between two axes, in degrees.
+- **Budget** is `budgetOf(program, pack, { meanNorm: 1, maxBudgetFrac: 1.5 })`:
+  the worst-case norm of the program against a cap of 1.50, with coefficients in
+  σ units. Over-budget programs render a refusal instead of a clean apply.
+- **Collateral** after orthogonalization is the fraction of an axis removed to
+  make the set orthonormal. A locked axis reports 1.000 and is not modified.
+
+## Limits worth knowing
+
+- **The exported file names the demo pack's hash.** `gimbal check` against a real
+  pack will report a hash mismatch and exit 3 — that is the intended guard, not a
+  bug in the export.
+- **The panel cannot build or load a pack.** It ships with `demoPack()` in
+  `packages/cockpit/src/instrument.ts`.
+- **Orthogonalization is a preview.** It changes the panel's copy; nothing is
+  written anywhere except the downloaded `.steer.yaml`.
+- **No model and no backend.** "Applied" reports the compiled terms, not a
+  generated response.
+- **The browser smoke test checks wiring, not appearance:** the import map under
+  the Pages sub-path, the element ids, a keyboard adjustment and the budget
+  refusal.
+
+The command line that produces and checks the same programs is documented in the
+[CLI reference](../cli/README.md).

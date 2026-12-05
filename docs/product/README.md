@@ -9,8 +9,12 @@ docs/product/cockpit/   Markdown for the Cockpit instrument panel
 ```
 
 Each section is optional. A section with no files is rendered on the landing
-page as “No developer documentation yet”, which is the current state: the CLI and
-Cockpit exist and are tested, but neither has developer documentation written.
+page as “No developer documentation yet”. Both sections have a page today; the
+builder still tolerates an empty or missing one.
+
+The built Cockpit is published beside the docs at `/app/`, with the core build at
+`/core/`. `pnpm build` must run before `pnpm site`, because the builder copies
+those artifacts rather than compiling them.
 
 Rules for pages here:
 

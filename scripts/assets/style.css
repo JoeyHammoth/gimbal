@@ -75,6 +75,10 @@ body {
   gap: 1rem;
 }
 
+.masthead nav a[href$="app/index.html"] {
+  font-weight: 600;
+}
+
 .masthead nav a {
   color: var(--ink-dim);
   text-decoration: none;
@@ -287,6 +291,41 @@ img {
 .cards span {
   font-size: 0.85rem;
   color: var(--ink-dim);
+}
+
+.demo {
+  margin-top: 3rem;
+  padding: 1.3rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.demo h2 {
+  margin-top: 0;
+  border-bottom: none;
+}
+.demo p {
+  max-width: 60ch;
+}
+.demo .tiny {
+  font-size: 0.8rem;
+  color: var(--ink-dim);
+  margin-bottom: 0;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.5rem 0.9rem;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.button:hover,
+.button:focus-visible {
+  filter: brightness(1.1);
 }
 
 @media (max-width: 860px) {
