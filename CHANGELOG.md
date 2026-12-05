@@ -16,6 +16,10 @@ an RFC and a migration note.
   lists `init --force` and `check --json`, which it accepted but did not name.
   The docs check has its own tests (`node --test
   scripts/sync-cli-docs.test.mjs`).
+- `node scripts/serve-site.mjs --check` answers once for `/`, `/cli/`,
+  `/cockpit/`, `/app/index.html` and `/core/index.js`, exiting non-zero if any
+  is not 200, so the Cockpit page's local-run recipe is replayed by the docs
+  check instead of skipped.
 - The first product developer docs on the site: a CLI reference (commands,
   grammar, exit codes, real output from the synthetic example) and a Cockpit
   page (zones, controls, what the numbers mean, limits). The Cockpit demo is
