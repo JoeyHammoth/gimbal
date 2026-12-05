@@ -172,6 +172,12 @@ body {
   text-underline-offset: 2px;
 }
 
+/* `.content a` is more specific than `.button`, which left the label
+   accent-on-accent — an empty green pill. Name the pair to restore it. */
+.content a.button {
+  color: var(--bg);
+}
+
 blockquote {
   margin: 1.2rem 0;
   padding: 0.6rem 1rem;
