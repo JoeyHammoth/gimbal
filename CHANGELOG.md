@@ -10,10 +10,12 @@ an RFC and a migration note.
 
 ### Added
 
-- The CLI reference's command table is generated from `gimbal help`, and CI
-  replays every console example on the page — combined output and exit status —
-  so documented behaviour cannot drift from the CLI. `gimbal help` now lists
-  `init --force` and `check --json`, which it accepted but did not name.
+- A product page's command table is generated from `gimbal help`, and CI
+  replays every console example on every product page — combined output and exit
+  status — so documented behaviour cannot drift from the CLI. `gimbal help` now
+  lists `init --force` and `check --json`, which it accepted but did not name.
+  The docs check has its own tests (`node --test
+  scripts/sync-cli-docs.test.mjs`).
 - The first product developer docs on the site: a CLI reference (commands,
   grammar, exit codes, real output from the synthetic example) and a Cockpit
   page (zones, controls, what the numbers mean, limits). The Cockpit demo is

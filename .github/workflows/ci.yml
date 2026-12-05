@@ -36,11 +36,14 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # The CLI reference's command table is generated from `gimbal help`, and
-      # every console example is replayed. A stale table or a changed output
-      # fails here instead of shipping.
-      - name: CLI docs match the CLI
-        run: node scripts/sync-cli-docs.mjs --check
+      # A page's command table is generated from `gimbal help`, and every
+      # console example on every product page is replayed. A stale table or a
+      # changed output fails here instead of shipping. The script's own tests
+      # guard the parsing and the drift detection themselves.
+      - name: Product docs match the CLI
+        run: |
+          node --test scripts/sync-cli-docs.test.mjs
+          node scripts/sync-cli-docs.mjs --check
 
       - name: Typecheck
         run: pnpm typecheck

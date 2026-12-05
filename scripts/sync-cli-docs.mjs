@@ -1,46 +1,42 @@
 #!/usr/bin/env node
 /**
- * Keep the CLI reference true to the CLI.
+ * Keep the product docs true to the CLI.
  *
- * Two jobs, both against `docs/product/cli/README.md`:
+ * Every page under `docs/product/<section>/*.md` is covered:
  *
- * 1. The command table between the `commands:begin` / `commands:end` markers is
- *    generated from `gimbal help`, so the page cannot list a command or a flag
- *    the CLI does not have.
+ * 1. Where a page has the `commands:begin` / `commands:end` markers, the table
+ *    between them is generated from `gimbal help`, so the page cannot list a
+ *    command or a flag the CLI does not have.
  * 2. Every ```console block is executed from the repository root and compared
  *    with the transcript the page shows — combined stdout and stderr, and the
- *    exit status where the page prints `$ echo $?`.
+ *    exit status where the page prints `$ echo $?`. Lines that only install,
+ *    build or start a server (`pnpm install|build|site|serve`, `alias`) are
+ *    skipped, because they are a local recipe rather than a transcript.
  *
- *   node scripts/sync-cli-docs.mjs          rewrite the table
+ *   node scripts/sync-cli-docs.mjs          rewrite the generated tables
  *   node scripts/sync-cli-docs.mjs --check  fail on table or example drift
  *
  * `--check` is what CI runs. It needs `pnpm build` first.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const root = path.resolve(import.meta.dirname, "..");
 const cli = path.join(root, "packages", "cli", "bin", "gimbal.mjs");
-const docPath = path.join(root, "docs", "product", "cli", "README.md");
-const check = process.argv.includes("--check");
+const productDir = path.join(root, "docs", "product");
 
-const BEGIN =
+export const BEGIN =
   "<!-- commands:begin (generated from `gimbal help`; run `node scripts/sync-cli-docs.mjs`) -->";
-const END = "<!-- commands:end -->";
-
-if (!existsSync(path.join(root, "packages", "cli", "dist", "src", "index.js"))) {
-  console.error("cli docs: packages/cli/dist is missing; run `pnpm build` first");
-  process.exit(1);
-}
+export const END = "<!-- commands:end -->";
 
 function fail(message) {
-  console.error(`cli docs: ${message}`);
-  process.exit(1);
+  throw new Error(message);
 }
 
-function runHelp() {
+export function runHelp() {
   const result = spawnSync(process.execPath, [cli, "help"], { cwd: root, encoding: "utf8" });
   if (result.status !== 0) fail(`\`gimbal help\` exited ${result.status}`);
   return result.stdout;
@@ -50,7 +46,7 @@ function runHelp() {
  * The help text is a fixed two-column layout: a command at column 2, its
  * description at column 34, and option lines indented by eight spaces.
  */
-function parseHelp(text) {
+export function parseHelp(text) {
   const afterHeading = text.indexOf("\nCOMMANDS\n");
   const beforeExit = text.indexOf("\nEXIT CODES\n");
   if (afterHeading === -1 || beforeExit === -1 || beforeExit < afterHeading) {
@@ -74,7 +70,7 @@ function parseHelp(text) {
   return entries;
 }
 
-function renderTable(entries) {
+export function renderTable(entries) {
   const rows = entries.map((entry) => {
     const options =
       entry.options.length === 0
@@ -85,17 +81,32 @@ function renderTable(entries) {
   return ["| Command | What it does | Options |", "|---|---|---|", ...rows].join("\n");
 }
 
-function tableRange(markdown) {
+/** The generated block, or null when the page carries no table. */
+export function tableRange(markdown) {
   const begin = markdown.indexOf(BEGIN);
   const end = markdown.indexOf(END);
+  if (begin === -1 && end === -1) return null;
   if (begin === -1 || end === -1 || end < begin) {
-    fail(`missing ${BEGIN} / ${END} markers in ${path.relative(root, docPath)}`);
+    fail(`half a generated block: found ${begin === -1 ? END : BEGIN} without its pair`);
   }
   return { begin, end, current: markdown.slice(begin + BEGIN.length, end).trim() };
 }
 
+/** Drift messages for one page; empty when its table matches `gimbal help`. */
+export function docTableDrift(markdown, table) {
+  const range = tableRange(markdown);
+  if (range === null) return [];
+  return range.current === table
+    ? []
+    : ["command table is stale; run `node scripts/sync-cli-docs.mjs`"];
+}
+
+export function parseConsoleBlocks(markdown) {
+  return [...markdown.matchAll(/```console\n([\s\S]*?)```/g)].map((match) => match[1]);
+}
+
 /** Parse one ```console block into commands and the output each claims. */
-function parseTranscript(block) {
+export function parseTranscript(block) {
   const steps = [];
   let current = null;
   for (const raw of block.split("\n")) {
@@ -129,7 +140,7 @@ function shellCommand(command) {
   return command;
 }
 
-const SETUP = [/^pnpm (?:install|build)(?:\s|$)/, /^alias\s/];
+const SETUP = [/^pnpm (?:install|build|site|serve)(?:\s|$)/, /^alias\s/];
 
 function diff(expected, actual) {
   const want = expected.split("\n");
@@ -144,14 +155,16 @@ function diff(expected, actual) {
   return lines.join("\n");
 }
 
-function checkExamples(markdown, errors) {
-  const blocks = [...markdown.matchAll(/```console\n([\s\S]*?)```/g)].map((match) => match[1]);
-  if (blocks.length === 0) {
-    errors.push("no ```console examples found; the drift check would prove nothing");
-    return;
-  }
+/**
+ * Replay every console block on one page. Returns the drift messages and how
+ * many commands actually ran, so the caller can tell a passing page from a
+ * page that only skipped setup lines.
+ */
+export function checkExamples(markdown) {
+  const errors = [];
+  let ran = 0;
 
-  blocks.forEach((block, blockIndex) => {
+  parseConsoleBlocks(markdown).forEach((block, blockIndex) => {
     const steps = parseTranscript(block);
     for (let i = 0; i < steps.length; i += 1) {
       if (steps[i].command === "echo $?" && i > 0) steps[i - 1].statusIsEchoed = true;
@@ -179,6 +192,7 @@ function checkExamples(markdown, errors) {
         cwd: root,
         encoding: "utf8",
       });
+      ran += 1;
       const status = result.status ?? 1;
       const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd();
       const expected = step.expected.join("\n").trimEnd();
@@ -192,31 +206,93 @@ function checkExamples(markdown, errors) {
       last = { command: step.command, status };
     }
   });
+
+  return { errors, ran };
 }
 
-const markdown = await readFile(docPath, "utf8");
-const table = renderTable(parseHelp(runHelp()));
-const { begin, end, current } = tableRange(markdown);
-
-if (!check) {
-  if (current === table) {
-    console.log(`cli docs: command table already matches \`gimbal help\` (${table.split("\n").length - 2} commands)`);
-  } else {
-    const next = `${markdown.slice(0, begin + BEGIN.length)}\n${table}\n${markdown.slice(end)}`;
-    await writeFile(docPath, next, "utf8");
-    console.log(`cli docs: wrote ${table.split("\n").length - 2} commands from \`gimbal help\``);
+/** Every page the site publishes, in a stable order. */
+export async function listProductDocs() {
+  if (!existsSync(productDir)) return [];
+  const sections = (await readdir(productDir, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  const docs = [];
+  for (const section of sections) {
+    const directory = path.join(productDir, section);
+    const files = (await readdir(directory)).filter((file) => file.endsWith(".md")).sort();
+    for (const file of files) docs.push(path.join(directory, file));
   }
-  process.exit(0);
+  return docs;
 }
 
-const errors = [];
-if (current !== table) {
-  errors.push("command table is stale; run `node scripts/sync-cli-docs.mjs`");
+function commandCount(table) {
+  return table.split("\n").length - 2;
 }
-checkExamples(markdown, errors);
 
-if (errors.length > 0) {
-  for (const error of errors) console.error(`cli docs: ${error}`);
-  process.exit(1);
+export async function main(argv = process.argv.slice(2)) {
+  const check = argv.includes("--check");
+
+  if (!existsSync(path.join(root, "packages", "cli", "dist", "src", "index.js"))) {
+    fail("packages/cli/dist is missing; run `pnpm build` first");
+  }
+  const docs = await listProductDocs();
+  if (docs.length === 0) fail("no pages under docs/product/; there is nothing to check");
+
+  let generated = null;
+  const table = () => (generated ??= renderTable(parseHelp(runHelp())));
+
+  const errors = [];
+  let ran = 0;
+
+  for (const docPath of docs) {
+    const rel = path.relative(root, docPath);
+    const markdown = await readFile(docPath, "utf8");
+
+    if (check) {
+      errors.push(...docTableDrift(markdown, table()).map((error) => `${rel}: ${error}`));
+      const replay = checkExamples(markdown);
+      errors.push(...replay.errors.map((error) => `${rel}: ${error}`));
+      ran += replay.ran;
+      continue;
+    }
+
+    const range = tableRange(markdown);
+    if (range === null) continue;
+    if (range.current === table()) {
+      console.log(
+        `cli docs: ${rel}: command table already matches \`gimbal help\` (${commandCount(table())} commands)`,
+      );
+      continue;
+    }
+    const next = `${markdown.slice(0, range.begin + BEGIN.length)}\n${table()}\n${markdown.slice(range.end)}`;
+    await writeFile(docPath, next, "utf8");
+    console.log(`cli docs: ${rel}: wrote ${commandCount(table())} commands from \`gimbal help\``);
+  }
+
+  if (!check) return 0;
+
+  if (ran === 0) {
+    errors.push("no console example ran on any product page; the replay check would prove nothing");
+  }
+  if (errors.length > 0) {
+    for (const error of errors) console.error(`cli docs: ${error}`);
+    return 1;
+  }
+  console.log(
+    `cli docs: ${docs.length} page(s) match \`gimbal help\` and their ${ran} console command(s) replay`,
+  );
+  return 0;
 }
-console.log("cli docs: command table and console examples match the CLI");
+
+const invokedDirectly =
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (invokedDirectly) {
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(`cli docs: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
