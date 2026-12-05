@@ -9,6 +9,7 @@ on:
       - "packages/cockpit/**"
       - "packages/core/**"
       - "scripts/build-site.mjs"
+      - "scripts/sync-cli-docs.mjs"
       - "scripts/assets/**"
 
 permissions:

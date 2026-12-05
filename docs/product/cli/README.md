@@ -39,22 +39,32 @@ writes when you pass `--out`; `axes source` writes only with `--out`.
 
 ## Commands
 
-| Command | What it does | Exit |
+The table is generated from `gimbal help` by
+`node scripts/sync-cli-docs.mjs`; CI runs the same script with `--check`, which
+fails on a stale table and on any console example below whose output differs.
+
+<!-- commands:begin (generated from `gimbal help`; run `node scripts/sync-cli-docs.mjs`) -->
+| Command | What it does | Options |
 |---|---|---|
-| `init [dir]` | Writes a starting `.steer.yaml` (use `--force` to overwrite). | 0 |
-| `axes check <pack.json>` | Gram matrix, κ, closest pair, calibration. `--min-angle`, `--max-kappa`, `--json`. | 3 if the pack fails the policy |
-| `axes ortho <pack.json>` | Orthogonalizes with locks. `--order a,b`, `--lock a`, `--mode gs\|modified-gs\|lowdin`, `--out`, `--json`. | 0 |
-| `axes source <source.json>` | Records a source's provenance into a pack. `--id`, `--out`, `--json`. | 0 |
-| `steer "<grammar>"` | Compiles a program; `--pack` adds the norm budget, `--prompt` renders text. | 0 |
-| `matrix <observations.json>` | Estimates the response matrix M, κ, leakage, dead knobs. | 0 |
-| `solve <observations.json>` | Solves controls for `--target a=0.8,b=0.2` (`--max-control`). | 3 if unreachable |
-| `check <file.steer.yaml>` | Validates a program without generating. `--pack`, `--mean-norm`, `--max-budget-frac`. | 3 on a pack-hash or budget failure |
-| `prompt <file.steer.yaml>` | Renders the program as the text a prompt backend receives. | 0 |
-| `run show <record.json>` | Summarises a Run Record. | 0 |
-| `run verify <record.json>` | Checks a record against `--steer` and `--pack`. | 3 on mismatch |
-| `run diff <a.json> <b.json>` | Compares two records and their metrics. | 0 |
-| `run replay <record.json>` | Prints the deterministic replay inputs. Needs `--steer` and `--pack`. | 3 if inputs disagree |
-| `sweep <points.json>` | Dose–response summary and Pareto front (`--cliff`). | 0 |
+| `init [dir]` | Scaffold .steer.yaml | `[--force]` |
+| `axes check <pack.json>` | Gram matrix, kappa, principal angles | `[--min-angle 20] [--max-kappa 10] [--json]` |
+| `axes ortho <pack.json>` | Orthogonalize with locks (pure preview) | `[--order a,b] [--lock a] [--mode gs\|modified-gs\|lowdin] [--out orthogonalized.json] [--json]` |
+| `axes source <source.json>` | Record a source's provenance into a pack | `[--id name] [--out pack.json] [--json]` |
+| `steer "<grammar>"` | Compile a steering program | `[--pack pack.json] [--prompt "text"] [--json]` |
+| `matrix <observations.json>` | Estimate the response matrix M | `[--json]` |
+| `solve <observations.json>` | Solve for controls that hit a target | `--target terse=0.8,formal=0.2 [--json]` |
+| `check <file.steer.yaml>` | Validate a program without generating | `[--pack pack.json] [--mean-norm 1] [--max-budget-frac 1.5] [--json]` |
+| `prompt <file.steer.yaml>` | Render the program for a prompt backend | `[--pack pack.json]` |
+| `run show <record.json>` | Summarise a Run Record | `[--json]` |
+| `run verify <record.json>` | Check a record against its program and pack | `--steer <file.steer.yaml> --pack <pack.json> [--json]` |
+| `run diff <a.json> <b.json>` | Compare two Run Records and their metrics | `[--json]` |
+| `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
+| `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
+<!-- commands:end -->
+
+Conformance failures exit `3` from `axes check`, `solve`, `check`, `run verify`
+and `run replay`. Any command can exit `4` for a coded `GIMBAL_E_*` error;
+`steer` does when the compiled program is over budget.
 
 ## A pack that fails, on purpose
 
@@ -161,15 +171,20 @@ term        terse +6t (0.750σ) all layers
 budget      0.810 of 1.500 (54%)
 ```
 
-`--prompt "…"` appends the prompt the text backend would receive:
+`prompt` renders the same program as the text a prompt backend receives:
 
 ```console
+$ gimbal prompt examples/review-bot/review-bot.steer.yaml --pack examples/review-bot/pack.json
 [[gimbal controls
 pack: toy-review-2b (synthetic; no model was run) L14
 units: sigma
-- terse: +0.75, moderate
+- caution: +0.25, slight (scope: decode)
+- formal: -0.25, slightly reduced (scope: decode)
+- terse: +0.75, moderate (scope: decode)
 ]]
 ```
+
+`steer --prompt "…"` appends that block to its compiled summary.
 
 A program in a file checks the same way, and reports the budget against the pack
 hash it names:
