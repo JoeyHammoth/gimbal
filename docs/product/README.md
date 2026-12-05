@@ -24,8 +24,12 @@ Rules for pages here:
   research) stay in the repository and are **not** published.
 - Link with relative paths. CI fails on an absolute `/` link, because Pages
   serves the site under `/gimbal/`.
-- The CLI page's command table is generated from `gimbal help`. Run
-  `node scripts/sync-cli-docs.mjs` after changing the CLI; CI runs it with
-  `--check`, which also replays every console example on that page.
+- A page's command table, where it has the `commands:begin` / `commands:end`
+  markers, is generated from `gimbal help`. Run `node scripts/sync-cli-docs.mjs`
+  after changing the CLI; CI runs it with `--check`, which fails on a stale table
+  and replays every console block on every page in this directory — output and
+  exit status. Lines that only install, build or serve are skipped, since they
+  are a local recipe rather than a transcript. The script has its own tests:
+  `node --test scripts/sync-cli-docs.test.mjs`.
 - A page named `README.md` becomes that section's `index.html`; any other file
   becomes `<name>.html`.
