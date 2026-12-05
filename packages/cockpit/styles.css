@@ -72,6 +72,18 @@ h3 {
   z-index: 5;
 }
 
+.bar-title {
+  /* The visible title is the page's h1; undo the shared heading style and keep
+     the bar's lowercase wordmark. */
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  color: inherit;
+}
+
 .bar-title strong {
   font-family: var(--mono);
   letter-spacing: 0.04em;
