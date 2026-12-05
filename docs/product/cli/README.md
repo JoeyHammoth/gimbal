@@ -17,8 +17,15 @@ $ pnpm build
 $ node packages/cli/bin/gimbal.mjs help
 ```
 
-`pnpm steer` is the same entry point. For a linked binary, run
-`pnpm --filter @gimbal/cli exec gimbal help` after `pnpm build`.
+`pnpm steer` is the same entry point, with arguments passed through. There is no
+published `gimbal` binary on `PATH`; for a shorter invocation, alias it from the
+repository root:
+
+```console
+$ alias gimbal="node $PWD/packages/cli/bin/gimbal.mjs"
+$ gimbal version
+0.1.0
+```
 
 ## Two files
 
