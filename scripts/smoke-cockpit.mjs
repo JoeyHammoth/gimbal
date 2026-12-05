@@ -316,6 +316,18 @@ try {
       },
     ],
     [
+      "the panel has one visible page heading",
+      async () => {
+        assert.equal(await devtools.evaluate("document.querySelectorAll('h1').length"), 1);
+        assert.equal(
+          await devtools.evaluate(
+            "document.querySelector('h1').textContent.replace(/\\s+/g, ' ').trim()",
+          ),
+          "gimbal cockpit",
+        );
+      },
+    ],
+    [
       "the axes rail shows every axis in the pack",
       async () => {
         const labels = await devtools.evaluate(

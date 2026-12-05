@@ -62,6 +62,9 @@ an RFC and a migration note.
 
 ### Fixed
 
+- The Cockpit demo's visible title is now its `h1`, so the panel has one page
+  heading instead of starting at `h2`; the bar looks the same, and the browser
+  smoke test asserts the heading.
 - The landing page's "Open the Cockpit" button showed an empty green pill:
   `.content a` outranked `.button`'s colour, painting the label in the same
   colour as the fill. The pair now names its own foreground.
