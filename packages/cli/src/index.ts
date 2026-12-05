@@ -131,6 +131,7 @@ USAGE
 
 COMMANDS
   init [dir]                      Scaffold .steer.yaml
+        [--force]
   axes check <pack.json>          Gram matrix, kappa, principal angles
         [--min-angle 20] [--max-kappa 10] [--json]
   axes ortho <pack.json>          Orthogonalize with locks (pure preview)
@@ -145,7 +146,7 @@ COMMANDS
   solve <observations.json>       Solve for controls that hit a target
         --target terse=0.8,formal=0.2 [--json]
   check <file.steer.yaml>         Validate a program without generating
-        [--pack pack.json] [--mean-norm 1] [--max-budget-frac 1.5]
+        [--pack pack.json] [--mean-norm 1] [--max-budget-frac 1.5] [--json]
   prompt <file.steer.yaml>        Render the program for a prompt backend
         [--pack pack.json]
   run show <record.json>          Summarise a Run Record

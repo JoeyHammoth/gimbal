@@ -24,5 +24,8 @@ Rules for pages here:
   research) stay in the repository and are **not** published.
 - Link with relative paths. CI fails on an absolute `/` link, because Pages
   serves the site under `/gimbal/`.
+- The CLI page's command table is generated from `gimbal help`. Run
+  `node scripts/sync-cli-docs.mjs` after changing the CLI; CI runs it with
+  `--check`, which also replays every console example on that page.
 - A page named `README.md` becomes that section's `index.html`; any other file
   becomes `<name>.html`.
