@@ -1,0 +1,221 @@
+# `gimbal` command line
+
+The CLI compiles steering programs, checks Axis Packs, estimates the response
+matrix from observations, and verifies Run Records. It reads files and writes
+stdout, so a CI job can branch on its exit code.
+
+**Status:** version `0.1.0`, run from a checkout. There is no npm release, no
+model backend and no network access in any command: the CLI computes over files
+you give it. The example pack in the repository is synthetic, so its numbers are
+exact but they are not measurements of a real model.
+
+## Run it
+
+```console
+$ pnpm install
+$ pnpm build
+$ node packages/cli/bin/gimbal.mjs help
+```
+
+`pnpm steer` is the same entry point. For a linked binary, run
+`pnpm --filter @gimbal/cli exec gimbal help` after `pnpm build`.
+
+## Two files
+
+| File | What it is |
+|---|---|
+| Axis Pack (`pack.json`) | The axes, their layer, σ calibration and provenance. Hashing it gives the `pack` field a program records. |
+| Steering program (`.steer.yaml`) | Terms, order, locks, metric. Its `pack` field is the pack hash it was written against. |
+
+The CLI never edits a pack in place. `axes ortho` prints a preview and only
+writes when you pass `--out`; `axes source` writes only with `--out`.
+
+## Commands
+
+| Command | What it does | Exit |
+|---|---|---|
+| `init [dir]` | Writes a starting `.steer.yaml` (use `--force` to overwrite). | 0 |
+| `axes check <pack.json>` | Gram matrix, κ, closest pair, calibration. `--min-angle`, `--max-kappa`, `--json`. | 3 if the pack fails the policy |
+| `axes ortho <pack.json>` | Orthogonalizes with locks. `--order a,b`, `--lock a`, `--mode gs\|modified-gs\|lowdin`, `--out`, `--json`. | 0 |
+| `axes source <source.json>` | Records a source's provenance into a pack. `--id`, `--out`, `--json`. | 0 |
+| `steer "<grammar>"` | Compiles a program; `--pack` adds the norm budget, `--prompt` renders text. | 0 |
+| `matrix <observations.json>` | Estimates the response matrix M, κ, leakage, dead knobs. | 0 |
+| `solve <observations.json>` | Solves controls for `--target a=0.8,b=0.2` (`--max-control`). | 3 if unreachable |
+| `check <file.steer.yaml>` | Validates a program without generating. `--pack`, `--mean-norm`, `--max-budget-frac`. | 3 on a pack-hash or budget failure |
+| `prompt <file.steer.yaml>` | Renders the program as the text a prompt backend receives. | 0 |
+| `run show <record.json>` | Summarises a Run Record. | 0 |
+| `run verify <record.json>` | Checks a record against `--steer` and `--pack`. | 3 on mismatch |
+| `run diff <a.json> <b.json>` | Compares two records and their metrics. | 0 |
+| `run replay <record.json>` | Prints the deterministic replay inputs. Needs `--steer` and `--pack`. | 3 if inputs disagree |
+| `sweep <points.json>` | Dose–response summary and Pareto front (`--cliff`). | 0 |
+
+## A pack that fails, on purpose
+
+The example pack locks at κ 25.6 with a closest pair of 37°, so `axes check`
+reports a failure and exits 3. This is the intended behaviour, not a broken file:
+
+```console
+$ gimbal axes check examples/review-bot/pack.json
+pack        review-bot/synthetic  (toy-review-2b (synthetic; no model was run) L14)
+hash        sha256:dcbb729c6863…
+axes        5 (5 calibrated)
+kappa       25.615   closest pair 37.3°
+policy      max kappa 10.0 · min angle 20°
+RESULT      fail
+$ echo $?
+3
+```
+
+Orthogonalizing previews the collateral instead of hiding it:
+
+```console
+$ gimbal axes ortho examples/review-bot/pack.json --order caution,terse,formal --lock caution
+mode        modified-gs
+order       caution, terse, formal, hedging, warm
+kappa       25.615 -> 1.000
+min angle   37.3° -> 90.0°
+
+axis        collateral  removed  note
+caution          1.000    0.000  locked
+terse            0.999    0.001  loses 0.1%
+formal           0.917    0.083  loses 8.3%
+hedging          0.957    0.043  loses 4.3%
+warm             0.407    0.593  loses 59.3%
+```
+
+A high collateral fraction is information. `warm` loses most of itself when the
+higher-priority axes are fixed; the command still exits 0 because orthogonalizing
+is a preview, not a conformance check.
+
+## Behaviour is measured separately
+
+Geometry says axes overlap; it does not say behaviour interferes. `matrix` reads
+observations and estimates that separately:
+
+```console
+$ gimbal matrix examples/review-bot/observations.json
+axes        caution, terse, formal, warm
+
+M           (readout per unit of control)
+  caution        1.00     0.34     0.05    -0.00
+  terse          0.20     0.72     0.18    -0.00
+  formal         0.00     0.10     0.90     0.00
+  warm          -0.00     0.00    -0.00     0.01
+
+kappa       119.880
+leakage     0.170 (behavioural interference)
+effective   4 degrees of freedom
+dead knobs  warm
+```
+
+`solve` inverts M for a target readout and says whether the answer is reachable:
+
+```console
+$ gimbal solve examples/review-bot/observations.json --target terse=0.8,formal=0.2
+axis        control   predicted   target
+caution      -0.414       0.000    0.000
+terse         1.204       0.800    0.800
+formal        0.088       0.200    0.200
+warm         -0.000      -0.000    0.000
+
+residual    0.000
+control     max 1.204 of 4.000 allowed
+RESULT      reachable
+```
+
+## Grammar
+
+Terms are separated by whitespace. There is no comma separator: commas between
+terms are read as part of the axis name, which is reported as an error.
+
+| Form | Meaning |
+|---|---|
+| `+0.8σ terse` | Add 0.75σ of `terse` (coeff is stored in 1/8σ ticks, so it rounds to 6t). |
+| `!formal` | Ablate `formal` on the selected layers. |
+| `flip(terse)` | Reverse the sign of the axis direction. |
+| `clamp(terse, 0, 1)` | Clamp the axis contribution to a range. |
+| `rot(terse, formal, 30°)` | Rotate between two axes. |
+| `@prefill` | Scope: prefill only (`@decode` for decode only). |
+| `L12..16` | Layer range; a single `L14` or `all layers` also parse. |
+
+Scope and layer tokens modify the term they follow, so `!formal @prefill L12..16`
+scopes the ablation, not the term written before it.
+
+```console
+$ gimbal steer "+0.8σ terse !formal @prefill L12..16" --pack examples/review-bot/pack.json
+program     f8d253fadef6…
+pack        sha256:dcbb729c6863…
+order       terse -> formal
+locks       (none)
+
+term        !formal L12..16 @prefill
+term        terse +6t (0.750σ) all layers
+
+budget      0.810 of 1.500 (54%)
+```
+
+`--prompt "…"` appends the prompt the text backend would receive:
+
+```console
+[[gimbal controls
+pack: toy-review-2b (synthetic; no model was run) L14
+units: sigma
+- terse: +0.75, moderate
+]]
+```
+
+A program in a file checks the same way, and reports the budget against the pack
+hash it names:
+
+```console
+$ gimbal check examples/review-bot/review-bot.steer.yaml --pack examples/review-bot/pack.json --mean-norm 1
+file        examples/review-bot/review-bot.steer.yaml
+program     fd77069141e0…
+terms       3
+metric      euclid
+order       caution -> terse -> formal
+locks       caution
+budget      1.343 of 1.500 (90%)
+RESULT      pass
+```
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | The command did what was asked. |
+| 2 | Usage error: bad flag, missing file, unknown command. |
+| 3 | Conformance failure: the pack, budget or record did not pass. |
+| 4 | A coded `GIMBAL_E_*` error, e.g. an axis the pack does not have. |
+
+Errors go to stderr with a hint where one exists:
+
+```console
+$ gimbal steer "+0.8σ terse," --pack examples/review-bot/pack.json
+gimbal: GIMBAL_E_PACK: unknown axis "terse,"
+        this pack has: caution, formal, hedging, terse, warm
+$ echo $?
+4
+```
+
+## JSON output
+
+`axes check`, `axes ortho`, `axes source`, `steer`, `matrix`, `solve`, `check`,
+`run show`, `run verify`, `run diff`, `run replay` and `sweep` accept `--json`.
+The exit code is unchanged: a failing check still exits 3, so a pipeline can use
+the JSON for the report and the status for the gate.
+
+## What is not here
+
+- **No model is run.** `steer`, `prompt` and `check` compile and render; nothing
+  contacts a backend.
+- **No pack is built.** Packs come from `gimbal_lab` in `python/` (see the
+  repository). The published example is synthetic and says so in its `model`
+  field.
+- **`run replay` prints inputs; it does not regenerate a response.** It verifies
+  that the recorded program, pack, prompt and seed are the ones supplied.
+- **No `run record` command exists.** Records are produced by the evaluation
+  harness, not the CLI.
+
+The Cockpit is the graphical projection of the same programs; see the
+[Cockpit documentation](../cockpit/README.md).

@@ -1,8 +1,8 @@
 # Gimbal documents
 
 **Published or not:** the GitHub Pages site publishes developer documentation for
-the product only, from `docs/product/{cli,cockpit}/`; neither section has a page
-yet. The documents in this directory are for contributors and are **not**
+the product only, from `docs/product/{cli,cockpit}/`, plus the Cockpit demo at
+`/app/`. The documents in this directory are for contributors and are **not**
 published to the site.
 
 **Status of this set:** December 2026. The core, CLI, Cockpit and docs site are

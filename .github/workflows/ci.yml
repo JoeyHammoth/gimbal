@@ -84,12 +84,15 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Build the packages
-        run: pnpm build
+      - name: Build the packages and the site
+        run: |
+          pnpm build
+          node scripts/build-site.mjs
 
-      # Stages the built page under /gimbal/ and drives Chrome headless: the
-      # import map, the DOM ids app.ts looks up, keyboard-only adjustment and
-      # the budget refusal. Chrome is preinstalled on ubuntu-latest.
+      # Serves the built site under /gimbal/ and drives Chrome headless against
+      # /app/: the import map, the DOM ids app.ts looks up, keyboard-only
+      # adjustment and the budget refusal. Chrome is preinstalled on
+      # ubuntu-latest.
       - name: Smoke the Cockpit in headless Chrome
         run: node scripts/smoke-cockpit.mjs
 

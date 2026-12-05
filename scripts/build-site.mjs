@@ -2,17 +2,18 @@
 /**
  * Build the developer-documentation site for GitHub Pages.
  *
- * The site publishes documentation for the two product surfaces — the `gimbal`
- * CLI and the Cockpit — and nothing else. The project documents in `docs/`
- * (research, mathematics, roadmap, governance, ADRs) are for contributors and
- * are deliberately not published.
+ * The site publishes the two product surfaces — the `gimbal` CLI and the
+ * Cockpit — and nothing else. The project documents in `docs/` (research,
+ * mathematics, roadmap, governance, ADRs) are for contributors and are
+ * deliberately not published.
  *
- * Sources are `docs/product/cli/*.md` and `docs/product/cockpit/*.md`. A section
- * with no files renders as an explicit "no developer documentation yet" on the
- * landing page: an empty section is honest, while a placeholder page describing
- * an interface nobody wrote down would not be.
+ * Sources are `docs/product/cli/*.md` and `docs/product/cockpit/*.md`, plus the
+ * built Cockpit itself under `app/` so the demo is reachable. A section with no
+ * files renders as an explicit "no developer documentation yet" on the landing
+ * page: an empty section is honest, while a placeholder page describing an
+ * interface nobody wrote down would not be.
  */
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { marked } from "marked";
@@ -21,6 +22,8 @@ const root = path.resolve(import.meta.dirname, "..");
 const productDir = path.join(root, "docs", "product");
 const siteDir = path.join(root, "site");
 const assetsDir = path.join(root, "scripts", "assets");
+const cockpitSource = path.join(root, "packages", "cockpit");
+const coreSource = path.join(root, "packages", "core", "dist", "src");
 
 marked.setOptions({ gfm: true, headerIds: false, mangle: false });
 
@@ -138,20 +141,47 @@ function landing(cards) {
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead"><span class="brand">${TITLE}</span>
-<nav aria-label="Sections"><span>Developer documentation</span></nav></header>
+<nav aria-label="Sections"><a href="./app/index.html">Cockpit demo</a></nav></header>
 <main id="main" class="content landing">
 <h1>Developer documentation</h1>
 <p class="lede">The product is the <code>gimbal</code> command line and the Cockpit instrument
-panel. This site documents those two surfaces and nothing else.</p>
+panel. This site documents those two surfaces; the demo pack is synthetic, so the
+numbers are exact but no model was run.</p>
 <ul class="cards">
 ${cards}
 </ul>
+<section class="demo">
+<h2>Cockpit demo</h2>
+<p>The panel runs the compiled core in the browser: move a coefficient, lock an axis,
+orthogonalize the pack, and export the result as <code>.steer.yaml</code>.</p>
+<p><a class="button" href="./app/index.html">Open the Cockpit</a></p>
+<p class="tiny">The demo pack is synthetic. Gram, kappa and the norm budget are computed
+exactly; behavioural claims are never inferred from geometry.</p>
+</section>
 <footer class="foot"><p>Project planning, research and governance documents live in the
 repository and are not published here.</p></footer>
 </main>
 </body>
 </html>
 `;
+}
+
+/** Copy the built Cockpit beside its core build, exactly as Pages serves it. */
+async function stageCockpit() {
+  try {
+    await access(path.join(cockpitSource, "dist", "app.js"));
+    await access(path.join(coreSource, "index.js"));
+  } catch {
+    throw new Error("site: the Cockpit core build is missing; run `pnpm build` first");
+  }
+  const appDir = path.join(siteDir, "app");
+  const coreDir = path.join(siteDir, "core");
+  await mkdir(appDir, { recursive: true });
+  await mkdir(coreDir, { recursive: true });
+  await cp(path.join(cockpitSource, "index.html"), path.join(appDir, "index.html"));
+  await cp(path.join(cockpitSource, "styles.css"), path.join(appDir, "styles.css"));
+  await cp(path.join(cockpitSource, "dist"), appDir, { recursive: true });
+  await cp(coreSource, coreDir, { recursive: true });
 }
 
 async function build() {
@@ -172,9 +202,13 @@ async function build() {
     )
     .join("\n");
 
-  await writeFile(path.join(siteDir, "index.html"), landing(cards), "utf8");
-
   const pending = [];
+  const home = landing(cards);
+  const homePath = path.join(siteDir, "index.html");
+  await writeFile(homePath, home, "utf8");
+  pending.push({ page: home, pagePath: homePath, label: "landing" });
+  await stageCockpit();
+
   for (const section of sections) {
     if (section.docs.length === 0) continue;
     const outDir = path.join(siteDir, section.id);
@@ -206,7 +240,7 @@ async function build() {
   const empty = sections.filter((section) => section.docs.length === 0);
   const pages = 1 + sections.reduce((count, section) => count + section.docs.length, 0);
   console.log(
-    `site: ${pages} page(s) written to site/ — product docs only` +
+    `site: ${pages} page(s) and the Cockpit demo at /app/ — product docs only` +
       (empty.length > 0 ? `; empty sections: ${empty.map((entry) => entry.id).join(", ")}` : ""),
   );
 }
