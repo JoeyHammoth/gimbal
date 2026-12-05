@@ -4,7 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ["docs/product/**", "scripts/build-site.mjs", "scripts/assets/**", "scripts/serve-site.mjs"]
+    paths:
+      - "docs/product/**"
+      - "packages/cockpit/**"
+      - "packages/core/**"
+      - "scripts/build-site.mjs"
+      - "scripts/assets/**"
 
 permissions:
   contents: read
@@ -24,8 +29,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The site renders product docs from Markdown only; the packages are not
-      # needed and the project documents under docs/ are not published.
+      # The builder copies the compiled Cockpit and core into site/app and
+      # site/core, so the packages must be built first. Project documents under
+      # docs/ are not published.
+      - run: pnpm build
       - run: pnpm site
       - name: Links stay inside the site
         run: |
