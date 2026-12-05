@@ -39,9 +39,11 @@ jobs:
       # A page's command table is generated from `gimbal help`, and every
       # console example on every product page is replayed. A stale table or a
       # changed output fails here instead of shipping. The script's own tests
-      # guard the parsing and the drift detection themselves.
+      # guard the parsing and the drift detection themselves. The site is built
+      # first because the Cockpit page's local-run example serves it.
       - name: Product docs match the CLI
         run: |
+          pnpm site
           node --test scripts/sync-cli-docs.test.mjs
           node scripts/sync-cli-docs.mjs --check
 

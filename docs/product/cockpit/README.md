@@ -14,10 +14,15 @@ Open the Cockpit demo from the [site home](../index.html) — or run it locally:
 ```console
 $ pnpm build
 $ pnpm site
-$ pnpm serve
+$ node scripts/serve-site.mjs --check
+site: / 200, /cli/ 200, /cockpit/ 200, /app/index.html 200, /core/index.js 200
 ```
 
-Then open `http://localhost:4321/app/index.html`.
+`pnpm serve` starts the same server and stays up; open
+`http://localhost:4321/app/index.html`. The `--check` form asks once for each
+published path and exits, which is what the docs check replays. It tests that the
+files are served, not that the panel renders — the browser smoke test covers
+wiring.
 
 ## The panel
 
