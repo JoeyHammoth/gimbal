@@ -62,6 +62,9 @@ an RFC and a migration note.
 
 ### Fixed
 
+- The landing page's "Open the Cockpit" button showed an empty green pill:
+  `.content a` outranked `.button`'s colour, painting the label in the same
+  colour as the fill. The pair now names its own foreground.
 - The Cockpit's axes rail restored focus across a re-render, so a second
   arrow-key adjustment no longer lands on the page body.
 - The README status table no longer calls `python/gimbal_lab` unbuilt, and its
