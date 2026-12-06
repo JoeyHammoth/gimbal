@@ -95,6 +95,9 @@ an RFC and a migration note.
 
 ### Fixed
 
+- `node scripts/check-site.mjs` now says that it needs a Chromium browser: it
+  speaks the DevTools protocol, which Firefox and Safari do not expose, and the
+  failure used to read as if any Chrome-named binary would do.
 - The landing page's CLI card printed literal backticks around `gimbal`; the
   blurb now renders it as code, and the site check fails on backticks in prose.
 - At 200% text on a phone the Cockpit's three inspector readouts stayed in three
