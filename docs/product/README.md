@@ -48,7 +48,9 @@ Rules for pages here:
   reduced motion and forced colours, requires every word in the inspector
   readouts to stay whole at 1600px, 1280px, 1024px, 390px and 320px at normal and
   200% text, requires no code word in a table to split at 320px except after a
-  hyphen, and validates the exported `.steer.yaml`:
+  hyphen, screenshots a fitting and a scrolling code block in both schemes and
+  measures their edge pixels (a block that fits must show no shade, a scrolling
+  one must), and validates the exported `.steer.yaml`:
   the copy button must put the panel's full program id on the clipboard and say
   `copy blocked` when the write is rejected, then return to `copy`; the download
   must carry the same id, pass `gimbal check --pack` against the demo pack, and

@@ -17,8 +17,10 @@
  * forced colours, requires every word in the inspector readouts to stay whole
  * and inside its box at 1600px, 1280px, 1024px, 390px and 320px at normal and
  * doubled text, requires every code word in a docs table to stay whole at
- * 320px except after a hyphen, and downloads
- * the exported `.steer.yaml`: once to compare its
+ * 320px except after a hyphen, screenshots a fitting and a scrolling code
+ * block in both schemes and measures their edge pixels (a fitting block must
+ * show no shade, a scrolling one must), and downloads the exported
+ * `.steer.yaml`: once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
  * Orthogonalize against the orthogonalized pack, and that its kappa/collateral
@@ -40,6 +42,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { inflateSync } from "node:zlib";
 
 if (typeof WebSocket === "undefined" && process.env.GIMBAL_SITE_CHECK_REEXEC !== "1") {
   const child = spawnSync(
@@ -1008,6 +1011,188 @@ async function zoomReport(route) {
   return { problems, note: "no overflow at 200% text in a 320px layout" };
 }
 
+/**
+ * Decode an 8-bit, non-interlaced PNG (RGB or RGBA) to raw channel samples.
+ * Chrome's screenshots are RGBA, which keeps this small; no image dependency.
+ */
+function decodePng(buffer) {
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  const idat = [];
+  while (offset < buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString("ascii", offset + 4, offset + 8);
+    const data = buffer.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      if (data[12] !== 0) throw new Error("interlaced PNG");
+    } else if (type === "IDAT") {
+      idat.push(data);
+    } else if (type === "IEND") {
+      break;
+    }
+    offset += 12 + length;
+  }
+  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
+  if (channels === 0 || bitDepth !== 8) {
+    throw new Error(`unsupported PNG (colour type ${colorType}, ${bitDepth}-bit)`);
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  const pixels = Buffer.alloc(height * stride);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[y * (stride + 1)];
+    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= channels ? pixels[y * stride + x - channels] : 0;
+      const up = y > 0 ? pixels[(y - 1) * stride + x] : 0;
+      const upLeft = y > 0 && x >= channels ? pixels[(y - 1) * stride + x - channels] : 0;
+      let value = line[x];
+      if (filter === 1) value += left;
+      else if (filter === 2) value += up;
+      else if (filter === 3) value += (left + up) >> 1;
+      else if (filter === 4) value += paeth(left, up, upLeft);
+      pixels[y * stride + x] = value & 0xff;
+    }
+  }
+  return { width, height, channels, pixels };
+}
+
+/** Average colour of a narrow column band across the middle rows of a block. */
+function bandColour(image, from, to) {
+  const top = Math.round(image.height * 0.46);
+  const bottom = Math.round(image.height * 0.54);
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  let count = 0;
+  for (let y = top; y < bottom; y += 1) {
+    for (let x = Math.max(0, from); x < Math.min(image.width, to); x += 1) {
+      const index = (y * image.width + x) * image.channels;
+      red += image.pixels[index];
+      green += image.pixels[index + 1];
+      blue += image.pixels[index + 2];
+      count += 1;
+    }
+  }
+  return [red / count, green / count, blue / count];
+}
+
+/**
+ * A code block that fits must show no shade; one that scrolls must show a
+ * shade at the edge it can scroll towards. Both are painted by the stylesheet's
+ * scrolling-shadow gradients, so a screenshot is the only place to measure
+ * them: the strips just inside each edge are compared, and text is irrelevant
+ * because the middle rows of a block's right padding hold no glyphs.
+ */
+async function shadeReport() {
+  const problems = [];
+  const measured = [];
+  for (const scheme of ["light", "dark"]) {
+    await devtools.send("Emulation.setDeviceMetricsOverride", {
+      width: 1024,
+      height: 768,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await devtools.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value: scheme }],
+    });
+    devtools.reset();
+    await devtools.send("Page.navigate", { url: `${siteBase}/cli/` });
+    await waitForLoad(devtools);
+    await delay(300);
+    const blocks = await devtools.evaluate(`(() => [...document.querySelectorAll('pre')].map((pre, index) => ({
+      index,
+      fit: pre.scrollWidth <= pre.clientWidth + 1,
+      head: (pre.textContent || '').trim().split('\\n')[0].slice(0, 24),
+    })))()`);
+    const fit = blocks.find((block) => block.fit);
+    const scrolling = blocks.find((block) => !block.fit);
+    if (fit === undefined || scrolling === undefined) {
+      problems.push(`no fitting and scrolling code block in ${scheme} mode`);
+      continue;
+    }
+    for (const [kind, block] of [
+      ["fitting", fit],
+      ["scrolling", scrolling],
+    ]) {
+      const box = await devtools.evaluate(`(() => {
+        const pre = document.querySelectorAll('pre')[${block.index}];
+        pre.scrollLeft = 0;
+        pre.scrollIntoView({ block: 'center' });
+        const rect = pre.getBoundingClientRect();
+        return {
+          x: rect.left + window.scrollX,
+          y: rect.top + window.scrollY,
+          width: rect.width,
+          height: rect.height,
+          background: getComputedStyle(pre).backgroundColor
+            .match(/\\d+/g)
+            .slice(0, 3)
+            .map(Number),
+        };
+      })()`);
+      await delay(200);
+      const { background, ...clip } = box;
+      const { data } = await devtools.send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: true,
+        clip: { ...clip, scale: 1 },
+      });
+      const image = decodePng(Buffer.from(data, "base64"));
+      const left = bandColour(image, 2, 6);
+      const right = bandColour(image, image.width - 6, image.width - 2);
+      // The left edge must sit on the block's own background: the left cover
+      // hides its shade there, and a cover that stops doing so paints both
+      // edges. The right edge is compared with the left one, which cancels the
+      // faint shade the fading right cover leaks at any text size.
+      const leftAway = Math.max(
+        ...left.map((value, index) => Math.abs(value - background[index])),
+      );
+      const delta =
+        ((right[0] - left[0]) + (right[1] - left[1]) + (right[2] - left[2])) / 3;
+      measured.push(`${scheme} ${kind} ${delta.toFixed(1)} (left ${leftAway.toFixed(1)})`);
+      if (kind === "fitting" && (leftAway > 5 || Math.abs(delta) > 3)) {
+        problems.push(
+          `${scheme}: a code block that fits shows a shade (${delta.toFixed(1)}, ` +
+            `left ${leftAway.toFixed(1)}, \"${block.head}\")`,
+        );
+      }
+      if (kind === "scrolling") {
+        const shaded = scheme === "light" ? delta <= -4 : delta >= 3;
+        if (leftAway > 5) {
+          problems.push(
+            `${scheme}: a scrolling code block shades its left edge too (${leftAway.toFixed(1)}, \"${block.head}\")`,
+          );
+        } else if (!shaded) {
+          problems.push(
+            `${scheme}: a scrolling code block shows no edge shade (${delta.toFixed(1)}, \"${block.head}\")`,
+          );
+        }
+      }
+    }
+  }
+  await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+  return {
+    problems,
+    note: `edge shade measured either side of the text (${measured.join(", ")})`,
+  };
+}
+
 /** Write the panel's demo pack as JSON so `gimbal check --pack` can compare it. */
 async function demoPackFile(directory) {
   const instrument = await import(
@@ -1516,6 +1701,7 @@ try {
   for (const route of PAGES) {
     await pass(`${route} at 200% text in a 320px layout`, () => zoomReport(route));
   }
+  await pass("/cli/ code-block shade", shadeReport);
   await pass("/app/ export", exportReport);
 
   console.log(`site check: ${steps.length} page loads, ${failures} failing check(s)`);
