@@ -89,9 +89,10 @@ only a colour.
   refusal. The site check adds a tab order with a visible ring on every stop, a
   skip link that must land focus in `#main`, light- and dark-mode contrast
   measurements, a touch tap and drag on the controls, reduced motion (here and
-  on every page), forced colours, a keyboard-only pass at 400% text in a 320px
-  layout (every stop on screen with its ring, and a slider that still moves and
-  keeps focus), an inspector readout check that no word breaks at 1600px, 1280px,
+  on every page), forced colours on their own and at 400% text, a keyboard-only
+  pass at 400% text in a 320px layout (every stop on screen with its ring, and
+  in the panel a slider that still moves and keeps focus), an inspector readout
+  check that no word breaks at 1600px, 1280px,
   1024px, 390px or 320px at normal or 200% text, a no-overflow pass over every
   page at 320px with doubled or quadrupled text, a check that the program block
   wraps rather than scrolling sideways, the page's accessibility tree (every

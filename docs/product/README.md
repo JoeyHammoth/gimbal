@@ -42,14 +42,15 @@ Rules for pages here:
   doubles the text with a desktop viewport so the layout stays 320px wide, and
   checks every page, including the panel, at 400% text. Forced colours are
   emulated on every page (essential content stays visible, table cells keep
-  their borders), and so is `prefers-reduced-motion` (no element may keep a
-  transition). The panel's program blocks must wrap instead of scrolling
+  their borders), including at 400% text in a 320px layout, where a rule that
+  hides a control only under both would otherwise slip through; so is
+  `prefers-reduced-motion` (no element may keep a transition). The panel's program blocks must wrap instead of scrolling
   sideways, and every page's accessibility tree must expose one main landmark,
   named navigation landmarks and no control without a name. It tabs through
   every page (skip link first, a focus ring on every stop, no trap), repeats
-  that in the panel at 400% text in a 320px layout (every stop on screen, no
-  sideways scroll, and a slider still moves with the arrow keys and keeps
-  focus), and activates that skip link,
+  that on every page at 400% text in a 320px layout (every stop on screen, no
+  sideways scroll), and in the panel also requires a slider to still move with
+  the arrow keys and keep focus; then it activates that skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA
   (4.5:1, or 3:1 for large text); the Cockpit must declare both schemes in
@@ -72,4 +73,5 @@ Rules for pages here:
   workflow runs exactly that against `https://joeyhammoth.github.io/gimbal/`, so
   a deploy that broke a page shows up without a reader finding it, and a failing
   scheduled run opens one issue (or comments on the open one) rather than
-  failing silently.
+  failing silently. Dispatch it with `force_fail: true` to watch that alert
+  work, since no one wants a real outage to be the first test of it.

@@ -10,9 +10,9 @@
  * phone's width, and requires no horizontal overflow at either text size;
  * every page is also checked at 400% text in a 320px layout.
  * It also tabs through every page (a skip link first, a visible ring on every
- * stop, no trap), repeats that in the Cockpit at 400% text in a 320px layout
- * (every stop on screen, a slider still moves and keeps focus), activates the
- * skip link and
+ * stop, no trap) and repeats that at 400% text in a 320px layout (every stop on
+ * screen, no sideways scroll, and the Cockpit's slider still moves and keeps
+ * focus), activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
  * its painted background in both light and dark mode on every page; the Cockpit
  * must declare both in `color-scheme`, and emulates `prefers-reduced-motion` on
@@ -28,7 +28,8 @@
  * page (one main landmark, named navigation landmarks, no control without an
  * accessible name), emulates `forced-colors: active` on every page (essential
  * content stays rendered, docs table cells keep their borders, and the panel's
- * lock state stays readable as text), and downloads the exported `.steer.yaml`:
+ * lock state stays readable as text), alone and at 400% text in a 320px layout,
+ * and downloads the exported `.steer.yaml`:
  * once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
@@ -477,6 +478,7 @@ const FORCED = [
   "    locked: locks.filter((lock) => lock.pressed === 'true' && lock.text !== '').length,",
   "    unlocked: locks.filter((lock) => lock.pressed === 'false' && lock.text !== '').length,",
   "    sameColour: body.color === body.backgroundColor,",
+  "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
   "  };",
   "})()",
 ].join("\n");
@@ -753,7 +755,7 @@ async function keyboardReport(route) {
  * and a slider must still move with the arrow keys: the rail is rebuilt on
  * every change, so focus has to survive the rebuild for a second press.
  */
-async function panelKeyboardReport() {
+async function keyboardAtZoomReport(route) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
     width: 320,
     height: 568,
@@ -761,10 +763,12 @@ async function panelKeyboardReport() {
     mobile: false,
   });
   devtools.reset();
-  await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+  await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
   await waitForLoad(devtools);
   await devtools.send("Page.bringToFront");
-  await waitFor("document.querySelectorAll('#axes .axis').length", (count) => count === 6);
+  if (route === "/app/") {
+    await waitFor("document.querySelectorAll('#axes .axis').length", (count) => count === 6);
+  }
   for (let step = 0; step < 2; step += 1) {
     await devtools.evaluate(ZOOM);
     await delay(150);
@@ -815,14 +819,19 @@ async function panelKeyboardReport() {
     problems.push(`focus stayed on ${stuck.tag}.${stuck.cls || "-"} \"${stuck.text}\"`);
   }
 
-  const start = await devtools.evaluate(`(() => {
+  const start =
+    route === "/app/"
+      ? await devtools.evaluate(`(() => {
     const slider = document.querySelector('[data-focus="slider:terse"]');
     if (slider === null) return null;
     slider.focus();
     slider.scrollIntoView({ block: 'center', inline: 'nearest' });
     return Number(slider.value);
-  })()`);
-  if (start === null) {
+  })()`)
+      : null;
+  if (route !== "/app/") {
+    // The docs pages have no slider: the walk above is the whole check.
+  } else if (start === null) {
     problems.push("no terse slider to adjust with the keyboard");
   } else {
     await pressArrowRight();
@@ -850,7 +859,9 @@ async function panelKeyboardReport() {
 
   return {
     problems,
-    note: `${stops.length} stop(s) on screen with a ring; ArrowRight moves the terse slider and keeps focus`,
+    note:
+      `${stops.length} stop(s) on screen with a ring` +
+      (route === "/app/" ? "; ArrowRight moves the terse slider and keeps focus" : ""),
   };
 }
 
@@ -1081,10 +1092,10 @@ async function motionReport(route) {
  * remain rendered, docs tables must keep their cell borders (the only grid
  * lines a reader gets), and the panel's lock state must stay readable as text.
  */
-async function forcedColorsReport(route) {
+async function forcedColorsReport(route, { factor = 1 } = {}) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
-    width: 1280,
-    height: 900,
+    width: factor > 1 ? 320 : 1280,
+    height: factor > 1 ? 568 : 900,
     deviceScaleFactor: 1,
     mobile: false,
   });
@@ -1092,6 +1103,15 @@ async function forcedColorsReport(route) {
   await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
   await waitForLoad(devtools);
   await delay(400);
+  if (route === "/app/") {
+    await waitFor("document.querySelectorAll('#axes .axis').length", (count) => count === 6);
+  }
+  // Forced colours and a huge text size at once: a rule that hides a control
+  // only under both would pass either check on its own.
+  for (let step = 0; step < factor / 2; step += 1) {
+    await devtools.evaluate(ZOOM);
+    await delay(150);
+  }
   await devtools.send("Emulation.setEmulatedMedia", {
     features: [{ name: "forced-colors", value: "active" }],
   });
@@ -1109,6 +1129,9 @@ async function forcedColorsReport(route) {
     problems.push(`not visible with forced colors: ${result.invisible.join(", ")}`);
   }
   if (result.sameColour) problems.push("text and background compute to the same colour");
+  if (factor > 1 && result.overflow > 1) {
+    problems.push(`horizontal overflow of ${result.overflow}px under forced colours`);
+  }
   if (route === "/app/") {
     if (result.locked === 0 || result.unlocked === 0) {
       problems.push("the lock state is not readable as text");
@@ -2004,6 +2027,10 @@ try {
   for (const route of PAGES) {
     await pass(`${route} forced colors`, () => forcedColorsReport(route));
   }
+  for (const route of PAGES) {
+    await pass(`${route} forced colors at 400% text in a 320px layout`, () =>
+      forcedColorsReport(route, { factor: 4 }));
+  }
   for (const [width, height] of [
     [1600, 1000],
     [1280, 900],
@@ -2021,7 +2048,10 @@ try {
       zoomReport(route, { factor: 4 }));
   }
   await pass("/app/ program block", panelWrapReport);
-  await pass("/app/ keyboard at 400% text in a 320px layout", panelKeyboardReport);
+  for (const route of PAGES) {
+    await pass(`${route} keyboard at 400% text in a 320px layout`, () =>
+      keyboardAtZoomReport(route));
+  }
   for (const route of PAGES) {
     await pass(`${route} accessibility tree`, () => accessibilityReport(route));
   }
