@@ -24,7 +24,9 @@ an RFC and a migration note.
   unnamed navigation landmark, and no control without an accessible name.
   `forced-colors: active` is emulated on every page: essential content stays
   rendered, docs table cells keep their borders, and the panel's lock state
-  stays readable as text. A zoom failure names the element whose box is past
+  stays readable as text; the same is repeated at 400% text in a 320px layout,
+  because a rule that hides a control only under both would pass either check
+  alone. A zoom failure names the element whose box is past
   the edge, or the word that spilled out of a box that fits. It tabs through
   every page and
   fails if the first stop is not the skip link, if any stop has no focus ring, or
@@ -67,8 +69,10 @@ an RFC and a migration note.
   that broke a page shows up without waiting for a reader. It installs and
   builds first, because the export check runs the downloaded file through the
   local CLI. A failing scheduled run files one issue, or comments on the open
-  one, because nobody is watching a cron run go red. The step is skipped on
-  manual runs, where whoever dispatched it sees the result.
+  one, because nobody is watching a cron run go red. A dispatch can set
+  `force_fail: true` to fail before checking and watch the alert run, and that
+  dispatch also reaches the alert step, so the path is not only tested by a
+  real outage.
 - `node scripts/serve-site.mjs --check` answers once for `/`, `/cli/`,
   `/cockpit/`, `/app/index.html` and `/core/index.js`, exiting non-zero if any
   is not 200, so the Cockpit page's local-run recipe is replayed by the docs
