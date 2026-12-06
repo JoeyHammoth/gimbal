@@ -39,9 +39,12 @@ Rules for pages here:
   1280px, 1024px, 390px and 320px, no visible control under 24px, no console
   errors, and every internal link resolving; at 1280px, 1024px and 390px it also
   doubles the text size and requires no horizontal overflow, and at 320px it
-  doubles the text with a desktop viewport so the layout stays 320px wide. It
-  tabs through every page (skip link first, a focus ring on every stop, no trap)
-  and activates that skip link,
+  doubles the text with a desktop viewport so the layout stays 320px wide, and
+  checks the three documentation pages at 400% text as well. The panel's program
+  blocks must wrap instead of scrolling sideways, and every page's accessibility
+  tree must expose one main landmark, named navigation landmarks and no control
+  without a name. It tabs through every page (skip link first, a focus ring on
+  every stop, no trap) and activates that skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA
   (4.5:1, or 3:1 for large text); the Cockpit must declare both schemes in
