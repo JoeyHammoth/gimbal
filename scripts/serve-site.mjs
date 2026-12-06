@@ -27,8 +27,16 @@ const types = new Map([
 ]);
 
 const server = createServer(async (request, response) => {
-  const url = new URL(request.url ?? "/", `http://localhost:${port}`);
-  let pathname = decodeURIComponent(url.pathname);
+  let pathname;
+  try {
+    const url = new URL(request.url ?? "/", `http://localhost:${port}`);
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    // A malformed request path (for example `//`) must not take the
+    // development server down.
+    response.writeHead(400, { "content-type": "text/plain" }).end("bad request");
+    return;
+  }
   if (pathname.endsWith("/")) pathname += "index.html";
   const file = path.join(root, pathname);
   if (!file.startsWith(root)) {
