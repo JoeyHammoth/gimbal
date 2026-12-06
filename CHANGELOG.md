@@ -122,6 +122,9 @@ an RFC and a migration note.
   fades out once the end is reached; a block that fits shows no shade.
 - At 400% text on a phone the masthead pushed its section link off-screen
   ("Gimbal C…") because it could not wrap; the brand and section now stack.
+- At 400% text, a sidebar link could outgrow its column on systems with wider
+  fonts (16px on the CI runner); the narrow-screen row now lets each item
+  shrink and wrap.
 - At 200% text on a 320px screen the landing `h1` split "Developer" as
   "Develope" / "r": at 1.8rem the word does not fit the column, and hyphenation
   does not engage for that capitalized word. The `h1` now starts at 1.6rem on

@@ -400,4 +400,12 @@ img {
   .sidebar ul {
     flex-flow: row wrap;
   }
+  /* A row of links sizes each item to its text; with wide fonts at 400% text
+     the link outgrew the column and widened the page. Let it shrink and wrap. */
+  .sidebar li {
+    min-width: 0;
+  }
+  .sidebar a {
+    overflow-wrap: break-word;
+  }
 }
