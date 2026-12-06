@@ -2,22 +2,52 @@
    that does not carry information. Colour never carries meaning alone. */
 
 :root {
-  /* The panel is dark in every scheme. Declaring it makes the browser's own
-     chrome — scrollbars, the textarea, range parts — render dark too, instead
-     of painting light widgets onto a near-black panel. */
-  color-scheme: dark;
-  --bg: #0e1214;
-  --bar: #13191c;
-  --panel: #151b1e;
-  --panel-2: #1b2226;
-  --line: #2a3438;
-  --ink: #e8eeec;
-  --ink-dim: #93a3a0;
-  --accent: #6ee7b7;
-  --warn: #ff9a76;
+  /* The panel follows the OS. `color-scheme: light dark` makes the browser's own
+     chrome — scrollbars, the textarea, range parts, a default button's text —
+     match the scheme instead of staying light on a dark panel. */
+  color-scheme: light dark;
+  --bg: #f2f5f3;
+  --bar: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #edf2ef;
+  --line: #d2dbd6;
+  --ink: #101a16;
+  --ink-dim: #46574f;
+  --accent: #0b6b52;
+  --warn: #a83a12;
+  --well: #f8faf9;
+  --code-ink: #16241f;
+  --on-accent: #ffffff;
+  --button-bg: #e3f1ea;
+  --button-border: #8dc3af;
+  --button-hover: #d3e9df;
+  --track-1: #ccd7d1;
+  --track-2: #94aca3;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --radius: 6px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1214;
+    --bar: #13191c;
+    --panel: #151b1e;
+    --panel-2: #1b2226;
+    --line: #2a3438;
+    --ink: #e8eeec;
+    --ink-dim: #93a3a0;
+    --accent: #6ee7b7;
+    --warn: #ff9a76;
+    --well: #0b0f10;
+    --code-ink: #cfe9e1;
+    --on-accent: #04110c;
+    --button-bg: #12312a;
+    --button-border: #2f6b59;
+    --button-hover: #173d33;
+    --track-1: #24312f;
+    --track-2: #37514b;
+  }
 }
 
 * {
@@ -59,7 +89,7 @@ h3 {
   left: 1rem;
   top: 1rem;
   background: var(--accent);
-  color: #04110c;
+  color: var(--on-accent);
   padding: 0.4rem 0.7rem;
   z-index: 10;
 }
@@ -141,7 +171,7 @@ h3 {
   height: 8px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: #0b0f10;
+  background: var(--well);
   overflow: hidden;
 }
 
@@ -257,7 +287,7 @@ h3 {
      gradient stays a 4px stripe down the middle, and the thumb centres on it. */
   height: 24px;
   padding: 10px 0;
-  background: linear-gradient(90deg, #24312f, #37514b 50%, #24312f) center / 100% 4px no-repeat;
+  background: linear-gradient(90deg, var(--track-1), var(--track-2) 50%, var(--track-1)) center / 100% 4px no-repeat;
   accent-color: var(--accent);
 }
 .slider::-webkit-slider-thumb {
@@ -266,7 +296,7 @@ h3 {
   height: 14px;
   border-radius: 50%;
   background: var(--accent);
-  border: 2px solid #04110c;
+  border: 2px solid var(--on-accent);
   cursor: grab;
 }
 .slider::-moz-range-thumb {
@@ -274,7 +304,7 @@ h3 {
   height: 14px;
   border-radius: 50%;
   background: var(--accent);
-  border: 2px solid #04110c;
+  border: 2px solid var(--on-accent);
   cursor: grab;
 }
 .slider:focus-visible {
@@ -295,13 +325,13 @@ h3 {
   font-size: 0.82rem;
   padding: 0.4rem 0.75rem;
   border-radius: var(--radius);
-  border: 1px solid #2f6b59;
-  background: #12312a;
+  border: 1px solid var(--button-border);
+  background: var(--button-bg);
   color: var(--accent);
   cursor: pointer;
 }
 .button:hover {
-  background: #173d33;
+  background: var(--button-hover);
 }
 .button:disabled {
   border-color: var(--line);
@@ -324,12 +354,12 @@ h3 {
   display: block;
   margin: 0;
   padding: 0.8rem;
-  background: #0b0f10;
+  background: var(--well);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   font-size: 0.8rem;
   white-space: pre-wrap;
-  color: #cfe9e1;
+  color: var(--code-ink);
   min-height: 7rem;
   overflow: auto;
 }
@@ -339,7 +369,7 @@ h3 {
   font-family: var(--mono);
   font-size: 0.82rem;
   padding: 0.7rem;
-  background: #0b0f10;
+  background: var(--well);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--ink);
@@ -401,7 +431,7 @@ h3 {
   aspect-ratio: 1;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #0b0f10;
+  background: var(--well);
   image-rendering: pixelated;
 }
 

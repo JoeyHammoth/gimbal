@@ -25,8 +25,9 @@ an RFC and a migration note.
   and downloads the Cockpit's exported `.steer.yaml` and runs `gimbal check` on
   it: once with `--pack` against the demo pack to compare the hash, then again
   after reset and Orthogonalize, where the file must name the orthogonalized
-  pack. The Cockpit's palette is measured under dark mode too. Each check was
-  run against a deliberately broken build to confirm it fails.
+  pack. The Cockpit's palette is measured in both light and dark mode, and the
+  first export must carry the program id the panel shows. Each check was run
+  against a deliberately broken build to confirm it fails.
   The Cockpit smoke test also loads the panel at 390×844 and asserts it stacks
   to one column without overflowing.
 - A product page's command table is generated from `gimbal help`, and CI
@@ -90,10 +91,12 @@ an RFC and a migration note.
 - The Cockpit's Orthogonalize and reset messages never appeared: both set the
   note and then called `render()`, which recomputes it. They now set the note
   after rendering, so the κ/collateral result stays visible.
-- The Cockpit now declares `color-scheme: dark`, so the browser's own chrome —
-  scrollbars, the prompt textarea, range parts and a default button's text —
-  renders dark instead of light on the dark panel. The bar's decorative gradient
-  is a solid colour, so its text can be measured against the colour behind it.
+- The Cockpit now follows the OS colour scheme: a light palette is the default
+  and `prefers-color-scheme: dark` selects the dark one, declared through
+  `color-scheme: light dark` so the browser's own chrome — scrollbars, the prompt
+  textarea, range parts and a default button's text — matches. Every colour is a
+  token, and the bar's decorative gradient is a solid colour, so its text can be
+  measured against the colour behind it in both palettes.
 - At 200% text size the site no longer scrolls sideways: long inline code and
   URLs in prose break, the landing `h1` may break "documentation", and the
   Cockpit's readout values and labels wrap inside their boxes instead of widening

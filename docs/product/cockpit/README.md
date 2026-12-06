@@ -72,11 +72,11 @@ only a colour.
 - **A locked axis is always ordered.** The compiler drops a lock whose axis is not
   in `order`, so the panel adds every locked axis to the order it exports; without
   that, the file would silently lose the lock the panel shows as on.
-- **The panel is dark in every scheme.** It is an instrument panel, not a
-  document, so it does not follow `prefers-color-scheme`. It declares
-  `color-scheme: dark`, which makes the browser's own chrome — scrollbars, the
-  prompt textarea, range parts, a default button's text colour — render dark too.
-  Its text palette is checked for WCAG AA contrast in CI.
+- **The panel follows the OS scheme.** A light palette is the default and
+  `prefers-color-scheme: dark` switches to the dark one. `color-scheme: light
+  dark` makes the browser's own chrome — scrollbars, the prompt textarea, range
+  parts, a default button's text colour — follow the same choice. Both palettes
+  are checked for WCAG AA text contrast in CI.
 - **The panel cannot build or load a pack.** It ships with `demoPack()` in
   `packages/cockpit/src/instrument.ts`.
 - **Orthogonalization is a preview.** It changes the panel's copy; nothing is
@@ -86,10 +86,12 @@ only a colour.
 - **The browser smoke test checks wiring, not appearance:** the import map under
   the Pages sub-path, the element ids, a keyboard adjustment and the budget
   refusal. The site check adds a tab order with a visible ring on every stop, a
-  skip link that must land focus in `#main`, a dark-mode contrast measurement, a
-  touch tap and drag on the controls, reduced motion, forced colours, and an
-  export round trip: the download must pass `gimbal check --pack` against the
-  demo pack, and a second export after reset and Orthogonalize must pass without
+  skip link that must land focus in `#main`, light- and dark-mode contrast
+  measurements, a touch tap and drag on the controls, reduced motion, forced
+  colours, and an export round trip: the download must carry the program id the
+  panel shows and pass `gimbal check --pack` against the demo pack, the
+  Orthogonalize note must keep its κ and collateral numbers until the next
+  change, and a second export after reset and Orthogonalize must pass without
   `--pack` and name the orthogonalized pack. Neither test judges how the panel
   looks.
 
