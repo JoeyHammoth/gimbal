@@ -14,8 +14,9 @@
  * forced colours, and downloads the exported `.steer.yaml`: once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
- * Orthogonalize against the orthogonalized pack. It also checks that the copy
- * button puts that id on the clipboard. It serves `site/` itself and imports the
+ * Orthogonalize against the orthogonalized pack, and that its kappa/collateral
+ * note matches `gimbal axes ortho`. The copy button must put that id on the
+ * clipboard and report a rejected write. It serves `site/` itself and imports the
  * it needs `pnpm build && pnpm site` first, even with `--url`.
  *
  * No npm dependency: it speaks the DevTools protocol directly and uses Node's
@@ -479,8 +480,15 @@ const PROBE = [
   "      const text = (node.textContent || node.getAttribute('aria-label') || '').trim().slice(0, 30);",
   "      return node.tagName.toLowerCase() + '.' + (node.className || '-') + ' ' + Math.round(rect.width) + 'x' + Math.round(rect.height) + (text ? ' \"' + text + '\"' : '');",
   "    });",
+  "  // Rendered Markdown must not leave backticks in visible prose; code blocks",
+  "  // and inline code are markup, so they are exempt.",
+  "  const strayMarkdown = [...document.querySelectorAll('body *')]",
+  "    .filter((node) => !node.closest('pre, code'))",
+  "    .filter((node) => [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.includes('`')))",
+  "    .map((node) => node.tagName.toLowerCase() + '.' + (node.className || '-'));",
   "  return {",
   "    h1s: [...document.querySelectorAll('h1')].map((node) => node.textContent.replace(/\\s+/g, ' ').trim()),",
+  "    strayMarkdown: strayMarkdown.slice(0, 5),",
   "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
   "    textLength: document.body.innerText.trim().length,",
   "    links: [...document.querySelectorAll('a[href]')].map((node) => node.getAttribute('href')),",
@@ -1035,6 +1043,17 @@ async function exportReport() {
       problems.push(`copy put \"${String(copied).slice(0, 40)}\" on the clipboard, not the program id`);
     }
 
+    // A rejected write must say so, not claim a copy that did not happen.
+    await devtools.evaluate(`(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error('denied'));
+    })()`);
+    await clickAt("#copy-id");
+    await delay(150);
+    const blocked = await devtools.evaluate("document.getElementById('copy-id').textContent");
+    if (blocked !== "copy blocked") {
+      problems.push(`with the clipboard denied the button says \"${blocked}\"`);
+    }
+
     await clickAt("#export");
     const first = await nextDownload();
     if (first === undefined) {
@@ -1077,8 +1096,51 @@ async function exportReport() {
       problems.push(`orthogonalize threw: ${devtools.exceptions.join(" | ").slice(0, 200)}`);
     }
     const orthoNote = await devtools.evaluate("document.getElementById('note').textContent");
-    if (!/^orthogonalized \((?:modified-gs|lowdin)\): kappa \d+\.\d{2} → \d+\.\d{2}; collateral .+/.test(orthoNote)) {
+    const note = /^orthogonalized \((modified-gs|lowdin)\): kappa (\d+\.\d{2}) → (\d+\.\d{2}); collateral (.+)$/.exec(
+      orthoNote,
+    );
+    if (note === null) {
       problems.push(`the orthogonalize note is \"${orthoNote}\"`);
+    } else {
+      // The note must be the CLI's arithmetic, not its own approximation.
+      const ortho = spawnSync(
+        process.execPath,
+        [cli, "axes", "ortho", demoPack, "--lock", "caution", "--json"],
+        { encoding: "utf8" },
+      );
+      let expected = null;
+      try {
+        expected = JSON.parse(ortho.stdout);
+      } catch {
+        expected = null;
+      }
+      if (ortho.status !== 0 || expected === null) {
+        problems.push(
+          `could not run gimbal axes ortho: ${`${ortho.stdout}${ortho.stderr}`.trim().slice(0, 160)}`,
+        );
+      } else {
+        if (note[1] !== expected.mode) {
+          problems.push(`the note says ${note[1]}, the CLI says ${expected.mode}`);
+        }
+        if (note[2] !== expected.kappaBefore.toFixed(2)) {
+          problems.push(
+            `the note says kappa ${note[2]} before, the CLI says ${expected.kappaBefore.toFixed(2)}`,
+          );
+        }
+        if (note[3] !== expected.kappaAfter.toFixed(2)) {
+          problems.push(
+            `the note says kappa ${note[3]} after, the CLI says ${expected.kappaAfter.toFixed(2)}`,
+          );
+        }
+        const collateral = expected.reports
+          .map((report) => `${report.id} ${(report.collateral * 100).toFixed(0)}%`)
+          .join(", ");
+        if (note[4] !== collateral) {
+          problems.push(
+            `the note's collateral \"${note[4]}\" differs from the CLI's \"${collateral}\"`,
+          );
+        }
+      }
     }
     await delay(400);
     const orthoLater = await devtools.evaluate("document.getElementById('note').textContent");
@@ -1201,6 +1263,9 @@ try {
               (zoom.offenders.length > 0 ? ` (${zoom.offenders.join(", ")})` : ""),
           );
         }
+      }
+      if (info.strayMarkdown.length > 0) {
+        problems.push(`literal backticks in prose: ${info.strayMarkdown.join(", ")}`);
       }
       if (info.textLength < 200) problems.push(`thin body (${info.textLength} chars)`);
       if (devtools.exceptions.length > 0) {
