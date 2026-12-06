@@ -409,6 +409,26 @@ try {
       },
     ],
     [
+      "the panel fits a phone-width viewport",
+      async () => {
+        await devtools.send("Emulation.setDeviceMetricsOverride", {
+          width: 390,
+          height: 844,
+          deviceScaleFactor: 1,
+          mobile: true,
+        });
+        await delay(250);
+        const overflow = await devtools.evaluate(
+          "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+        );
+        assert.ok(overflow <= 1, `page overflows a 390px viewport by ${overflow}px`);
+        const columns = await devtools.evaluate(
+          "getComputedStyle(document.querySelector('.panel')).gridTemplateColumns.split(' ').length",
+        );
+        assert.equal(columns, 1, "the panel should stack to one column at 390px");
+      },
+    ],
+    [
       "the page raised no exceptions or console errors",
       async () => {
         assert.deepEqual(devtools.exceptions, []);

@@ -62,6 +62,9 @@ body {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-family: var(--mono);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -80,6 +83,9 @@ body {
 }
 
 .masthead nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--ink-dim);
   text-decoration: none;
   font-size: 0.86rem;

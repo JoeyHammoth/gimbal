@@ -33,3 +33,7 @@ Rules for pages here:
   `node --test scripts/sync-cli-docs.test.mjs`.
 - A page named `README.md` becomes that section's `index.html`; any other file
   becomes `<name>.html`.
+- CI loads every published page in headless Chrome (`node scripts/check-site.mjs`,
+  after `pnpm build && pnpm site`): one `h1` per page, no horizontal overflow at
+  1280px and 390px, no console errors, and every internal link resolving. Add
+  `--url <base>` to run the same checks against the deployed site.

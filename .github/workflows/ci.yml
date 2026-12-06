@@ -107,6 +107,13 @@ jobs:
       - name: Smoke the Cockpit in headless Chrome
         run: node scripts/smoke-cockpit.mjs
 
+      # Every published page, at desktop and phone width: one `h1`, no
+      # horizontal overflow, no console errors and every internal link
+      # resolving. The step above covers the demo's behaviour; this covers the
+      # docs pages and the layout a narrow screen gets.
+      - name: Check the published pages in headless Chrome
+        run: node scripts/check-site.mjs
+
   lab:
     name: lab (python 3.11)
     runs-on: ubuntu-latest
