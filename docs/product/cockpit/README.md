@@ -43,7 +43,7 @@ response matrix, which measures interference, is a CLI command.
 |---|---|
 | Slider | Sets that axis's coefficient; a change adds the axis to the program's order. |
 | Lock (🔒/🔓) | Pins the axis so orthogonalization never modifies it. `caution` starts locked. |
-| **Orthogonalize** | Runs the selected mode with the current order and locks, then shows κ before → after and the collateral each axis loses. |
+| **Orthogonalize** | Runs the selected mode with the current order and locks, then shows κ before → after and the collateral each axis loses. The result stays in the note line until the next change. |
 | **modified-gs / lowdin** | Switches the orthogonalization mode; the button label is the current mode. |
 | **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
 | **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts. |
@@ -72,6 +72,11 @@ only a colour.
 - **A locked axis is always ordered.** The compiler drops a lock whose axis is not
   in `order`, so the panel adds every locked axis to the order it exports; without
   that, the file would silently lose the lock the panel shows as on.
+- **The panel is dark in every scheme.** It is an instrument panel, not a
+  document, so it does not follow `prefers-color-scheme`. It declares
+  `color-scheme: dark`, which makes the browser's own chrome — scrollbars, the
+  prompt textarea, range parts, a default button's text colour — render dark too.
+  Its text palette is checked for WCAG AA contrast in CI.
 - **The panel cannot build or load a pack.** It ships with `demoPack()` in
   `packages/cockpit/src/instrument.ts`.
 - **Orthogonalization is a preview.** It changes the panel's copy; nothing is
@@ -81,9 +86,12 @@ only a colour.
 - **The browser smoke test checks wiring, not appearance:** the import map under
   the Pages sub-path, the element ids, a keyboard adjustment and the budget
   refusal. The site check adds a tab order with a visible ring on every stop, a
-  skip link that must land focus in `#main`, a touch tap and drag on the controls,
-  reduced motion, forced colours, and an Export click whose download must pass
-  `gimbal check`. Neither test judges how the panel looks.
+  skip link that must land focus in `#main`, a dark-mode contrast measurement, a
+  touch tap and drag on the controls, reduced motion, forced colours, and an
+  export round trip: the download must pass `gimbal check --pack` against the
+  demo pack, and a second export after reset and Orthogonalize must pass without
+  `--pack` and name the orthogonalized pack. Neither test judges how the panel
+  looks.
 
 The command line that produces and checks the same programs is documented in the
 [CLI reference](../cli/README.md).

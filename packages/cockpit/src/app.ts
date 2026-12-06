@@ -226,12 +226,13 @@ function bindControls(): void {
       mode: state.orthoMode,
     });
     state.pack = result.pack;
+    // After `render()`: it recomputes the note, and would overwrite this result.
+    render();
     elements.note.textContent = `orthogonalized (${state.orthoMode}): kappa ${result.kappaBefore.toFixed(
       2,
     )} → ${result.kappaAfter.toFixed(2)}; collateral ${result.reports
       .map((entry) => `${entry.id} ${(entry.collateral * 100).toFixed(0)}%`)
       .join(", ")}`;
-    render();
   });
 
   element<HTMLButtonElement>("mode").addEventListener("click", () => {
@@ -270,8 +271,8 @@ function bindControls(): void {
     state.coefficients.clear();
     state.order = [];
     state.locks = new Set(["caution"]);
-    elements.note.textContent = "demo pack reloaded";
     render();
+    elements.note.textContent = "demo pack reloaded";
   });
 }
 
