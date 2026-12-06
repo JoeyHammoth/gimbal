@@ -55,9 +55,11 @@ Rules for pages here:
   the arrow keys and keep focus; then it activates that skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA
-  (4.5:1, or 3:1 for large text); the same measurement runs at 400% text in a
-  320px layout, judged by the size the page was authored at, so enlarging text
-  cannot relax the ratio; the Cockpit must declare both schemes in
+  (4.5:1, or 3:1 for large text); the same measurement runs at 400% text in both
+  a 320px and a 390px layout, judged by the size the page was authored at, so
+  enlarging text cannot relax the ratio; and it runs once more with `:hover`,
+  `:focus` and `:focus-visible` forced on every interactive element, because a
+  colour that only appears under the pointer is otherwise never measured; the Cockpit must declare both schemes in
   `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
   reduced motion and forced colours, requires every word in the inspector
   readouts to stay whole at 1600px, 1280px, 1024px, 390px and 320px at normal and

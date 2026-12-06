@@ -77,8 +77,9 @@ only a colour.
   `prefers-color-scheme: dark` switches to the dark one. `color-scheme: light
   dark` makes the browser's own chrome — scrollbars, the prompt textarea, range
   parts, a default button's text colour — follow the same choice. Both palettes
-  are checked for WCAG AA text contrast in CI, at normal text and at 400% with
-  the authored size deciding the ratio.
+  are checked for WCAG AA text contrast in CI, at normal text, at 400% in two
+  narrow widths with the authored size deciding the ratio, and with hover and
+  focus forced so a colour that exists only under the pointer is measured.
 - **The panel cannot build or load a pack.** It ships with `demoPack()` in
   `packages/cockpit/src/instrument.ts`.
 - **Orthogonalization is a preview.** It changes the panel's copy; nothing is
@@ -89,9 +90,11 @@ only a colour.
   the Pages sub-path, the element ids, a keyboard adjustment and the budget
   refusal. The site check adds a tab order with a visible ring on every stop, a
   skip link that must land focus in `#main`, light- and dark-mode contrast
-  measurements at normal text and at 400%, a touch tap and drag on the
-  controls, reduced motion on every page (a planted transition and animation
-  must stop), forced colours on their own and at 400% text, a keyboard-only
+  measurements at normal text, at 400% in two narrow widths, and with hover and
+  focus forced on every control, a touch tap and drag on the controls, reduced
+  motion on every page (a planted transition and animation must stop, and the
+  panel's own animation has to be named and stop too), forced colours on their
+  own and at 400% text, a keyboard-only
   pass at 400% text in a 320px layout (every stop on screen with its ring, and
   in the panel a slider that still moves and keeps focus), an inspector readout
   check that no word breaks at 1600px, 1280px,
