@@ -11,10 +11,12 @@ an RFC and a migration note.
 ### Added
 
 - `node scripts/check-site.mjs` loads every published page in headless Chrome at
-  1280px, 390px and 320px and fails CI on a missing or duplicate `h1`, horizontal
-  overflow, a visible control under 24px, a console error, or an internal link
-  that does not resolve. At 1280px and 390px it also doubles every font size and
-  fails on horizontal overflow at that text size. It tabs through every page and
+  1280px, 1024px, 390px and 320px and fails CI on a missing or duplicate `h1`,
+  horizontal overflow, a visible control under 24px, a console error, or an
+  internal link that does not resolve. At 1280px, 1024px and 390px it also
+  doubles every font size and fails on horizontal overflow at that text size;
+  at 320px it doubles the text with a desktop viewport, which keeps the layout
+  320px wide, and fails the same way. It tabs through every page and
   fails if the first stop is not the skip link, if any stop has no focus ring, or
   if focus does not move. On the Cockpit it taps a lock and drags a slider with
   touch events, then emulates `prefers-reduced-motion: reduce` (no element may
@@ -106,8 +108,19 @@ an RFC and a migration note.
 - A code block with more to the right looked truncated with no sign that it
   scrolls. It now shows a soft shade at the edge it can scroll towards, which
   fades out once the end is reached; a block that fits shows no shade.
-- At 200% text on a 320px screen the landing `h1` now hyphenates
-  ("documen-tation") instead of breaking words between arbitrary letters.
+- At 200% text on a 320px screen the landing `h1` split "Developer" as
+  "Develope" / "r": at 1.8rem the word does not fit the column, and hyphenation
+  does not engage for that capitalized word. The `h1` now starts at 1.6rem on
+  narrow screens, so "Developer" stays whole and "documentation" hyphenates
+  ("documen-tation"). The 320px/200% page check measures the overflow; the
+  word split itself was reviewed in screenshots, not guarded.
+- A bold word in a docs list ("Orthogonalization is a preview.") was 12px wider
+  than the column at 320px with 200% text and widened the whole page. Prose now
+  breaks a word that cannot fit instead of overflowing.
+- At 320px with 200% text the Cockpit's editor footer kept the note and the
+  export button on one line; with wider system fonts the button pushed 31px
+  past the page. The footer wraps now, and CI measures the panel at 320px with
+  doubled text.
 - The Cockpit could export a `.steer.yaml` that `gimbal check` rejected. Two
   causes: an untouched panel wrote `terms: []`, and a lock the panel showed as
   on was dropped because its axis was missing from `order`. Export is now

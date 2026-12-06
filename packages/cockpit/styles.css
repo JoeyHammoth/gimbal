@@ -408,6 +408,9 @@ h3 {
 
 .editor-foot {
   display: flex;
+  /* At 200% text on a phone the note and the export button no longer fit on one
+     line with wider system fonts; wrapping keeps the button inside the panel. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.8rem;
   margin-top: 0.6rem;

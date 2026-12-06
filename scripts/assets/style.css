@@ -140,18 +140,25 @@ body {
   font-weight: 600;
 }
 
+/* At 200% text a long word ("Orthogonalization" in bold at 320px) is wider
+   than the column and would widen the whole page. Hyphenation does not engage
+   for that capitalized word, so let it break instead of overflow; inline code
+   and links already carry a stronger rule of their own. */
 .content {
   min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .content h1 {
   font-family: var(--serif);
-  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  /* The 1.6rem floor keeps a capitalized word whole at 320px with 200% text:
+     at 1.8rem "Developer" no longer fits and hyphenation does not engage for
+     it, so it split as "Develope" / "r". A lowercase word that still does not
+     fit, such as "documentation", hyphenates instead. */
+  font-size: clamp(1.6rem, 4vw, 2.5rem);
   line-height: 1.15;
   letter-spacing: -0.01em;
   margin: 0 0 1rem;
-  /* At 200% text size "documentation" is wider than a phone viewport; break it
-     with a hyphen rather than between arbitrary letters. */
   overflow-wrap: break-word;
   hyphens: auto;
 }
