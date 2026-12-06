@@ -83,11 +83,16 @@ export function programFromPanel(state: PanelState): Program {
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
+  // Canonicalize drops a lock whose axis is not ordered, which would silently
+  // unlock an axis the panel shows as locked. A locked axis is always ordered.
+  const order = [...state.order];
+  for (const id of state.locks) if (!order.includes(id)) order.push(id);
+
   return canonicalize({
     v: 1,
     pack: packHash(state.pack),
-    order: state.order,
-    locks: [...state.locks].filter((id) => state.order.includes(id)),
+    order,
+    locks: [...state.locks],
     terms,
     metric: "euclid",
   });

@@ -46,7 +46,7 @@ response matrix, which measures interference, is a CLI command.
 | **Orthogonalize** | Runs the selected mode with the current order and locks, then shows κ before → after and the collateral each axis loses. |
 | **modified-gs / lowdin** | Switches the orthogonalization mode; the button label is the current mode. |
 | **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
-| **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. |
+| **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts. |
 
 Keyboard: Tab reaches each lock and slider, and the arrow keys adjust a slider
 without losing focus across the re-render. The budget refusal is visible text, not
@@ -67,7 +67,11 @@ only a colour.
 
 - **The exported file names the demo pack's hash.** `gimbal check` against a real
   pack will report a hash mismatch and exit 3 — that is the intended guard, not a
-  bug in the export.
+  bug in the export. Run without `--pack`, `gimbal check review-bot.steer.yaml`
+  accepts the downloaded file, and the site check does exactly that.
+- **A locked axis is always ordered.** The compiler drops a lock whose axis is not
+  in `order`, so the panel adds every locked axis to the order it exports; without
+  that, the file would silently lose the lock the panel shows as on.
 - **The panel cannot build or load a pack.** It ships with `demoPack()` in
   `packages/cockpit/src/instrument.ts`.
 - **Orthogonalization is a preview.** It changes the panel's copy; nothing is
@@ -77,8 +81,9 @@ only a colour.
 - **The browser smoke test checks wiring, not appearance:** the import map under
   the Pages sub-path, the element ids, a keyboard adjustment and the budget
   refusal. The site check adds a tab order with a visible ring on every stop, a
-  touch tap and drag on the controls, reduced motion and forced colours. Neither
-  test judges how the panel looks.
+  skip link that must land focus in `#main`, a touch tap and drag on the controls,
+  reduced motion, forced colours, and an Export click whose download must pass
+  `gimbal check`. Neither test judges how the panel looks.
 
 The command line that produces and checks the same programs is documented in the
 [CLI reference](../cli/README.md).

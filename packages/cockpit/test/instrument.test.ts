@@ -24,6 +24,19 @@ test("an empty panel is an empty program, not an error", () => {
   assert.equal(describeTerms(program), "no steering");
 });
 
+test("a lock is ordered even when no slider moved its axis", () => {
+  // The panel starts with `caution` locked and no order; canonicalize drops a
+  // lock that is not in `order`, so the export would lose it.
+  const program = programFromPanel({
+    pack: demoPack(),
+    coefficients: new Map([["terse", 0.8]]),
+    locks: new Set(["caution"]),
+    order: [],
+  });
+  assert.deepEqual(program.locks, ["caution"]);
+  assert.ok(program.order.includes("caution"));
+});
+
 test("slider values compile to ticks and a stable id", () => {
   const pack = demoPack();
   const state = {
