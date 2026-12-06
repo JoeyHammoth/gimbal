@@ -309,17 +309,39 @@ const ZOOM = [
   "  const sizes = nodes.map((node) => parseFloat(getComputedStyle(node).fontSize));",
   "  nodes.forEach((node, index) => { node.style.fontSize = sizes[index] * 2 + 'px'; });",
   "  const offenders = [...document.querySelectorAll('body *')].filter((node) => {",
-  "    if (node.closest('pre, table')) return false;",
+  "    // A pre or table carries its own horizontal scroll; its children are clipped.",
+  "    // The container itself is named: a box that grew past the page is the bug.",
+  "    const container = node.closest('pre, table');",
+  "    if (container !== null && container !== node) return false;",
   "    const rect = node.getBoundingClientRect();",
-  "    if (rect.width === 0 || rect.right <= window.innerWidth + 1) return false;",
-  "    return getComputedStyle(node).overflowX === 'visible';",
+  "    // Name anything past the right edge, including a scroll container whose",
+  "    // box grew past the page: filtering by overflow-x hid those.",
+  "    return rect.width > 0 && rect.right > window.innerWidth + 1;",
   "  }).map((node) => {",
   "    const rect = node.getBoundingClientRect();",
   "    return node.tagName.toLowerCase() + '.' + (node.className || '-') + ' ' + Math.round(rect.width) + 'px';",
   "  });",
+  "  // A word can spill out of a box that fits, so text is measured too.",
+  "  const spills = [];",
+  "  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);",
+  "  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {",
+  "    const parent = node.parentElement;",
+  "    if (parent === null || parent.closest('pre, table') !== null) continue;",
+  "    for (const match of node.textContent.matchAll(/[^\\s]+/g)) {",
+  "      const range = document.createRange();",
+  "      range.setStart(node, match.index);",
+  "      range.setEnd(node, match.index + match[0].length);",
+  "      const past = [...range.getClientRects()].some((rect) => rect.right > window.innerWidth + 1);",
+  "      if (past) {",
+  "        spills.push(match[0].slice(0, 20) + ' in ' + parent.tagName.toLowerCase() + '.' + (parent.className || '-'));",
+  "        break;",
+  "      }",
+  "    }",
+  "  }",
   "  return {",
   "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
   "    offenders: offenders.slice(0, 5),",
+  "    spills: spills.slice(0, 4),",
   "  };",
   "})()",
 ].join("\n");
@@ -1059,7 +1081,8 @@ async function zoomReport(route, { factor = 2 } = {}) {
   if (zoom.overflow > 1) {
     problems.push(
       `horizontal overflow of ${zoom.overflow}px at ${factor * 100}% text` +
-        (zoom.offenders.length > 0 ? ` (${zoom.offenders.join(", ")})` : ""),
+        (zoom.offenders.length > 0 ? ` (${zoom.offenders.join(", ")})` : "") +
+        (zoom.spills.length > 0 ? `; words past the edge: ${zoom.spills.join(", ")}` : ""),
     );
   }
   return {

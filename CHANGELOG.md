@@ -24,7 +24,9 @@ an RFC and a migration note.
   unnamed navigation landmark, and no control without an accessible name.
   `forced-colors: active` is emulated on every page: essential content stays
   rendered, docs table cells keep their borders, and the panel's lock state
-  stays readable as text. It tabs through every page and
+  stays readable as text. A zoom failure names the element whose box is past
+  the edge, or the word that spilled out of a box that fits. It tabs through
+  every page and
   fails if the first stop is not the skip link, if any stop has no focus ring, or
   if focus does not move. On the Cockpit it taps a lock and drags a slider with
   touch events, then emulates `prefers-reduced-motion: reduce` (no element may
@@ -132,11 +134,13 @@ an RFC and a migration note.
 - At 400% text, a sidebar link could outgrow its column on systems with wider
   fonts (16px on the CI runner); the narrow-screen row now lets each item
   shrink and wrap.
-- At 400% text the panel's axis names and button labels were wider than a 320px
-  phone (`sycophancy` at 332px, `Orthogonalize` at 320px) and widened the page,
-  as did the editor's note once a word in it no longer fitted. They break now:
-  `overflow-wrap: anywhere` lowers the min-content width, which `break-word`
-  does not, and the note may shrink below its min-content.
+- At 400% text on a 320px phone the panel overflowed. Axis names (`sycophancy`
+  at 332px) and one-word buttons (`Orthogonalize` at 320px) were wider than the
+  column; then the editor note, program block, zone headings ("INSPECTOR" at
+  that size with its tracking) and footer prose each spilled past the edge in
+  turn. All of them wrap now: `overflow-wrap: anywhere` lowers the min-content
+  width, which `break-word` does not, and the note and program blocks may
+  shrink below min-content.
 - At 200% text on a 320px screen the landing `h1` split "Developer" as
   "Develope" / "r": at 1.8rem the word does not fit the column, and hyphenation
   does not engage for that capitalized word. The `h1` now starts at 1.6rem on
