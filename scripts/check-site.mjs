@@ -11,9 +11,10 @@
  * its painted background in both light and dark mode on every page; the Cockpit
  * must declare both in `color-scheme`. On the Cockpit it taps a lock and drags a
  * slider by touch, emulates reduced motion and
- * forced colours, requires every word in the inspector readouts to stay whole and
- * inside its box at 1600px, 1280px, 390px and 320px at normal and doubled text,
- * and downloads
+ * forced colours, requires every word in the inspector readouts to stay whole
+ * and inside its box at 1600px, 1280px, 1024px, 390px and 320px at normal and
+ * doubled text, requires every code word in a docs table to stay whole at
+ * 320px except after a hyphen, and downloads
  * the exported `.steer.yaml`: once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
@@ -537,9 +538,32 @@ const PROBE = [
   "    .filter((node) => !node.closest('pre, code'))",
   "    .filter((node) => [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.includes('`')))",
   "    .map((node) => node.tagName.toLowerCase() + '.' + (node.className || '-'));",
+  "  // A file name in a docs table must not break between characters; the table",
+  "  // scrolls as a whole, so the column can widen instead. A break after a",
+  "  // hyphen is ordinary line breaking, so only the hyphen-separated pieces are",
+  "  // measured.",
+  "  const splitTableCode = [];",
+  "  for (const code of document.querySelectorAll('table code')) {",
+  "    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);",
+  "    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {",
+  "      for (const match of node.textContent.matchAll(/[^\\s]+/g)) {",
+  "        let offset = 0;",
+  "        for (const piece of match[0].split('-')) {",
+  "          const start = match.index + offset;",
+  "          offset += piece.length + 1;",
+  "          if (piece.length < 2) continue;",
+  "          const range = document.createRange();",
+  "          range.setStart(node, start);",
+  "          range.setEnd(node, start + piece.length);",
+  "          if (range.getClientRects().length > 1) splitTableCode.push(piece);",
+  "        }",
+  "      }",
+  "    }",
+  "  }",
   "  return {",
   "    h1s: [...document.querySelectorAll('h1')].map((node) => node.textContent.replace(/\\s+/g, ' ').trim()),",
   "    strayMarkdown: strayMarkdown.slice(0, 5),",
+  "    splitTableCode: splitTableCode.slice(0, 5),",
   "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
   "    textLength: document.body.innerText.trim().length,",
   "    links: [...document.querySelectorAll('a[href]')].map((node) => node.getAttribute('href')),",
@@ -1390,6 +1414,9 @@ try {
       if (info.strayMarkdown.length > 0) {
         problems.push(`literal backticks in prose: ${info.strayMarkdown.join(", ")}`);
       }
+      if (viewport.width === 320 && info.splitTableCode.length > 0) {
+        problems.push(`code words split inside a table: ${info.splitTableCode.join(", ")}`);
+      }
       if (info.textLength < 200) problems.push(`thin body (${info.textLength} chars)`);
       if (devtools.exceptions.length > 0) {
         problems.push(`exceptions: ${devtools.exceptions.join(" | ").slice(0, 300)}`);
@@ -1445,6 +1472,7 @@ try {
   for (const [width, height] of [
     [1600, 1000],
     [1280, 900],
+    [1024, 768],
     [390, 844],
     [320, 568],
   ]) {

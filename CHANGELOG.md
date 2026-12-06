@@ -20,8 +20,9 @@ an RFC and a migration note.
   touch events, then emulates `prefers-reduced-motion: reduce` (no element may
   keep a transition) and `forced-colors: active` (controls stay visible and the
   lock state stays readable as text). Every word in the inspector readouts must
-  stay whole, at 1600px, 1280px, 390px and 320px, at normal and doubled text. It
-  activates the skip link and requires
+  stay whole at 1600px, 1280px, 1024px, 390px and 320px, at normal and doubled
+  text, and every code word in a docs table must stay whole at 320px, except
+  after a hyphen. It activates the skip link and requires
   focus to move into `#main`, and measures every visible text colour against
   its painted background in both light and dark mode against WCAG AA (4.5:1,
   3:1 for large text). It downloads the Cockpit's exported `.steer.yaml` and runs
@@ -102,6 +103,9 @@ an RFC and a migration note.
 - On a 320px screen a docs table broke a code file name between characters
   (`(.steer.ya` / `ml)`). Code inside a table cell now keeps its characters
   together and the column widens instead; the table still scrolls if it must.
+- A code block with more to the right looked truncated with no sign that it
+  scrolls. It now shows a soft shade at the edge it can scroll towards, which
+  fades out once the end is reached; a block that fits shows no shade.
 - At 200% text on a 320px screen the landing `h1` now hyphenates
   ("documen-tation") instead of breaking words between arbitrary letters.
 - The Cockpit could export a `.steer.yaml` that `gimbal check` rejected. Two
