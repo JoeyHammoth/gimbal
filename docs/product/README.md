@@ -41,8 +41,10 @@ Rules for pages here:
   link first, a focus ring on every stop, no trap) and activates that skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background under `prefers-color-scheme: dark` on the three docs pages
-  and fails under WCAG AA (4.5:1, or 3:1 for large text). On the Cockpit it taps
-  a lock, drags a slider by touch, checks reduced motion and forced colours, and
-  downloads the exported `.steer.yaml`, which `gimbal check` must accept. Add
+  and on the Cockpit, and fails under WCAG AA (4.5:1, or 3:1 for large text); the
+  Cockpit must also declare a dark `color-scheme`. On the Cockpit it taps a lock,
+  drags a slider by touch, checks reduced motion and forced colours, and validates
+  the exported `.steer.yaml`: against the demo pack with `gimbal check --pack`,
+  then again after reset and Orthogonalize without `--pack`. Add
   `--url <base>` to run the same checks against the deployed site; the export
   check then validates a downloaded file with the local CLI.

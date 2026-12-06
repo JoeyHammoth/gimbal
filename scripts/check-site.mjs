@@ -8,11 +8,12 @@
  * every internal link resolving. It also tabs through every page (a skip link
  * first, a visible ring on every stop, no trap), activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
- * its painted background with `prefers-color-scheme: dark`. On the Cockpit it
- * taps a lock and drags a slider by touch, emulates reduced motion and forced
- * colours, and downloads the exported `.steer.yaml`, which `gimbal check` must
- * accept. It serves `site/` itself, the same tree the builder produces, so it
- * needs `pnpm build && pnpm site` first.
+ * its painted background with `prefers-color-scheme: dark` on every page. On the
+ * Cockpit it taps a lock and drags a slider by touch, emulates reduced motion and
+ * forced colours, and downloads the exported `.steer.yaml`: once to compare its
+ * pack hash with the demo pack via `gimbal check --pack`, then again after reset
+ * and Orthogonalize. It serves `site/` itself and imports the built demo pack, so
+ * it needs `pnpm build && pnpm site` first, even with `--url`.
  *
  * No npm dependency: it speaks the DevTools protocol directly and uses Node's
  * built-in WebSocket (Node 22 has it; Node 20 needs the flag, so the script
@@ -22,10 +23,11 @@
  *   node scripts/check-site.mjs --url https://example.com/base/  check a deployed site
  */
 import { spawn, spawnSync } from "node:child_process";
-import { access, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { access, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 if (typeof WebSocket === "undefined" && process.env.GIMBAL_SITE_CHECK_REEXEC !== "1") {
   const child = spawnSync(
@@ -448,6 +450,7 @@ const CONTRAST = `(() => {
   failures.sort((one, other) => one.ratio - other.ratio);
   return {
     dark: matchMedia('(prefers-color-scheme: dark)').matches,
+    scheme: getComputedStyle(document.documentElement).colorScheme,
     samples,
     worst: Math.round(worst * 100) / 100,
     failures: failures.slice(0, 5),
@@ -660,7 +663,7 @@ async function skipReport(route) {
 }
 
 /** Dark mode: every visible text colour meets WCAG AA on its painted background. */
-async function darkContrastReport(route) {
+async function darkContrastReport(route, { darkScheme = false } = {}) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
     width: 1280,
     height: 900,
@@ -679,6 +682,9 @@ async function darkContrastReport(route) {
 
     const problems = [];
     if (!result.dark) problems.push("the browser did not apply prefers-color-scheme: dark");
+    if (darkScheme && !result.scheme.includes("dark")) {
+      problems.push(`the page does not declare a dark color-scheme (got "${result.scheme}")`);
+    }
     for (const failure of result.failures) {
       problems.push(
         `${failure.ratio}:1 (needs ${failure.required}:1, ${failure.size}px) ` +
@@ -831,6 +837,19 @@ async function forcedColorsReport() {
   };
 }
 
+/** Write the panel's demo pack as JSON so `gimbal check --pack` can compare it. */
+async function demoPackFile(directory) {
+  const instrument = await import(
+    pathToFileURL(path.join(root, "packages", "cockpit", "dist", "instrument.js")).href
+  );
+  const core = await import(
+    pathToFileURL(path.join(root, "packages", "core", "dist", "src", "index.js")).href
+  );
+  const file = path.join(directory, "demo-pack.json");
+  await writeFile(file, core.packToJson(instrument.demoPack()), "utf8");
+  return file;
+}
+
 /** The export must be a real download that `gimbal check` accepts. */
 async function exportReport() {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
@@ -867,7 +886,11 @@ async function exportReport() {
         const node = document.querySelector('${selector}');
         node.scrollIntoView({ block: 'center' });
         const rect = node.getBoundingClientRect();
-        return { left: rect.left, width: rect.width, x: rect.left + rect.width * ${fraction}, y: rect.top + rect.height / 2 };
+        return { x: rect.left + rect.width * ${fraction}, y: rect.top + rect.height / 2 };
+      })()`);
+      const hit = await devtools.evaluate(`(() => {
+        const node = document.elementFromPoint(${box.x}, ${box.y});
+        return node === null ? '' : node.id || node.tagName.toLowerCase();
       })()`);
       for (const type of ["mousePressed", "mouseReleased"]) {
         await devtools.send("Input.dispatchMouseEvent", {
@@ -878,67 +901,119 @@ async function exportReport() {
           clickCount: 1,
         });
       }
+      return hit;
     };
 
     const problems = [];
-    // Steer first: the panel refuses to export an empty program, and this is
-    // the state a user exports from.
+    const cli = path.join(root, "packages", "cli", "bin", "gimbal.mjs");
+    const packOf = (yaml) => /^pack: (.*)$/m.exec(yaml)?.[1] ?? "";
+    const nextDownload = async () => {
+      const deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        const names = await readdir(downloadDir).catch(() => []);
+        const done = names.filter((name) => name.endsWith(".steer.yaml"));
+        if (done.length > 0) return path.join(downloadDir, done[0]);
+        await delay(100);
+      }
+      return undefined;
+    };
+    const assertPass = (file, label, extra = []) => {
+      const check = spawnSync(process.execPath, [cli, "check", file, "--json", ...extra], {
+        encoding: "utf8",
+      });
+      if (check.error !== undefined) {
+        problems.push(`could not run gimbal check (${label}): ${check.error.message}`);
+        return null;
+      }
+      if (check.status !== 0) {
+        problems.push(
+          `gimbal check (${label}) exited ${check.status}: ${`${check.stdout}${check.stderr}`
+            .trim()
+            .slice(0, 200)}`,
+        );
+        return null;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(check.stdout);
+      } catch {
+        problems.push(
+          `gimbal check --json (${label}) printed non-JSON: ${check.stdout.trim().slice(0, 120)}`,
+        );
+        return null;
+      }
+      if (parsed.pass !== true) problems.push(`the program does not pass (${label})`);
+      if (!(parsed.terms >= 1)) problems.push(`the program has ${parsed.terms} term(s) (${label})`);
+      if (!Array.isArray(parsed.locks) || parsed.locks.length === 0) {
+        problems.push(`the program carries no locks (${label})`);
+      }
+      return parsed;
+    };
+
+    // 1. A program exported from the demo pack must carry that pack's hash, so
+    // `gimbal check --pack` accepts it. Steer first: the panel refuses to
+    // export an empty program, and this is the state a user exports from.
     await clickAt('[data-focus="slider:terse"]', 0.75);
     await delay(200);
     const steered = await devtools.evaluate(
       "Number(document.querySelector('[data-focus=\"slider:terse\"]').value)",
     );
     if (!(steered > 0)) problems.push(`steering the slider left it at ${steered}`);
-
     await clickAt("#export");
-    let file;
-    const deadline = Date.now() + 10000;
-    while (Date.now() < deadline) {
-      const names = await readdir(downloadDir).catch(() => []);
-      const done = names.filter((name) => name.endsWith(".steer.yaml"));
-      if (done.length > 0) {
-        file = path.join(downloadDir, done[0]);
-        break;
-      }
-      await delay(100);
-    }
-    if (file === undefined) {
+    const first = await nextDownload();
+    if (first === undefined) {
       problems.push("clicking Export wrote no .steer.yaml download");
       return { problems, note: "" };
     }
-    if (path.basename(file) !== "review-bot.steer.yaml") {
-      problems.push(`the download is named ${path.basename(file)}`);
+    if (path.basename(first) !== "review-bot.steer.yaml") {
+      problems.push(`the download is named ${path.basename(first)}`);
     }
+    const demoPack = await demoPackFile(downloadDir);
+    const firstYaml = await readFile(first, "utf8");
+    assertPass(first, "against the demo pack", ["--pack", demoPack]);
 
-    const cli = path.join(root, "packages", "cli", "bin", "gimbal.mjs");
-    const check = spawnSync(process.execPath, [cli, "check", file, "--json"], {
-      encoding: "utf8",
-    });
-    if (check.error !== undefined) {
-      problems.push(`could not run gimbal check: ${check.error.message}`);
-    } else if (check.status !== 0) {
-      problems.push(
-        `gimbal check exited ${check.status}: ${`${check.stdout}${check.stderr}`.trim().slice(0, 200)}`,
-      );
-    } else {
-      let parsed;
-      try {
-        parsed = JSON.parse(check.stdout);
-      } catch {
-        problems.push(`gimbal check --json printed non-JSON: ${check.stdout.trim().slice(0, 120)}`);
-      }
-      if (parsed !== undefined) {
-        if (parsed.pass !== true) problems.push("the exported program does not pass");
-        if (!(parsed.terms >= 1)) problems.push(`the exported program has ${parsed.terms} term(s)`);
-        if (!Array.isArray(parsed.locks) || parsed.locks.length === 0) {
-          problems.push("the exported program carries no locks");
-        }
-      }
+    // 2. Reset re-locks and disables Export; orthogonalize then changes the pack.
+    // The next export must still be a valid program, naming the new pack.
+    await clickAt("#load-repo");
+    await delay(200);
+    const reset = await devtools.evaluate(`(() => ({
+      result: document.getElementById('result').textContent,
+      disabled: document.getElementById('export').disabled,
+      value: Number(document.querySelector('[data-focus="slider:terse"]').value),
+    }))()`);
+    if (reset.result !== "no steering" || reset.value !== 0) {
+      problems.push(`reset left \"${reset.result}\" with terse at ${reset.value}`);
+    }
+    if (!reset.disabled) problems.push("Export stays enabled with nothing to export");
+
+    const orthoHit = await clickAt("#ortho");
+    await delay(300);
+    if (orthoHit !== "ortho") problems.push(`the orthogonalize click hit \"${orthoHit}\"`);
+    if (devtools.exceptions.length > 0) {
+      problems.push(`orthogonalize threw: ${devtools.exceptions.join(" | ").slice(0, 200)}`);
+    }
+    const orthoNote = await devtools.evaluate("document.getElementById('note').textContent");
+    if (!orthoNote.startsWith("orthogonalized")) {
+      problems.push(`orthogonalize did not run (note \"${orthoNote}\")`);
+    }
+    await clickAt('[data-focus="slider:terse"]', 0.75);
+    await delay(200);
+    await rm(first, { force: true });
+    await clickAt("#export");
+    const second = await nextDownload();
+    if (second === undefined) {
+      problems.push("Export after orthogonalize wrote no .steer.yaml download");
+      return { problems, note: "" };
+    }
+    assertPass(second, "after orthogonalize");
+    const secondYaml = await readFile(second, "utf8");
+    if (packOf(secondYaml) === packOf(firstYaml)) {
+      problems.push("orthogonalize did not change the pack the export names");
     }
 
     return {
       problems,
-      note: `${path.basename(file)} downloaded with ${steered}σ and accepted by gimbal check`,
+      note: `${path.basename(second)} passes after reset and orthogonalize; the demo-pack hash matched at ${steered}σ`,
     };
   } finally {
     await rm(downloadDir, { recursive: true, force: true }).catch(() => {});
@@ -1075,6 +1150,7 @@ try {
   for (const route of ["/", "/cli/", "/cockpit/"]) {
     await pass(`${route} dark contrast`, () => darkContrastReport(route));
   }
+  await pass("/app/ dark contrast", () => darkContrastReport("/app/", { darkScheme: true }));
   await pass("/app/ touch", touchReport);
   await pass("/app/ reduced motion", motionReport);
   await pass("/app/ forced colors", forcedColorsReport);

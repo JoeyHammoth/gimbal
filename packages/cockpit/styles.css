@@ -2,7 +2,12 @@
    that does not carry information. Colour never carries meaning alone. */
 
 :root {
+  /* The panel is dark in every scheme. Declaring it makes the browser's own
+     chrome — scrollbars, the textarea, range parts — render dark too, instead
+     of painting light widgets onto a near-black panel. */
+  color-scheme: dark;
   --bg: #0e1214;
+  --bar: #13191c;
   --panel: #151b1e;
   --panel-2: #1b2226;
   --line: #2a3438;
@@ -66,7 +71,9 @@ h3 {
   gap: 1.5rem;
   padding: 0.7rem 1.2rem;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #13191c, #0e1214);
+  /* Solid, not a gradient: the site check measures the bar's text against the
+     colour actually behind it, and a gradient has no single colour. */
+  background: var(--bar);
   position: sticky;
   top: 0;
   z-index: 5;
