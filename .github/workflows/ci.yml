@@ -53,6 +53,11 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # The watchdog decides whether a silent cron gets reported, so a fault in
+      # its arithmetic would either alarm on every merge or never alarm at all.
+      - name: Schedule watchdog tests
+        run: node --test scripts/check-schedule.test.mjs
+
       - name: Examples are reproducible
         run: |
           node scripts/make-examples.mjs

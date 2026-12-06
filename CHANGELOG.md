@@ -54,10 +54,11 @@ an RFC and a migration note.
   allowance, and once more with `:hover`, `:focus` and `:focus-visible` forced on
   every interactive element, so a colour painted only under the pointer is
   measured and a page with no such rule fails instead of passing for free. Text
-  under a `filter` is measured with the filter applied (grayscale, opacity and
-  brightness; an unknown function fails instead of being skipped), and dark
-  mode is measured again under `prefers-contrast: more` at 400% text in both
-  narrow widths, failing when the palette does not change. It
+  under a `filter` is measured with the filter applied (grayscale, opacity,
+  brightness, contrast, saturate and sepia, each compared with a swatch the
+  browser paints itself; an unknown function fails instead of being skipped),
+  and both schemes are measured again under `prefers-contrast: more` at 400%
+  text in both narrow widths, failing when the palette does not change. It
   downloads the Cockpit's exported `.steer.yaml` and runs
   `gimbal check` on it: once with `--pack` against the demo pack to compare the
   hash, then again after reset and Orthogonalize against the orthogonalized
@@ -87,6 +88,14 @@ an RFC and a migration note.
   `force_fail: true` to fail before checking and watch the alert run, and that
   dispatch also reaches the alert step, so the path is not only tested by a
   real outage.
+- A `schedule watchdog` workflow (`scripts/check-schedule.mjs`, tested by
+  `pnpm schedule:test`) runs on every push to `main` and on demand, asks GitHub
+  when the last scheduled `live site` run was, and fails when it is older than
+  36 hours. A workflow with no scheduled run yet is judged by its own creation
+  date instead, so a schedule added an hour ago is not called overdue. One
+  issue is reused and closed when a scheduled run is recent again; dispatch it
+  with `force_stale: true` to watch that alert run. It cannot wake itself, so a
+  repository with no pushes and no schedule stays silent.
 - `node scripts/serve-site.mjs --check` answers once for `/`, `/cli/`,
   `/cockpit/`, `/app/index.html` and `/core/index.js`, exiting non-zero if any
   is not 200, so the Cockpit page's local-run recipe is replayed by the docs
