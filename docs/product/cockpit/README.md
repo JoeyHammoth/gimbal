@@ -95,9 +95,11 @@ only a colour.
   refusal. The site check adds a tab order with a visible ring on every stop, a
   skip link that must land focus in `#main`, light- and dark-mode contrast
   measurements at normal text, at 400% in two narrow widths, with hover and
-  focus forced on every control, and under `prefers-contrast: more` in dark mode
-  at 400% in both widths, a filtered-colour pass that applies the `filter` on the
-  dimmed locks before measuring them, a touch tap and drag on the controls, reduced
+  focus forced on every control, and under `prefers-contrast: more` in both
+  schemes at 400% in both widths, a filtered-colour pass that applies the `filter`
+  on the dimmed locks before measuring them and checks the filter model against
+  swatches the browser paints itself (grayscale, opacity, brightness, contrast,
+  saturate, sepia), a touch tap and drag on the controls, reduced
   motion on every page (a planted transition and animation must stop, and the
   panel's own animation has to be named and stop too), forced colours on their
   own and at 400% text, a keyboard-only

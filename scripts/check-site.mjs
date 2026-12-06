@@ -17,8 +17,8 @@
  * its painted background in both light and dark mode on every page, at normal
  * text, again at 400% text in a 320px and a 390px layout, and again with
  * `:hover`, `:focus` and `:focus-visible` forced on every interactive element,
- * with the `filter` a control declares applied to its text first, and in dark
- * mode under `prefers-contrast: more` at 400% text in both narrow widths; the Cockpit
+ * with the `filter` a control declares applied to its text first, and in both
+ * schemes under `prefers-contrast: more` at 400% text in both narrow widths; the Cockpit
  * must declare both in `color-scheme`, and emulates `prefers-reduced-motion` on
  * every page after planting a transition and an animation on `#main` (both must
  * stop, and no element may keep either). On the Cockpit it taps a lock
@@ -546,19 +546,46 @@ const CONTRAST = `(() => {
   const clamp = (value) => Math.min(255, Math.max(0, value));
   // A filter dims a control without touching its computed colour (the Cockpit's
   // unlocked lock is grayscale(1) opacity(0.75)), so measured without it the
-  // text would look fully opaque. Only the functions these sheets use are
-  // modelled; any other function is named for the caller instead of guessed at.
+  // text would look fully opaque. Only the functions modelled below are
+  // accepted; any other function is named for the caller instead of guessed at.
   const filtersOf = (value) => {
     if (value === '' || value === 'none') return [];
     const chain = [];
     for (const match of value.matchAll(/([a-z-]+)\\(([^)]*)\\)/g)) {
-      if (['grayscale', 'opacity', 'brightness'].indexOf(match[1]) === -1) return null;
+      if (
+        ['grayscale', 'opacity', 'brightness', 'contrast', 'saturate', 'sepia'].indexOf(
+          match[1],
+        ) === -1
+      ) {
+        return null;
+      }
       const raw = match[2].trim();
       const amount = parseFloat(raw) / (raw.indexOf('%') === -1 ? 1 : 100);
       chain.push({ name: match[1], amount: Number.isFinite(amount) ? amount : 1 });
     }
     return chain;
   };
+  // These matrix functions are defined on the sRGB values a computed colour
+  // already is, so no linear-light conversion is needed. A matrix is clamped
+  // after each function, as the browser clamps each step of a filter chain.
+  const matrix = (colour, m) => ({
+    r: clamp(m[0] * colour.r + m[1] * colour.g + m[2] * colour.b),
+    g: clamp(m[3] * colour.r + m[4] * colour.g + m[5] * colour.b),
+    b: clamp(m[6] * colour.r + m[7] * colour.g + m[8] * colour.b),
+    a: colour.a,
+  });
+  // sepia(amount) interpolates between doing nothing and the full matrix.
+  const lerp = (amount, m) =>
+    m.map((value, index) =>
+      (index === 0 || index === 4 || index === 8 ? 1 : 0) * (1 - amount) + value * amount,
+    );
+  const SEPIA = [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131];
+  // saturate is its own interpolation: 0 is grayscale, 1 is the identity.
+  const saturateMatrix = (amount) => [
+    0.213 + 0.787 * amount, 0.715 - 0.715 * amount, 0.072 - 0.072 * amount,
+    0.213 - 0.213 * amount, 0.715 + 0.285 * amount, 0.072 - 0.072 * amount,
+    0.213 - 0.213 * amount, 0.715 - 0.715 * amount, 0.072 + 0.928 * amount,
+  ];
   const filtered = (colour, chain) => {
     let result = { r: colour.r, g: colour.g, b: colour.b, a: colour.a };
     for (const filter of chain) {
@@ -568,6 +595,18 @@ const CONTRAST = `(() => {
           r: result.r + (grey - result.r) * filter.amount,
           g: result.g + (grey - result.g) * filter.amount,
           b: result.b + (grey - result.b) * filter.amount,
+          a: result.a,
+        };
+      } else if (filter.name === 'saturate') {
+        result = matrix(result, saturateMatrix(filter.amount));
+      } else if (filter.name === 'sepia') {
+        result = matrix(result, lerp(filter.amount, SEPIA));
+      } else if (filter.name === 'contrast') {
+        // (channel - 0.5) * amount + 0.5, on a 0..1 channel.
+        result = {
+          r: clamp(((result.r / 255 - 0.5) * filter.amount + 0.5) * 255),
+          g: clamp(((result.g / 255 - 0.5) * filter.amount + 0.5) * 255),
+          b: clamp(((result.b / 255 - 0.5) * filter.amount + 0.5) * 255),
           a: result.a,
         };
       } else if (filter.name === 'opacity') {
@@ -673,8 +712,47 @@ const CONTRAST = `(() => {
       if (chain.length > 0) dimmedFailures.push(failure);
     }
   }
+  // Canvas paints with the same filter functions, so it can say whether the
+  // model above is right. Without that, a matrix with a wrong coefficient would
+  // silently measure a colour the browser never paints. One swatch per
+  // function, the model's numbers against what the browser drew.
+  const oracle = [];
+  const swatch = document.createElement('canvas');
+  swatch.width = 1;
+  swatch.height = 1;
+  const context = swatch.getContext('2d', { willReadFrequently: true });
+  const probe = { r: 40, g: 120, b: 90, a: 1 };
+  const cases = [
+    ['grayscale(1)', [{ name: 'grayscale', amount: 1 }]],
+    ['saturate(0)', [{ name: 'saturate', amount: 0 }]],
+    ['saturate(1.8)', [{ name: 'saturate', amount: 1.8 }]],
+    ['sepia(1)', [{ name: 'sepia', amount: 1 }]],
+    ['sepia(0.5)', [{ name: 'sepia', amount: 0.5 }]],
+    ['contrast(0.4)', [{ name: 'contrast', amount: 0.4 }]],
+    ['contrast(1.6)', [{ name: 'contrast', amount: 1.6 }]],
+    ['brightness(0.5)', [{ name: 'brightness', amount: 0.5 }]],
+    ['opacity(0.5)', [{ name: 'opacity', amount: 0.5 }]],
+  ];
+  if (context !== null) {
+    for (const entry of cases) {
+      context.filter = 'none';
+      context.clearRect(0, 0, 1, 1);
+      context.filter = entry[0];
+      context.fillStyle = 'rgb(40, 120, 90)';
+      context.fillRect(0, 0, 1, 1);
+      const pixel = context.getImageData(0, 0, 1, 1).data;
+      const painted = filtered(probe, entry[1]);
+      oracle.push({
+        expression: entry[0],
+        model: [painted.r, painted.g, painted.b, painted.a * 255].map(Math.round),
+        browser: [pixel[0], pixel[1], pixel[2], pixel[3]],
+      });
+    }
+    context.filter = 'none';
+  }
   failures.sort((one, other) => one.ratio - other.ratio);
   return {
+    oracle,
     dark: matchMedia('(prefers-color-scheme: dark)').matches,
     prefers: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
     scheme: getComputedStyle(document.documentElement).colorScheme,
@@ -1199,8 +1277,9 @@ async function hoverContrastReport(route, { scheme = "dark" } = {}) {
 
 /**
  * A `filter` dims a control without changing its computed colour, so a plain
- * measurement of `color` cannot see it. `CONTRAST` now applies the filters these
- * sheets declare (grayscale, opacity, brightness) before measuring; this pass
+ * measurement of `color` cannot see it. `CONTRAST` applies a filter chain to the
+ * text before measuring — grayscale, opacity, brightness, contrast, saturate and
+ * sepia — and fails on any other function rather than skipping it. This pass
  * requires the panel's filtered controls to exist and still meet AA. The locks
  * are the only filtered text at rest, and their glyph is an emoji painted by the
  * font, so what is measured is the button's text colour whatever is drawn.
@@ -1231,6 +1310,21 @@ async function filterReport(route, { scheme = "dark" } = {}) {
       problems.push(`a filter this check cannot model: ${result.unmodelled.join(", ")}`);
     }
     if (result.dimmed === 0) problems.push("no filtered text to measure");
+    // The model is only as good as its arithmetic, so the browser's own filter
+    // implementation is the oracle: a canvas swatch painted with each function
+    // must match the numbers the model uses. A wrong coefficient fails here
+    // instead of quietly measuring the wrong colour.
+    if (result.oracle.length < 9) {
+      problems.push(`the browser painted ${result.oracle.length} of 9 filter probes`);
+    }
+    for (const probe of result.oracle) {
+      if (probe.model.some((value, index) => Math.abs(value - probe.browser[index]) > 2)) {
+        problems.push(
+          `the model paints ${probe.expression} as ${probe.model.join(",")} ` +
+            `but the browser paints ${probe.browser.join(",")}`,
+        );
+      }
+    }
     for (const failure of result.dimmedFailures) {
       problems.push(
         `${failure.ratio}:1 (needs ${failure.required}:1) after its filter: ` +
@@ -1240,6 +1334,7 @@ async function filterReport(route, { scheme = "dark" } = {}) {
     return {
       problems,
       note: `${result.dimmed} filtered element(s) measured with the filter applied, ` +
+        `${result.oracle.length} filter function(s) match the browser's own painting, ` +
         `worst ${result.worst}:1 overall in ${scheme} mode`,
     };
   } finally {
@@ -2394,13 +2489,17 @@ try {
         hoverContrastReport(route, { scheme }));
     }
   }
-  // A high-contrast dark scheme at 400% text in both narrow widths; the pass
-  // fails if the palette did not change, so a page ignoring the preference
-  // cannot pass by measuring the ordinary palette twice.
+  // A high-contrast palette at 400% text in both narrow widths, in both schemes:
+  // each answer to `prefers-contrast: more` is a separate block, and a pass that
+  // only measured dark would leave the light one unread. The pass fails if the
+  // palette did not change, so a page ignoring the preference cannot pass by
+  // measuring the ordinary palette twice.
   for (const route of PAGES) {
-    for (const width of [320, 390]) {
-      await pass(`${route} dark high contrast at 400% text in a ${width}px layout`, () =>
-        highContrastReport(route, { width }));
+    for (const scheme of ["light", "dark"]) {
+      for (const width of [320, 390]) {
+        await pass(`${route} ${scheme} high contrast at 400% text in a ${width}px layout`, () =>
+          highContrastReport(route, { scheme, width }));
+      }
     }
   }
   // `filter` dims the locks without touching their computed colour.

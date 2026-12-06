@@ -60,10 +60,12 @@ Rules for pages here:
   enlarging text cannot relax the ratio; it runs once more with `:hover`,
   `:focus` and `:focus-visible` forced on every interactive element, because a
   colour that only appears under the pointer is otherwise never measured; text
-  under a `filter` is measured with that filter applied (grayscale, opacity and
-  brightness, and an unknown filter fails rather than being ignored); and dark
-  mode is measured again under `prefers-contrast: more` at 400% text in both a
-  320px and a 390px layout, which fails if the palette ignores the preference; the Cockpit must declare both schemes in
+  under a `filter` is measured with that filter applied (grayscale, opacity,
+  brightness, contrast, saturate and sepia, each compared with a swatch the
+  browser paints itself, and an unknown filter fails rather than being ignored);
+  and both light and dark mode are measured again under `prefers-contrast: more`
+  at 400% text in both a 320px and a 390px layout, which fails if the palette
+  ignores the preference; the Cockpit must declare both schemes in
   `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
   reduced motion and forced colours, requires every word in the inspector
   readouts to stay whole at 1600px, 1280px, 1024px, 390px and 320px at normal and
@@ -82,6 +84,13 @@ Rules for pages here:
   check then validates a downloaded file with the local CLI. A daily `live site`
   workflow runs exactly that against `https://joeyhammoth.github.io/gimbal/`, so
   a deploy that broke a page shows up without a reader finding it, and a failing
-  scheduled run opens one issue (or comments on the open one) rather than
-  failing silently, and a run that passes closes it again. Dispatch it with `force_fail: true` to watch that alert
-  work, since no one wants a real outage to be the first test of it.
+    scheduled run opens one issue (or comments on the open one) rather than
+  failing silently, and a run that passes closes it again. Dispatch it with
+  `force_fail: true` to watch that alert
+  work, since no one wants a real outage to be the first test of it. A
+  `schedule watchdog` workflow runs on every push to `main` and on demand,
+  asks GitHub when the last scheduled `live site` run was, and files its own
+  issue when that is older than 36 hours — or when the schedule has never
+  fired and the workflow itself is older than the allowance — closing the issue
+  once a scheduled run is recent again. It can only speak when it is triggered,
+  so a repository with no pushes and no schedule stays silent.

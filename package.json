@@ -11,6 +11,7 @@
     "site": "node scripts/build-site.mjs",
     "docs:cli": "node scripts/sync-cli-docs.mjs",
     "docs:test": "node --test scripts/sync-cli-docs.test.mjs",
+    "schedule:test": "node --test scripts/check-schedule.test.mjs",
     "smoke:cockpit": "node scripts/smoke-cockpit.mjs",
     "site:check": "node scripts/check-site.mjs",
     "serve": "node scripts/serve-site.mjs",
