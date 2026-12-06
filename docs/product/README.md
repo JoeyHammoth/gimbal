@@ -45,11 +45,11 @@ Rules for pages here:
   `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
   reduced motion and forced colours, and validates the exported `.steer.yaml`:
   the copy button must put the panel's full program id on the clipboard and say
-  `copy blocked` when the write is rejected; the download must carry the same
-  id, pass `gimbal check --pack` against the demo pack, and report a measured
-  budget under `--mean-norm`; a second export after reset and Orthogonalize must
-  match the orthogonalized pack and report its own budget, and the
-  Orthogonalize note's numbers must equal `gimbal axes ortho`'s. No page may
-  print literal Markdown backticks in prose. Add
+  `copy blocked` when the write is rejected, then return to `copy`; the download
+  must carry the same id, pass `gimbal check --pack` against the demo pack, and
+  report a measured budget under `--mean-norm`; a second export after reset and
+  Orthogonalize must match the orthogonalized pack and report its own budget;
+  and the Orthogonalize note's numbers must equal `gimbal axes ortho`'s in both
+  modes. No page may print literal Markdown backticks in prose. Add
   `--url <base>` to run the same checks against the deployed site; the export
   check then validates a downloaded file with the local CLI.

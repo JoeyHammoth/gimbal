@@ -15,8 +15,9 @@
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
  * Orthogonalize against the orthogonalized pack, and that its kappa/collateral
- * note matches `gimbal axes ortho`. The copy button must put that id on the
- * clipboard and report a rejected write. It serves `site/` itself and imports the
+ * note matches `gimbal axes ortho` in both modes. The copy button must put that
+ * id on the clipboard, report a rejected write and reset its label. It serves
+ * `site/` itself and imports the
  * it needs `pnpm build && pnpm site` first, even with `--url`.
  *
  * No npm dependency: it speaks the DevTools protocol directly and uses Node's
@@ -985,6 +986,57 @@ async function exportReport() {
       }
       return parsed;
     };
+    // The note must be the CLI's arithmetic, not its own approximation. The
+    // demo pack and `caution` lock are the panel's state after reset.
+    const assertOrthoNote = (mode, text) => {
+      const match =
+        /^orthogonalized \((modified-gs|lowdin)\): kappa (\d+\.\d{2}) → (\d+\.\d{2}); collateral (.+)$/.exec(
+          text,
+        );
+      if (match === null) {
+        problems.push(`the orthogonalize note is \"${text}\"`);
+        return;
+      }
+      if (match[1] !== mode) problems.push(`the note says ${match[1]}, expected ${mode}`);
+      const ortho = spawnSync(
+        process.execPath,
+        [cli, "axes", "ortho", demoPack, "--lock", "caution", "--mode", mode, "--json"],
+        { encoding: "utf8" },
+      );
+      let expected = null;
+      try {
+        expected = JSON.parse(ortho.stdout);
+      } catch {
+        expected = null;
+      }
+      if (ortho.status !== 0 || expected === null) {
+        problems.push(
+          `could not run gimbal axes ortho (${mode}): ${`${ortho.stdout}${ortho.stderr}`
+            .trim()
+            .slice(0, 160)}`,
+        );
+        return;
+      }
+      if (match[2] !== expected.kappaBefore.toFixed(2)) {
+        problems.push(
+          `the ${mode} note says kappa ${match[2]} before, the CLI says ${expected.kappaBefore.toFixed(2)}`,
+        );
+      }
+      if (match[3] !== expected.kappaAfter.toFixed(2)) {
+        problems.push(
+          `the ${mode} note says kappa ${match[3]} after, the CLI says ${expected.kappaAfter.toFixed(2)}`,
+        );
+      }
+      const collateral = expected.reports
+        .map((report) => `${report.id} ${(report.collateral * 100).toFixed(0)}%`)
+        .join(", ");
+      if (match[4] !== collateral) {
+        problems.push(
+          `the ${mode} note's collateral \"${match[4]}\" differs from the CLI's \"${collateral}\"`,
+        );
+      }
+    };
+
     // The budget needs `--mean-norm`; its line is only printed without --json.
     const assertBudget = (file, packFile, label) => {
       const run = spawnSync(
@@ -1053,6 +1105,11 @@ async function exportReport() {
     if (blocked !== "copy blocked") {
       problems.push(`with the clipboard denied the button says \"${blocked}\"`);
     }
+    await delay(1600);
+    const resetLabel = await devtools.evaluate("document.getElementById('copy-id').textContent");
+    if (resetLabel !== "copy") {
+      problems.push(`the copy button still says \"${resetLabel}\" after its timeout`);
+    }
 
     await clickAt("#export");
     const first = await nextDownload();
@@ -1096,52 +1153,7 @@ async function exportReport() {
       problems.push(`orthogonalize threw: ${devtools.exceptions.join(" | ").slice(0, 200)}`);
     }
     const orthoNote = await devtools.evaluate("document.getElementById('note').textContent");
-    const note = /^orthogonalized \((modified-gs|lowdin)\): kappa (\d+\.\d{2}) → (\d+\.\d{2}); collateral (.+)$/.exec(
-      orthoNote,
-    );
-    if (note === null) {
-      problems.push(`the orthogonalize note is \"${orthoNote}\"`);
-    } else {
-      // The note must be the CLI's arithmetic, not its own approximation.
-      const ortho = spawnSync(
-        process.execPath,
-        [cli, "axes", "ortho", demoPack, "--lock", "caution", "--json"],
-        { encoding: "utf8" },
-      );
-      let expected = null;
-      try {
-        expected = JSON.parse(ortho.stdout);
-      } catch {
-        expected = null;
-      }
-      if (ortho.status !== 0 || expected === null) {
-        problems.push(
-          `could not run gimbal axes ortho: ${`${ortho.stdout}${ortho.stderr}`.trim().slice(0, 160)}`,
-        );
-      } else {
-        if (note[1] !== expected.mode) {
-          problems.push(`the note says ${note[1]}, the CLI says ${expected.mode}`);
-        }
-        if (note[2] !== expected.kappaBefore.toFixed(2)) {
-          problems.push(
-            `the note says kappa ${note[2]} before, the CLI says ${expected.kappaBefore.toFixed(2)}`,
-          );
-        }
-        if (note[3] !== expected.kappaAfter.toFixed(2)) {
-          problems.push(
-            `the note says kappa ${note[3]} after, the CLI says ${expected.kappaAfter.toFixed(2)}`,
-          );
-        }
-        const collateral = expected.reports
-          .map((report) => `${report.id} ${(report.collateral * 100).toFixed(0)}%`)
-          .join(", ");
-        if (note[4] !== collateral) {
-          problems.push(
-            `the note's collateral \"${note[4]}\" differs from the CLI's \"${collateral}\"`,
-          );
-        }
-      }
-    }
+    assertOrthoNote("modified-gs", orthoNote);
     await delay(400);
     const orthoLater = await devtools.evaluate("document.getElementById('note').textContent");
     if (orthoLater !== orthoNote) {
@@ -1168,9 +1180,23 @@ async function exportReport() {
       problems.push("orthogonalize did not change the pack the export names");
     }
 
+    // 3. The other orthogonalization mode must report the CLI's numbers too.
+    await clickAt("#load-repo");
+    await delay(200);
+    const modeHit = await clickAt("#mode");
+    await delay(150);
+    const modeLabel = await devtools.evaluate("document.getElementById('mode').textContent");
+    if (modeHit !== "mode" || modeLabel !== "lowdin") {
+      problems.push(`switching the mode hit \"${modeHit}\" and left \"${modeLabel}\"`);
+    }
+    await clickAt("#ortho");
+    await delay(300);
+    const lowdinNote = await devtools.evaluate("document.getElementById('note').textContent");
+    assertOrthoNote("lowdin", lowdinNote);
+
     return {
       problems,
-      note: `${path.basename(second)} matches the demo pack at ${steered}σ and the orthogonalized pack; both budgets measured`,
+      note: `${path.basename(second)} matches both packs and budgets; note numbers match the CLI in both modes`,
     };
   } finally {
     await rm(downloadDir, { recursive: true, force: true }).catch(() => {});
