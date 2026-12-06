@@ -28,10 +28,13 @@ an RFC and a migration note.
   the edge, or the word that spilled out of a box that fits. It tabs through
   every page and
   fails if the first stop is not the skip link, if any stop has no focus ring, or
-  if focus does not move. On the Cockpit it taps a lock and drags a slider with
-  touch events, then emulates `prefers-reduced-motion: reduce` (no element may
-  keep a transition) and `forced-colors: active` (controls stay visible and the
-  lock state stays readable as text). Every word in the inspector readouts must
+  if focus does not move. At 400% text in a 320px layout it repeats that walk
+  over the Cockpit: every stop must be on screen, the page must not start
+  scrolling sideways, and two arrow presses on a slider must each move it and
+  leave focus on it after the rail is rebuilt. `prefers-reduced-motion: reduce`
+  is emulated on every page (no element may keep a transition). On the Cockpit
+  it taps a lock and drags a slider with touch events, and `forced-colors:
+  active` keeps the controls visible and the lock state readable as text. Every word in the inspector readouts must
   stay whole at 1600px, 1280px, 1024px, 390px and 320px, at normal and doubled
   text, and every code word in a docs table must stay whole at 320px, except
   after a hyphen. It screenshots a fitting and a scrolling code block on
@@ -63,7 +66,9 @@ an RFC and a migration note.
   `https://joeyhammoth.github.io/gimbal/` once a day and on demand, so a deploy
   that broke a page shows up without waiting for a reader. It installs and
   builds first, because the export check runs the downloaded file through the
-  local CLI.
+  local CLI. A failing scheduled run files one issue, or comments on the open
+  one, because nobody is watching a cron run go red. The step is skipped on
+  manual runs, where whoever dispatched it sees the result.
 - `node scripts/serve-site.mjs --check` answers once for `/`, `/cli/`,
   `/cockpit/`, `/app/index.html` and `/core/index.js`, exiting non-zero if any
   is not 200, so the Cockpit page's local-run recipe is replayed by the docs

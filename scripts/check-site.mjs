@@ -10,12 +10,15 @@
  * phone's width, and requires no horizontal overflow at either text size;
  * every page is also checked at 400% text in a 320px layout.
  * It also tabs through every page (a skip link first, a visible ring on every
- * stop, no trap), activates the skip link and
+ * stop, no trap), repeats that in the Cockpit at 400% text in a 320px layout
+ * (every stop on screen, a slider still moves and keeps focus), activates the
+ * skip link and
  * requires focus to land inside `#main`, and measures every text colour against
  * its painted background in both light and dark mode on every page; the Cockpit
- * must declare both in `color-scheme`. On the Cockpit it taps a lock and drags a
- * slider by touch, emulates reduced motion (no element may keep a transition),
- * requires every word in the inspector readouts to stay whole
+ * must declare both in `color-scheme`, and emulates `prefers-reduced-motion` on
+ * every page (no element may keep a transition). On the Cockpit it taps a lock
+ * and drags a slider by touch and requires every word in the inspector readouts
+ * to stay whole
  * and inside its box at 1600px, 1280px, 1024px, 390px and 320px at normal and
  * doubled text, requires every code word in a docs table to stay whole at
  * 320px except after a hyphen, screenshots a fitting and a scrolling code
@@ -413,6 +416,10 @@ const FOCUS = [
   "    index,",
   "    ring: (style.outlineStyle !== 'none' && width > 0) || style.boxShadow !== 'none',",
   "    visible: rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden',",
+  "    left: Math.round(rect.left),",
+  "    right: Math.round(rect.right),",
+  "    viewport: window.innerWidth,",
+  "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
   "  };",
   "})()",
 ].join("\n");
@@ -674,6 +681,18 @@ async function pressTab() {
   }
 }
 
+async function pressArrowRight() {
+  for (const type of ["keyDown", "keyUp"]) {
+    await devtools.send("Input.dispatchKeyEvent", {
+      type,
+      key: "ArrowRight",
+      code: "ArrowRight",
+      windowsVirtualKeyCode: 39,
+      nativeVirtualKeyCode: 39,
+    });
+  }
+}
+
 /** Tab through one page: skip link first, a ring on every stop, no trap. */
 async function keyboardReport(route) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
@@ -726,6 +745,113 @@ async function keyboardReport(route) {
     problems.push(`first tab stop is ${stops[0].tag}.${stops[0].cls || "-"}, not the skip link`);
   }
   return { problems, note: `${stops.length} stops, every stop shows a focus ring` };
+}
+
+/**
+ * Keyboard only, at 400% text in a 320px layout. Every tab stop must stay on
+ * screen and show its ring, tabbing must never introduce a sideways scroll,
+ * and a slider must still move with the arrow keys: the rail is rebuilt on
+ * every change, so focus has to survive the rebuild for a second press.
+ */
+async function panelKeyboardReport() {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 320,
+    height: 568,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  devtools.reset();
+  await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+  await waitForLoad(devtools);
+  await devtools.send("Page.bringToFront");
+  await waitFor("document.querySelectorAll('#axes .axis').length", (count) => count === 6);
+  for (let step = 0; step < 2; step += 1) {
+    await devtools.evaluate(ZOOM);
+    await delay(150);
+  }
+
+  const stops = [];
+  let stuck = null;
+  for (let step = 0; step < 200; step += 1) {
+    await pressTab();
+    await delay(25);
+    const focus = await devtools.evaluate(FOCUS);
+    if (focus.tag === "body") break;
+    if (stops.length > 0 && focus.index === stops[0].index) break;
+    if (stops.length > 0 && focus.index === stops[stops.length - 1].index) {
+      stuck = focus;
+      break;
+    }
+    stops.push(focus);
+  }
+
+  const problems = [];
+  if (stops.length === 0) problems.push("Tab reached no control at 400% text");
+  const offscreen = stops.filter((stop) => stop.right > stop.viewport + 1 || stop.left < -1);
+  if (offscreen.length > 0) {
+    problems.push(
+      `focus lands off screen at 400% text: ${offscreen
+        .slice(0, 3)
+        .map((stop) => `${stop.tag}.${stop.cls || "-"} \"${stop.text}\" (${stop.left}..${stop.right} of ${stop.viewport})`)
+        .join(", ")}`,
+    );
+  }
+  const unringed = stops.filter((stop) => !stop.ring);
+  if (unringed.length > 0) {
+    problems.push(
+      `no focus ring at 400% text on ${unringed
+        .slice(0, 3)
+        .map((stop) => `${stop.tag}.${stop.cls || "-"}`)
+        .join(", ")}`,
+    );
+  }
+  const sideways = stops.filter((stop) => stop.overflow > 1);
+  if (sideways.length > 0) {
+    problems.push(
+      `the page scrolls sideways by ${sideways[0].overflow}px while tabbing at 400% text`,
+    );
+  }
+  if (stuck !== null) {
+    problems.push(`focus stayed on ${stuck.tag}.${stuck.cls || "-"} \"${stuck.text}\"`);
+  }
+
+  const start = await devtools.evaluate(`(() => {
+    const slider = document.querySelector('[data-focus="slider:terse"]');
+    if (slider === null) return null;
+    slider.focus();
+    slider.scrollIntoView({ block: 'center', inline: 'nearest' });
+    return Number(slider.value);
+  })()`);
+  if (start === null) {
+    problems.push("no terse slider to adjust with the keyboard");
+  } else {
+    await pressArrowRight();
+    await delay(200);
+    const once = await devtools.evaluate(`(() => ({
+      value: Number(document.querySelector('[data-focus="slider:terse"]').value),
+      focused: document.activeElement?.dataset?.focus ?? '',
+    }))()`);
+    await pressArrowRight();
+    await delay(200);
+    const twice = await devtools.evaluate(`(() => ({
+      value: Number(document.querySelector('[data-focus="slider:terse"]').value),
+      focused: document.activeElement?.dataset?.focus ?? '',
+    }))()`);
+    if (!(once.value > start)) {
+      problems.push(`ArrowRight left the slider at ${once.value} (was ${start})`);
+    }
+    if (once.focused !== "slider:terse") {
+      problems.push(`the rebuilt rail moved focus to ${once.focused || "nothing"}`);
+    }
+    if (!(twice.value > once.value)) {
+      problems.push(`a second ArrowRight did not move the slider (${once.value} then ${twice.value})`);
+    }
+  }
+
+  return {
+    problems,
+    note: `${stops.length} stop(s) on screen with a ring; ArrowRight moves the terse slider and keeps focus`,
+  };
 }
 
 /** The skip link must move focus into `#main`, not merely change the hash. */
@@ -918,14 +1044,14 @@ async function touchReport() {
 }
 
 /** Reduced motion must actually stop the transitions the stylesheet declares. */
-async function motionReport() {
+async function motionReport(route) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
     width: 1280,
     height: 900,
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+  await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
   await waitForLoad(devtools);
   await delay(500);
   const normal = await devtools.evaluate(MOTION);
@@ -1872,7 +1998,9 @@ try {
       contrastReport("/app/", { scheme, requireScheme: true }));
   }
   await pass("/app/ touch", touchReport);
-  await pass("/app/ reduced motion", motionReport);
+  for (const route of PAGES) {
+    await pass(`${route} reduced motion`, () => motionReport(route));
+  }
   for (const route of PAGES) {
     await pass(`${route} forced colors`, () => forcedColorsReport(route));
   }
@@ -1893,6 +2021,7 @@ try {
       zoomReport(route, { factor: 4 }));
   }
   await pass("/app/ program block", panelWrapReport);
+  await pass("/app/ keyboard at 400% text in a 320px layout", panelKeyboardReport);
   for (const route of PAGES) {
     await pass(`${route} accessibility tree`, () => accessibilityReport(route));
   }

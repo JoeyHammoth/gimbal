@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: read
+  # The alert step below files or edits one issue; nothing else here writes.
+  issues: write
 
 concurrency:
   group: live-site
@@ -35,3 +37,21 @@ jobs:
       - run: pnpm build
       - run: pnpm site
       - run: node scripts/check-site.mjs --url https://joeyhammoth.github.io/gimbal/
+      # A scheduled failure is otherwise silent: no one is watching a cron run.
+      # Manual runs are skipped, because whoever dispatched one sees the result.
+      # One open issue is reused, so a broken site does not file a new issue a day.
+      - name: Open or update an issue when the scheduled run fails
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="live site check is failing"
+          body="The scheduled check of https://joeyhammoth.github.io/gimbal/ failed on $(date -u +%Y-%m-%dT%H:%MZ).
+          Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          number=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
