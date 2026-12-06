@@ -145,6 +145,8 @@ body {
   line-height: 1.15;
   letter-spacing: -0.01em;
   margin: 0 0 1rem;
+  /* At 200% text size "documentation" is wider than a phone viewport. */
+  overflow-wrap: break-word;
 }
 
 .content h2 {
@@ -176,6 +178,13 @@ body {
   color: var(--accent);
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
+}
+
+/* A long command in a sentence (`node scripts/serve-site.mjs --check`) is a
+   single token; break it rather than widen the page on a narrow screen. `pre`
+   keeps `white-space: pre`, so code blocks still scroll. */
+.content code {
+  overflow-wrap: anywhere;
 }
 
 /* `.content a` is more specific than `.button`, which left the label

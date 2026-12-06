@@ -47,6 +47,7 @@ const PAGES = ["/", "/cli/", "/cockpit/", "/app/"];
 const VIEWPORTS = [
   { width: 1280, height: 900 },
   { width: 390, height: 844 },
+  { width: 320, height: 568 },
 ];
 
 const MIME = new Map([
@@ -267,12 +268,31 @@ class Devtools {
 }
 
 const PROBE = [
-  "(() => ({",
-  "  h1s: [...document.querySelectorAll('h1')].map((node) => node.textContent.replace(/\\s+/g, ' ').trim()),",
-  "  overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
-  "  textLength: document.body.innerText.trim().length,",
-  "  links: [...document.querySelectorAll('a[href]')].map((node) => node.getAttribute('href')),",
-  "}))()",
+  "(() => {",
+  "  const labels = new Set(['a', 'button', 'input', 'select', 'textarea']);",
+  "  const small = [...document.querySelectorAll('a[href], button, input, select, textarea')]",
+  "    .filter((node) => {",
+  "      const rect = node.getBoundingClientRect();",
+  "      if (rect.width === 0 || rect.height === 0) return false;",
+  "      // Off-screen skip links only become targets when focused.",
+  "      if (rect.right <= 0 || rect.left >= window.innerWidth) return false;",
+  "      // Inline links in a sentence are exempt from the 24px minimum.",
+  "      if (node.tagName === 'A' && node.closest('.content p, .content li, .content td, .content th, blockquote, .landing p, .demo p')) return false;",
+  "      return rect.width < 24 || rect.height < 24;",
+  "    })",
+  "    .map((node) => {",
+  "      const rect = node.getBoundingClientRect();",
+  "      const text = (node.textContent || node.getAttribute('aria-label') || '').trim().slice(0, 30);",
+  "      return node.tagName.toLowerCase() + '.' + (node.className || '-') + ' ' + Math.round(rect.width) + 'x' + Math.round(rect.height) + (text ? ' \"' + text + '\"' : '');",
+  "    });",
+  "  return {",
+  "    h1s: [...document.querySelectorAll('h1')].map((node) => node.textContent.replace(/\\s+/g, ' ').trim()),",
+  "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
+  "    textLength: document.body.innerText.trim().length,",
+  "    links: [...document.querySelectorAll('a[href]')].map((node) => node.getAttribute('href')),",
+  "    small,",
+  "  };",
+  "})()",
 ].join("\n");
 
 async function waitForLoad(devtools) {
@@ -340,6 +360,9 @@ try {
       if (info.h1s.length !== 1) problems.push(`${info.h1s.length} h1 elements`);
       else if (info.h1s[0] === "") problems.push("empty h1");
       if (info.overflow > 1) problems.push(`horizontal overflow of ${info.overflow}px`);
+      if (info.small.length > 0) {
+        problems.push(`targets under 24px: ${info.small.join(", ")}`);
+      }
       if (info.textLength < 200) problems.push(`thin body (${info.textLength} chars)`);
       if (devtools.exceptions.length > 0) {
         problems.push(`exceptions: ${devtools.exceptions.join(" | ").slice(0, 300)}`);

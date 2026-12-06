@@ -228,7 +228,7 @@ h3 {
   font-size: 0.8rem;
   cursor: pointer;
   padding: 0;
-  filter: grayscale(1) opacity(0.55);
+  filter: grayscale(1) opacity(0.75);
 }
 .lock.on {
   filter: none;
@@ -357,15 +357,25 @@ h3 {
 .readout {
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 0.45rem 0.55rem;
+  /* 0.45rem keeps "expressible" (94px in mono) inside the readout at 1280px. */
+  padding: 0.45rem;
   background: var(--panel-2);
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  min-width: 0;
 }
 .readout code {
-  font-size: 0.95rem;
+  /* 0.9rem leaves "expressible" room inside the 93px content box. */
+  font-size: 0.9rem;
   color: var(--ink);
+  /* "expressible" is one word and can be wider than its readout at 200% text;
+     break it only when it does not fit, not in the middle by default. */
+  overflow-wrap: break-word;
+}
+.readout .label {
+  /* "COVERAGE" is tracked out and can be wider than its readout at 200% text. */
+  overflow-wrap: break-word;
 }
 
 .heatmap {
