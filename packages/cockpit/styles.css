@@ -426,6 +426,10 @@ h3 {
   font-size: 0.78rem;
   color: var(--ink-dim);
   flex: 1;
+  /* `flex: 1` still floors at min-content; at 400% text a word in the note is
+     wider than the phone, so let it shrink and break. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .readouts {

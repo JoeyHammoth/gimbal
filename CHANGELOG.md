@@ -133,9 +133,10 @@ an RFC and a migration note.
   fonts (16px on the CI runner); the narrow-screen row now lets each item
   shrink and wrap.
 - At 400% text the panel's axis names and button labels were wider than a 320px
-  phone (`sycophancy` at 332px, `Orthogonalize` at 320px) and widened the page.
-  They break now: `overflow-wrap: anywhere` lowers the min-content width, which
-  `break-word` does not.
+  phone (`sycophancy` at 332px, `Orthogonalize` at 320px) and widened the page,
+  as did the editor's note once a word in it no longer fitted. They break now:
+  `overflow-wrap: anywhere` lowers the min-content width, which `break-word`
+  does not, and the note may shrink below its min-content.
 - At 200% text on a 320px screen the landing `h1` split "Developer" as
   "Develope" / "r": at 1.8rem the word does not fit the column, and hyphenation
   does not engage for that capitalized word. The `h1` now starts at 1.6rem on
