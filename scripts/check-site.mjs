@@ -8,12 +8,13 @@
  * every internal link resolving. It also tabs through every page (a skip link
  * first, a visible ring on every stop, no trap), activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
- * its painted background: in dark mode on the docs pages and in both light and
- * dark on the Cockpit, which must declare both in `color-scheme`. On the Cockpit
- * it taps a lock and drags a slider by touch, emulates reduced motion and
+ * its painted background in both light and dark mode on every page; the Cockpit
+ * must declare both in `color-scheme`. On the Cockpit it taps a lock and drags a
+ * slider by touch, emulates reduced motion and
  * forced colours, and downloads the exported `.steer.yaml`: once to compare its
- * pack hash with the demo pack via `gimbal check --pack`, then again after reset
- * and Orthogonalize. It serves `site/` itself and imports the built demo pack, so
+ * full program id and pack hash with the demo pack via `gimbal check --pack` and
+ * to measure its budget with `--mean-norm`, then again after reset and
+ * Orthogonalize. It serves `site/` itself and imports the built demo pack, so
  * it needs `pnpm build && pnpm site` first, even with `--url`.
  *
  * No npm dependency: it speaks the DevTools protocol directly and uses Node's
@@ -964,7 +965,7 @@ async function exportReport() {
     );
     if (!(steered > 0)) problems.push(`steering the slider left it at ${steered}`);
     const panelId = await devtools.evaluate(
-      "document.getElementById('program-id').textContent.replace('…', '').trim()",
+      "document.getElementById('program-id').dataset.programId ?? ''",
     );
     await clickAt("#export");
     const first = await nextDownload();
@@ -978,10 +979,26 @@ async function exportReport() {
     const demoPack = await demoPackFile(downloadDir);
     const firstYaml = await readFile(first, "utf8");
     const firstParsed = assertPass(first, "against the demo pack", ["--pack", demoPack]);
-    if (firstParsed !== null && !firstParsed.programId.startsWith(panelId)) {
+    if (firstParsed !== null && firstParsed.programId !== panelId) {
       problems.push(
         `the file's program id ${firstParsed.programId} does not match the panel's ${panelId}`,
       );
+    }
+    if (panelId.length !== 64) problems.push(`the panel shows no full program id ("${panelId}")`);
+
+    // The budget needs `--mean-norm`; its line is only printed without --json.
+    const budgetRun = spawnSync(
+      process.execPath,
+      [cli, "check", first, "--pack", demoPack, "--mean-norm", "1"],
+      { encoding: "utf8" },
+    );
+    const budgetOut = `${budgetRun.stdout ?? ""}${budgetRun.stderr ?? ""}`;
+    if (budgetRun.status !== 0) {
+      problems.push(`gimbal check with --mean-norm exited ${budgetRun.status}: ${budgetOut.trim().slice(0, 200)}`);
+    }
+    const budgetLine = /^budget\s+(.+)$/m.exec(budgetOut)?.[1] ?? "";
+    if (!/^\d+\.\d{3} of \d+\.\d{3} \(\d+%\)$/.test(budgetLine)) {
+      problems.push(`gimbal check did not measure the budget (line \"${budgetLine}\")`);
     }
 
     // 2. Reset re-locks and disables Export; orthogonalize then changes the pack.
@@ -1169,7 +1186,9 @@ try {
     await pass(`${route} skip link`, () => skipReport(route));
   }
   for (const route of ["/", "/cli/", "/cockpit/"]) {
-    await pass(`${route} dark contrast`, () => contrastReport(route, { scheme: "dark" }));
+    for (const scheme of ["light", "dark"]) {
+      await pass(`${route} ${scheme} contrast`, () => contrastReport(route, { scheme }));
+    }
   }
   for (const scheme of ["light", "dark"]) {
     await pass(`/app/ ${scheme} contrast`, () =>

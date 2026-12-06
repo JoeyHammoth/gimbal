@@ -40,12 +40,12 @@ Rules for pages here:
   size and requires no horizontal overflow. It tabs through every page (skip
   link first, a focus ring on every stop, no trap) and activates that skip link,
   which must move focus into `#main`. It measures every text colour against its
-  painted background and fails under WCAG AA (4.5:1, or 3:1 for large text): in
-  dark mode on the three docs pages, and in both light and dark mode on the
-  Cockpit, which must declare both in `color-scheme`. On the Cockpit it taps a
-  lock, drags a slider by touch, checks reduced motion and forced colours, and
-  validates the exported `.steer.yaml`: it must carry the program id the panel
-  shows and pass `gimbal check --pack` against the demo pack, then pass again
-  after reset and Orthogonalize without `--pack`. Add
+  painted background in both light and dark mode, and fails under WCAG AA
+  (4.5:1, or 3:1 for large text); the Cockpit must declare both schemes in
+  `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
+  reduced motion and forced colours, and validates the exported `.steer.yaml`:
+  it must carry the panel's full program id, pass `gimbal check --pack` against
+  the demo pack, and report a measured budget under `--mean-norm`; then pass
+  again after reset and Orthogonalize without `--pack`. Add
   `--url <base>` to run the same checks against the deployed site; the export
   check then validates a downloaded file with the local CLI.
