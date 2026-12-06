@@ -40,10 +40,11 @@ Rules for pages here:
   errors, and every internal link resolving; at 1280px, 1024px and 390px it also
   doubles the text size and requires no horizontal overflow, and at 320px it
   doubles the text with a desktop viewport so the layout stays 320px wide, and
-  checks the three documentation pages at 400% text as well. The panel's program
-  blocks must wrap instead of scrolling sideways, and every page's accessibility
-  tree must expose one main landmark, named navigation landmarks and no control
-  without a name. It tabs through every page (skip link first, a focus ring on
+  checks every page, including the panel, at 400% text. Forced colours are
+  emulated on every page (essential content stays visible, table cells keep
+  their borders). The panel's program blocks must wrap instead of scrolling
+  sideways, and every page's accessibility tree must expose one main landmark,
+  named navigation landmarks and no control without a name. It tabs through every page (skip link first, a focus ring on
   every stop, no trap) and activates that skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA
@@ -63,4 +64,6 @@ Rules for pages here:
   and the Orthogonalize note's numbers must equal `gimbal axes ortho`'s in both
   modes. No page may print literal Markdown backticks in prose. Add
   `--url <base>` to run the same checks against the deployed site; the export
-  check then validates a downloaded file with the local CLI.
+  check then validates a downloaded file with the local CLI. A daily `live site`
+  workflow runs exactly that against `https://joeyhammoth.github.io/gimbal/`, so
+  a deploy that broke a page shows up without a reader finding it.

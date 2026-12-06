@@ -79,6 +79,8 @@ h3 {
   color: var(--ink-dim);
   margin: 0 0 0.6rem;
   font-weight: 600;
+  /* "INSPECTOR" in uppercase and tracked out is wider than a phone at 400%. */
+  overflow-wrap: anywhere;
 }
 
 .skip {
@@ -171,6 +173,7 @@ h3 {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-dim);
+  overflow-wrap: anywhere;
 }
 
 .muted {
@@ -239,6 +242,8 @@ h3 {
   font-size: 0.78rem;
   color: var(--ink-dim);
   max-width: 46ch;
+  /* Prose, not a readout: at 400% text a long word must break. */
+  overflow-wrap: anywhere;
 }
 
 .hint code {
@@ -267,6 +272,10 @@ h3 {
 .axis-name {
   font-family: var(--mono);
   font-size: 0.92rem;
+  /* At 400% text a name is wider than a phone. `anywhere` also lowers the
+     min-content width, which `break-word` does not, so the flex row can
+     shrink instead of widening the page. */
+  overflow-wrap: anywhere;
 }
 
 .axis-value {
@@ -280,6 +289,7 @@ h3 {
   font-family: var(--mono);
   font-size: 0.7rem;
   color: var(--ink-dim);
+  overflow-wrap: anywhere;
 }
 
 .lock {
@@ -349,6 +359,8 @@ h3 {
 .button {
   font: inherit;
   font-size: 0.82rem;
+  /* "Orthogonalize" is one word; at 400% text it must break or grow the page. */
+  overflow-wrap: anywhere;
   padding: 0.4rem 0.75rem;
   border-radius: var(--radius);
   border: 1px solid var(--button-border);
@@ -388,12 +400,21 @@ h3 {
   color: var(--code-ink);
   min-height: 7rem;
   overflow: auto;
+  /* A flex item this wide would floor at its longest token; at 400% text that
+     token is wider than the phone. Let the block take the column and break it. */
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .prompt {
   font: inherit;
   font-family: var(--mono);
   font-size: 0.82rem;
+  /* A textarea's intrinsic width is about 20 columns; at 400% text that is
+     wider than the phone, so take the column's width instead. */
+  width: 100%;
+  min-width: 0;
   padding: 0.7rem;
   background: var(--well);
   border: 1px solid var(--line);
@@ -420,6 +441,10 @@ h3 {
   font-size: 0.78rem;
   color: var(--ink-dim);
   flex: 1;
+  /* `flex: 1` still floors at min-content; at 400% text a word in the note is
+     wider than the phone, so let it shrink and break. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .readouts {
@@ -479,6 +504,8 @@ h3 {
   padding: 0.9rem 1.2rem;
   border-top: 1px solid var(--line);
   font-size: 0.76rem;
+  /* At 400% text the longest word is wider than this padded strip. */
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 900px) {

@@ -1,0 +1,37 @@
+name: live site
+
+# The push workflow checks the built `site/` on a runner, which cannot see what
+# a deployed page actually serves. This runs the same check against the live
+# Pages URL once a day, so a deploy that broke a page, or a repository change
+# that drifted from what is published, shows up without waiting for a reader.
+
+on:
+  schedule:
+    - cron: "43 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-site
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # `--url` still needs the local build: the export check runs the
+      # downloaded file through the local `gimbal` CLI and imports the
+      # compiled core and Cockpit.
+      - run: pnpm build
+      - run: pnpm site
+      - run: node scripts/check-site.mjs --url https://joeyhammoth.github.io/gimbal/

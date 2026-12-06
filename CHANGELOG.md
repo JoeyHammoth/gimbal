@@ -16,13 +16,17 @@ an RFC and a migration note.
   internal link that does not resolve. At 1280px, 1024px and 390px it also
   doubles every font size and fails on horizontal overflow at that text size;
   at 320px it doubles the text with a desktop viewport, which keeps the layout
-  320px wide, and fails the same way. The three documentation pages are also
-  loaded at 400% text in a 320px layout; the panel is not held to that size,
-  because a single axis name is wider than the phone. The panel's program,
-  prompt and result blocks must wrap rather than scroll sideways at 1280px and
-  320px. Every page's accessibility tree (Chrome's, not a live screen reader)
-  must expose one main landmark, no unnamed navigation landmark, and no control
-  without an accessible name. It tabs through every page and
+  320px wide, and fails the same way. Every page is also loaded at 400% text in
+  a 320px layout, where the panel's axis names and button labels break rather
+  than widen the page. The panel's program, prompt and result blocks must wrap
+  rather than scroll sideways at 1280px and 320px. Every page's accessibility
+  tree (Chrome's, not a live screen reader) must expose one main landmark, no
+  unnamed navigation landmark, and no control without an accessible name.
+  `forced-colors: active` is emulated on every page: essential content stays
+  rendered, docs table cells keep their borders, and the panel's lock state
+  stays readable as text. A zoom failure names the element whose box is past
+  the edge, or the word that spilled out of a box that fits. It tabs through
+  every page and
   fails if the first stop is not the skip link, if any stop has no focus ring, or
   if focus does not move. On the Cockpit it taps a lock and drags a slider with
   touch events, then emulates `prefers-reduced-motion: reduce` (no element may
@@ -55,6 +59,11 @@ an RFC and a migration note.
   lists `init --force` and `check --json`, which it accepted but did not name.
   The docs check has its own tests (`node --test
   scripts/sync-cli-docs.test.mjs`).
+- A `live site` workflow runs the same check against
+  `https://joeyhammoth.github.io/gimbal/` once a day and on demand, so a deploy
+  that broke a page shows up without waiting for a reader. It installs and
+  builds first, because the export check runs the downloaded file through the
+  local CLI.
 - `node scripts/serve-site.mjs --check` answers once for `/`, `/cli/`,
   `/cockpit/`, `/app/index.html` and `/core/index.js`, exiting non-zero if any
   is not 200, so the Cockpit page's local-run recipe is replayed by the docs
@@ -125,6 +134,13 @@ an RFC and a migration note.
 - At 400% text, a sidebar link could outgrow its column on systems with wider
   fonts (16px on the CI runner); the narrow-screen row now lets each item
   shrink and wrap.
+- At 400% text on a 320px phone the panel overflowed. Axis names (`sycophancy`
+  at 332px) and one-word buttons (`Orthogonalize` at 320px) were wider than the
+  column; then the editor note, program block, zone headings ("INSPECTOR" at
+  that size with its tracking) and footer prose each spilled past the edge in
+  turn. All of them wrap now: `overflow-wrap: anywhere` lowers the min-content
+  width, which `break-word` does not, and the note and program blocks may
+  shrink below min-content.
 - At 200% text on a 320px screen the landing `h1` split "Developer" as
   "Develope" / "r": at 1.8rem the word does not fit the column, and hyphenation
   does not engage for that capitalized word. The `h1` now starts at 1.6rem on
