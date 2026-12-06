@@ -36,5 +36,6 @@ Rules for pages here:
 - CI loads every published page in headless Chrome (`node scripts/check-site.mjs`,
   after `pnpm build && pnpm site`): one `h1` per page, no horizontal overflow at
   1280px, 390px and 320px, no visible control under 24px, no console errors, and
-  every internal link resolving. Add `--url <base>` to run the same checks
-  against the deployed site.
+  every internal link resolving; at 1280px and 390px it also doubles the text
+  size and requires no horizontal overflow. Add `--url <base>` to run the same
+  checks against the deployed site.

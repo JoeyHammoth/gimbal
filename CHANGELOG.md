@@ -13,8 +13,10 @@ an RFC and a migration note.
 - `node scripts/check-site.mjs` loads every published page in headless Chrome at
   1280px, 390px and 320px and fails CI on a missing or duplicate `h1`, horizontal
   overflow, a visible control under 24px, a console error, or an internal link
-  that does not resolve. The Cockpit smoke test also loads the panel at 390×844
-  and asserts it stacks to one column without overflowing.
+  that does not resolve. At 1280px and 390px it also doubles every font size and
+  fails on horizontal overflow at that text size. The Cockpit smoke test also
+  loads the panel at 390×844 and asserts it stacks to one column without
+  overflowing.
 - A product page's command table is generated from `gimbal help`, and CI
   replays every console example on every product page — combined output and exit
   status — so documented behaviour cannot drift from the CLI. `gimbal help` now
@@ -67,10 +69,13 @@ an RFC and a migration note.
 
 ### Fixed
 
-- At 200% text size the site no longer scrolls sideways: long inline code in
-  prose breaks, the landing `h1` may break "documentation", and the Cockpit's
-  readout values and labels wrap inside their boxes instead of widening the
-  panel. The readout value type is 0.9rem so "expressible" fits at normal size.
+- At 200% text size the site no longer scrolls sideways: long inline code and
+  URLs in prose break, the landing `h1` may break "documentation", and the
+  Cockpit's readout values and labels wrap inside their boxes instead of widening
+  the panel. The readout value type is 0.9rem so "expressible" fits at normal
+  size. The Cockpit bar may wrap its items, its single-column panel uses
+  `minmax(0, 1fr)` so a wide child cannot widen the column, and an axis header
+  wraps its value under the name when there is no room.
 - The Cockpit's unlocked lock toggles were drawn at 55% opacity, too faint to
   read as a control; they are now at 75%.
 - `scripts/serve-site.mjs` answered 400 to a malformed request path (such as
