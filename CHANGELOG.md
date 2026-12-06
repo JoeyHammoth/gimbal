@@ -24,7 +24,10 @@ an RFC and a migration note.
   lock state stays readable as text). Every word in the inspector readouts must
   stay whole at 1600px, 1280px, 1024px, 390px and 320px, at normal and doubled
   text, and every code word in a docs table must stay whole at 320px, except
-  after a hyphen. It activates the skip link and requires
+  after a hyphen. It screenshots a fitting and a scrolling code block on
+  `/cli/` in both schemes and measures the pixels just inside their edges, so a
+  block that fits must show no shade and a scrolling block must show one. It
+  activates the skip link and requires
   focus to move into `#main`, and measures every visible text colour against
   its painted background in both light and dark mode against WCAG AA (4.5:1,
   3:1 for large text). It downloads the Cockpit's exported `.steer.yaml` and runs
