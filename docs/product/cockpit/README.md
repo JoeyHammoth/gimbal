@@ -91,8 +91,9 @@ only a colour.
   measurements, a touch tap and drag on the controls, reduced motion, forced
   colours, an inspector readout check that no word breaks at 1600px, 1280px,
   1024px, 390px or 320px at normal or 200% text, a no-overflow pass over every
-  page at 320px with doubled text, a check that the program block wraps rather
-  than scrolling sideways, the page's accessibility tree (every control named),
+  page at 320px with doubled or quadrupled text, a check that the program block
+  wraps rather than scrolling sideways, the page's accessibility tree (every
+  control named),
   and an export round trip: **copy** must
   put the full program id on the
   clipboard and say `copy blocked` when the write is rejected, then return to

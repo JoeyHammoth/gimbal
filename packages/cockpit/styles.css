@@ -267,6 +267,10 @@ h3 {
 .axis-name {
   font-family: var(--mono);
   font-size: 0.92rem;
+  /* At 400% text a name is wider than a phone. `anywhere` also lowers the
+     min-content width, which `break-word` does not, so the flex row can
+     shrink instead of widening the page. */
+  overflow-wrap: anywhere;
 }
 
 .axis-value {
@@ -349,6 +353,8 @@ h3 {
 .button {
   font: inherit;
   font-size: 0.82rem;
+  /* "Orthogonalize" is one word; at 400% text it must break or grow the page. */
+  overflow-wrap: anywhere;
   padding: 0.4rem 0.75rem;
   border-radius: var(--radius);
   border: 1px solid var(--button-border);

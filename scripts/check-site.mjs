@@ -7,15 +7,15 @@
  * horizontal overflow at 1280px, 1024px, 390px and 320px, no console errors,
  * and every internal link resolving. It doubles every font size at 1280px,
  * 1024px and 390px, and at 320px with a desktop viewport so the layout stays a
- * phone's width, and requires no horizontal overflow at either text size; the
- * three documentation pages are also checked at 400% text in a 320px layout.
+ * phone's width, and requires no horizontal overflow at either text size;
+ * every page is also checked at 400% text in a 320px layout.
  * It also tabs through every page (a skip link first, a visible ring on every
  * stop, no trap), activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
  * its painted background in both light and dark mode on every page; the Cockpit
  * must declare both in `color-scheme`. On the Cockpit it taps a lock and drags a
- * slider by touch, emulates reduced motion and
- * forced colours, requires every word in the inspector readouts to stay whole
+ * slider by touch, emulates reduced motion (no element may keep a transition),
+ * requires every word in the inspector readouts to stay whole
  * and inside its box at 1600px, 1280px, 1024px, 390px and 320px at normal and
  * doubled text, requires every code word in a docs table to stay whole at
  * 320px except after a hyphen, screenshots a fitting and a scrolling code
@@ -23,7 +23,10 @@
  * show no shade, a scrolling one must), requires the panel's program block to
  * wrap rather than scroll sideways, reads Chrome's accessibility tree on every
  * page (one main landmark, named navigation landmarks, no control without an
- * accessible name), and downloads the exported `.steer.yaml`: once to compare its
+ * accessible name), emulates `forced-colors: active` on every page (essential
+ * content stays rendered, docs table cells keep their borders, and the panel's
+ * lock state stays readable as text), and downloads the exported `.steer.yaml`:
+ * once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
  * Orthogonalize against the orthogonalized pack, and that its kappa/collateral
@@ -415,7 +418,10 @@ const MOTION = [
 const FORCED = [
   "(() => {",
   "  const name = (node) => node.tagName.toLowerCase() + '.' + (typeof node.className === 'string' ? node.className : '');",
-  "  const essential = [...document.querySelectorAll('.lock, .slider, button, .readout, .controls, .prompt, #heatmap')];",
+  "  const essential = [...document.querySelectorAll(",
+  "    '.lock, .slider, button, .readout, .controls, .prompt, #heatmap, ' +",
+  "    '.masthead, .sidebar, #main, .content h1, .content pre, .content table, .content a[href], .skip',",
+  "  )];",
   "  const invisible = essential.filter((node) => {",
   "    const style = getComputedStyle(node);",
   "    const rect = node.getBoundingClientRect();",
@@ -424,6 +430,11 @@ const FORCED = [
   "      style.display === 'none' || style.opacity === '0'",
   "    );",
   "  }).map(name);",
+  "  const cells = [...document.querySelectorAll('.content th, .content td')];",
+  "  const borderless = cells.filter((node) => {",
+  "    const style = getComputedStyle(node);",
+  "    return parseFloat(style.borderTopWidth) === 0 || style.borderTopStyle === 'none';",
+  "  }).length;",
   "  const locks = [...document.querySelectorAll('.lock')].map((node) => ({",
   "    text: node.textContent.trim(),",
   "    pressed: node.getAttribute('aria-pressed'),",
@@ -432,6 +443,8 @@ const FORCED = [
   "  return {",
   "    forced: matchMedia('(forced-colors: active)').matches,",
   "    invisible,",
+  "    cells: cells.length,",
+  "    borderless,",
   "    locked: locks.filter((lock) => lock.pressed === 'true' && lock.text !== '').length,",
   "    unlocked: locks.filter((lock) => lock.pressed === 'false' && lock.text !== '').length,",
   "    sameColour: body.color === body.backgroundColor,",
@@ -914,30 +927,58 @@ async function motionReport() {
   };
 }
 
-/** Forced colours: essential controls stay visible and lock state stays text. */
-async function forcedColorsReport() {
-  await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+/**
+ * Forced colours replace every colour with the user's own; nothing may depend
+ * on a palette entry to stay visible. Essential content on every page must
+ * remain rendered, docs tables must keep their cell borders (the only grid
+ * lines a reader gets), and the panel's lock state must stay readable as text.
+ */
+async function forcedColorsReport(route) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  devtools.reset();
+  await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
   await waitForLoad(devtools);
   await delay(400);
   await devtools.send("Emulation.setEmulatedMedia", {
     features: [{ name: "forced-colors", value: "active" }],
   });
-  await delay(150);
-  const result = await devtools.evaluate(FORCED);
-  await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+  let result;
+  try {
+    await delay(150);
+    result = await devtools.evaluate(FORCED);
+  } finally {
+    await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+  }
 
   const problems = [];
   if (!result.forced) problems.push("the browser did not apply forced colors");
   if (result.invisible.length > 0) {
     problems.push(`not visible with forced colors: ${result.invisible.join(", ")}`);
   }
-  if (result.locked === 0 || result.unlocked === 0) {
-    problems.push("the lock state is not readable as text");
-  }
   if (result.sameColour) problems.push("text and background compute to the same colour");
+  if (route === "/app/") {
+    if (result.locked === 0 || result.unlocked === 0) {
+      problems.push("the lock state is not readable as text");
+    }
+  } else if (route !== "/") {
+    if (result.cells === 0) problems.push("no table cells to measure");
+    else if (result.borderless > 0) {
+      problems.push(`${result.borderless} of ${result.cells} table cell(s) lost their border`);
+    }
+  }
   return {
     problems,
-    note: `${result.locked} locked and ${result.unlocked} unlocked axe(s) keep a text state`,
+    note:
+      route === "/app/"
+        ? `${result.locked} locked and ${result.unlocked} unlocked axe(s) keep a text state`
+        : result.cells === 0
+          ? "essential content stays visible; this page has no tables"
+          : `${result.cells} table cell(s) keep their borders under forced colours`,
   };
 }
 
@@ -1809,7 +1850,9 @@ try {
   }
   await pass("/app/ touch", touchReport);
   await pass("/app/ reduced motion", motionReport);
-  await pass("/app/ forced colors", forcedColorsReport);
+  for (const route of PAGES) {
+    await pass(`${route} forced colors`, () => forcedColorsReport(route));
+  }
   for (const [width, height] of [
     [1600, 1000],
     [1280, 900],
@@ -1822,9 +1865,7 @@ try {
   for (const route of PAGES) {
     await pass(`${route} at 200% text in a 320px layout`, () => zoomReport(route));
   }
-  // The panel is a dense instrument verified at 200%; at 400% a single axis name
-  // is wider than the phone, so it is not held to this text size.
-  for (const route of ["/", "/cli/", "/cockpit/"]) {
+  for (const route of PAGES) {
     await pass(`${route} at 400% text in a 320px layout`, () =>
       zoomReport(route, { factor: 4 }));
   }
