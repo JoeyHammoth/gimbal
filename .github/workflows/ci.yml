@@ -110,9 +110,9 @@ jobs:
       # Every published page, at desktop and phone width: one `h1`, no
       # horizontal overflow, no console errors and every internal link
       # resolving, plus a keyboard pass and a skip-link activation on every page,
-      # dark-mode contrast on the docs pages and the Cockpit, and touch,
-      # reduced-motion, forced-colors and export/pack-hash passes on the Cockpit.
-      # The step above covers the
+      # dark-mode contrast on the docs pages, light and dark contrast on the
+      # Cockpit, and touch, reduced-motion, forced-colors and export passes
+      # (program id, pack hash, reset and orthogonalize). The step above covers the
       # demo's behaviour; this covers the docs pages and the layout and input
       # modes a reader may have.
       - name: Check the published pages in headless Chrome

@@ -8,8 +8,9 @@
  * every internal link resolving. It also tabs through every page (a skip link
  * first, a visible ring on every stop, no trap), activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
- * its painted background with `prefers-color-scheme: dark` on every page. On the
- * Cockpit it taps a lock and drags a slider by touch, emulates reduced motion and
+ * its painted background: in dark mode on the docs pages and in both light and
+ * dark on the Cockpit, which must declare both in `color-scheme`. On the Cockpit
+ * it taps a lock and drags a slider by touch, emulates reduced motion and
  * forced colours, and downloads the exported `.steer.yaml`: once to compare its
  * pack hash with the demo pack via `gimbal check --pack`, then again after reset
  * and Orthogonalize. It serves `site/` itself and imports the built demo pack, so
@@ -450,6 +451,7 @@ const CONTRAST = `(() => {
   failures.sort((one, other) => one.ratio - other.ratio);
   return {
     dark: matchMedia('(prefers-color-scheme: dark)').matches,
+    prefers: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
     scheme: getComputedStyle(document.documentElement).colorScheme,
     samples,
     worst: Math.round(worst * 100) / 100,
@@ -662,8 +664,8 @@ async function skipReport(route) {
   };
 }
 
-/** Dark mode: every visible text colour meets WCAG AA on its painted background. */
-async function darkContrastReport(route, { darkScheme = false } = {}) {
+/** One scheme: every visible text colour meets WCAG AA on its painted background. */
+async function contrastReport(route, { scheme = "dark", requireScheme = false } = {}) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
     width: 1280,
     height: 900,
@@ -671,7 +673,7 @@ async function darkContrastReport(route, { darkScheme = false } = {}) {
     mobile: false,
   });
   await devtools.send("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-color-scheme", value: "dark" }],
+    features: [{ name: "prefers-color-scheme", value: scheme }],
   });
   try {
     devtools.reset();
@@ -681,9 +683,11 @@ async function darkContrastReport(route, { darkScheme = false } = {}) {
     const result = await devtools.evaluate(CONTRAST);
 
     const problems = [];
-    if (!result.dark) problems.push("the browser did not apply prefers-color-scheme: dark");
-    if (darkScheme && !result.scheme.includes("dark")) {
-      problems.push(`the page does not declare a dark color-scheme (got "${result.scheme}")`);
+    if (result.prefers !== scheme) {
+      problems.push(`the browser did not apply prefers-color-scheme: ${scheme}`);
+    }
+    if (requireScheme && !result.scheme.includes(scheme)) {
+      problems.push(`the page does not declare a ${scheme} color-scheme (got "${result.scheme}")`);
     }
     for (const failure of result.failures) {
       problems.push(
@@ -693,7 +697,7 @@ async function darkContrastReport(route, { darkScheme = false } = {}) {
     }
     return {
       problems,
-      note: `${result.samples} text colours checked, worst ${result.worst}:1`,
+      note: `${result.samples} text colours checked in ${scheme} mode, worst ${result.worst}:1`,
     };
   } finally {
     await devtools.send("Emulation.setEmulatedMedia", { features: [] });
@@ -959,6 +963,9 @@ async function exportReport() {
       "Number(document.querySelector('[data-focus=\"slider:terse\"]').value)",
     );
     if (!(steered > 0)) problems.push(`steering the slider left it at ${steered}`);
+    const panelId = await devtools.evaluate(
+      "document.getElementById('program-id').textContent.replace('…', '').trim()",
+    );
     await clickAt("#export");
     const first = await nextDownload();
     if (first === undefined) {
@@ -970,7 +977,12 @@ async function exportReport() {
     }
     const demoPack = await demoPackFile(downloadDir);
     const firstYaml = await readFile(first, "utf8");
-    assertPass(first, "against the demo pack", ["--pack", demoPack]);
+    const firstParsed = assertPass(first, "against the demo pack", ["--pack", demoPack]);
+    if (firstParsed !== null && !firstParsed.programId.startsWith(panelId)) {
+      problems.push(
+        `the file's program id ${firstParsed.programId} does not match the panel's ${panelId}`,
+      );
+    }
 
     // 2. Reset re-locks and disables Export; orthogonalize then changes the pack.
     // The next export must still be a valid program, naming the new pack.
@@ -993,11 +1005,20 @@ async function exportReport() {
       problems.push(`orthogonalize threw: ${devtools.exceptions.join(" | ").slice(0, 200)}`);
     }
     const orthoNote = await devtools.evaluate("document.getElementById('note').textContent");
-    if (!orthoNote.startsWith("orthogonalized")) {
-      problems.push(`orthogonalize did not run (note \"${orthoNote}\")`);
+    if (!/^orthogonalized \((?:modified-gs|lowdin)\): kappa \d+\.\d{2} → \d+\.\d{2}; collateral .+/.test(orthoNote)) {
+      problems.push(`the orthogonalize note is \"${orthoNote}\"`);
+    }
+    await delay(400);
+    const orthoLater = await devtools.evaluate("document.getElementById('note').textContent");
+    if (orthoLater !== orthoNote) {
+      problems.push("the orthogonalize note did not survive the next frame");
     }
     await clickAt('[data-focus="slider:terse"]', 0.75);
     await delay(200);
+    const afterSteer = await devtools.evaluate("document.getElementById('note').textContent");
+    if (afterSteer.startsWith("orthogonalized")) {
+      problems.push("the orthogonalize note stayed after the next change");
+    }
     await rm(first, { force: true });
     await clickAt("#export");
     const second = await nextDownload();
@@ -1148,9 +1169,12 @@ try {
     await pass(`${route} skip link`, () => skipReport(route));
   }
   for (const route of ["/", "/cli/", "/cockpit/"]) {
-    await pass(`${route} dark contrast`, () => darkContrastReport(route));
+    await pass(`${route} dark contrast`, () => contrastReport(route, { scheme: "dark" }));
   }
-  await pass("/app/ dark contrast", () => darkContrastReport("/app/", { darkScheme: true }));
+  for (const scheme of ["light", "dark"]) {
+    await pass(`/app/ ${scheme} contrast`, () =>
+      contrastReport("/app/", { scheme, requireScheme: true }));
+  }
   await pass("/app/ touch", touchReport);
   await pass("/app/ reduced motion", motionReport);
   await pass("/app/ forced colors", forcedColorsReport);
