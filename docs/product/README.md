@@ -34,7 +34,8 @@ Rules for pages here:
 - A page named `README.md` becomes that section's `index.html`; any other file
   becomes `<name>.html`.
 - CI loads every published page in headless Chrome (`node scripts/check-site.mjs`,
-  after `pnpm build && pnpm site`): one `h1` per page, no horizontal overflow at
+  after `pnpm build && pnpm site`; it needs a Chromium browser, because it
+  speaks the DevTools protocol): one `h1` per page, no horizontal overflow at
   1280px, 1024px, 390px and 320px, no visible control under 24px, no console
   errors, and every internal link resolving; at 1280px, 1024px and 390px it also
   doubles the text size and requires no horizontal overflow, and at 320px it

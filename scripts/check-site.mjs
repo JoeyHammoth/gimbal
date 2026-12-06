@@ -31,7 +31,9 @@
  *
  * No npm dependency: it speaks the DevTools protocol directly and uses Node's
  * built-in WebSocket (Node 22 has it; Node 20 needs the flag, so the script
- * re-execs itself with it once).
+ * re-execs itself with it once). Only Chromium browsers expose that protocol,
+ * so Chrome or Chromium is required and Firefox or Safari cannot run this;
+ * `CHROME` or `CHROME_PATH` points at a browser installed elsewhere.
  *
  *   node scripts/check-site.mjs                                 check the built site/
  *   node scripts/check-site.mjs --url https://example.com/base/  check a deployed site
@@ -156,7 +158,10 @@ async function findChrome() {
       // try the next one
     }
   }
-  throw new Error("no Chrome or Chromium found; set CHROME to its executable path");
+  throw new Error(
+    "no Chrome or Chromium found: this check speaks the DevTools protocol, which " +
+      "Firefox and Safari do not expose; set CHROME to a Chromium executable",
+  );
 }
 
 async function freePort() {
