@@ -7,8 +7,9 @@
  * horizontal overflow at 1280px, 1024px, 390px and 320px, no console errors,
  * and every internal link resolving. It doubles every font size at 1280px,
  * 1024px and 390px, and at 320px with a desktop viewport so the layout stays a
- * phone's width, and requires no horizontal overflow at either text size. It
- * also tabs through every page (a skip link first, a visible ring on every
+ * phone's width, and requires no horizontal overflow at either text size; the
+ * three documentation pages are also checked at 400% text in a 320px layout.
+ * It also tabs through every page (a skip link first, a visible ring on every
  * stop, no trap), activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
  * its painted background in both light and dark mode on every page; the Cockpit
@@ -19,8 +20,10 @@
  * doubled text, requires every code word in a docs table to stay whole at
  * 320px except after a hyphen, screenshots a fitting and a scrolling code
  * block in both schemes and measures their edge pixels (a fitting block must
- * show no shade, a scrolling one must), and downloads the exported
- * `.steer.yaml`: once to compare its
+ * show no shade, a scrolling one must), requires the panel's program block to
+ * wrap rather than scroll sideways, reads Chrome's accessibility tree on every
+ * page (one main landmark, named navigation landmarks, no control without an
+ * accessible name), and downloads the exported `.steer.yaml`: once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
  * Orthogonalize against the orthogonalized pack, and that its kappa/collateral
@@ -986,12 +989,12 @@ async function readoutReport({ width, height }) {
 }
 
 /**
- * 200% text must not widen a page. Mobile emulation auto-fits the layout
- * viewport at 320px once the text doubles, which reports the fit rather than an
- * overflow; a desktop viewport of the same width keeps the layout at 320px, so
- * this measures the phone a reader gets.
+ * Doubled or quadrupled text must not widen a page. Mobile emulation auto-fits
+ * the layout viewport at 320px once the text doubles, which reports the fit
+ * rather than an overflow; a desktop viewport of the same width keeps the
+ * layout at 320px, so this measures the phone a reader gets.
  */
-async function zoomReport(route) {
+async function zoomReport(route, { factor = 2 } = {}) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
     width: 320,
     height: 568,
@@ -1003,17 +1006,25 @@ async function zoomReport(route) {
   await waitForLoad(devtools);
   await delay(300);
   const width = await devtools.evaluate("window.innerWidth");
-  const zoom = await devtools.evaluate(ZOOM);
+  // Each call doubles the sizes computed at that moment, so two calls are 400%.
+  let zoom;
+  for (let step = 0; step < factor / 2; step += 1) {
+    zoom = await devtools.evaluate(ZOOM);
+    await delay(150);
+  }
 
   const problems = [];
   if (width !== 320) problems.push(`the layout viewport is ${width}px, not 320px`);
   if (zoom.overflow > 1) {
     problems.push(
-      `horizontal overflow of ${zoom.overflow}px at 200% text` +
+      `horizontal overflow of ${zoom.overflow}px at ${factor * 100}% text` +
         (zoom.offenders.length > 0 ? ` (${zoom.offenders.join(", ")})` : ""),
     );
   }
-  return { problems, note: "no overflow at 200% text in a 320px layout" };
+  return {
+    problems,
+    note: `no overflow at ${factor * 100}% text in a 320px layout`,
+  };
 }
 
 /**
@@ -1195,6 +1206,111 @@ async function shadeReport() {
   return {
     problems,
     note: `edge shade measured either side of the text (${measured.join(", ")})`,
+  };
+}
+
+/**
+ * The program block wraps (`white-space: pre-wrap`), so a program is never
+ * hidden behind a horizontal scrollbar a reader has to discover. A long axis
+ * name would silently start one, so measure the width that is actually used.
+ */
+async function panelWrapReport() {
+  const problems = [];
+  const measured = [];
+  for (const [width, height] of [
+    [1280, 900],
+    [320, 568],
+  ]) {
+    await devtools.send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    devtools.reset();
+    await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+    await waitForLoad(devtools);
+    await waitFor(
+      "document.querySelectorAll('#axes .axis').length",
+      (count) => count === 6,
+      "the Cockpit axes to render",
+    );
+    // A steered program is the longest text the block ever holds.
+    await devtools.evaluate(`(() => {
+      const slider = document.querySelector('[data-focus="slider:terse"]');
+      slider.value = String(Number(slider.max) * 0.75);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await delay(250);
+    const blocks = await devtools.evaluate(`(() => ['#controls', '#prompt', '.result']
+      .map((selector) => document.querySelector(selector))
+      .filter((node) => node !== null)
+      .map((node) => ({
+        select: node.id || node.className,
+        scrollWidth: node.scrollWidth,
+        clientWidth: node.clientWidth,
+      })))()`);
+    if (blocks.length < 3) problems.push(`${blocks.length} program block(s) at ${width}px, expected 3`);
+    for (const block of blocks) {
+      measured.push(`${width}px ${block.select} ${block.scrollWidth}/${block.clientWidth}`);
+      if (block.scrollWidth > block.clientWidth + 1) {
+        problems.push(
+          `${width}px: ${block.select} scrolls sideways (${block.scrollWidth} over ${block.clientWidth})`,
+        );
+      }
+    }
+  }
+  return {
+    problems,
+    note: `the program wraps instead of scrolling sideways (${measured.join(", ")})`,
+  };
+}
+
+/**
+ * What a screen reader is handed, structurally: one main landmark, no unnamed
+ * navigation landmark, and no control without an accessible name. This reads
+ * Chrome's accessibility tree; it does not drive a screen reader.
+ */
+async function accessibilityReport(route) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  devtools.reset();
+  await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+  await waitForLoad(devtools);
+  await delay(400);
+  await devtools.send("Accessibility.enable");
+  const { nodes } = await devtools.send("Accessibility.getFullAXTree");
+  const exposed = nodes.filter((node) => node.ignored !== true);
+  const roleOf = (node) => node.role?.value ?? "";
+  const nameOf = (node) => (node.name?.value ?? "").trim();
+
+  const problems = [];
+  const mains = exposed.filter((node) => roleOf(node) === "main");
+  if (mains.length !== 1) problems.push(`${mains.length} main landmarks, expected 1`);
+  const navs = exposed.filter((node) => roleOf(node) === "navigation");
+  const unnamedNavs = navs.filter((node) => nameOf(node) === "");
+  if (unnamedNavs.length > 0) {
+    problems.push(`${unnamedNavs.length} navigation landmark(s) without a name`);
+  }
+  const controlRoles = new Set(["button", "link", "textbox", "slider", "checkbox"]);
+  const controls = exposed.filter((node) => controlRoles.has(roleOf(node)));
+  const unnamed = controls.filter((node) => nameOf(node) === "");
+  if (unnamed.length > 0) {
+    problems.push(
+      `${unnamed.length} control(s) without an accessible name: ${unnamed
+        .slice(0, 3)
+        .map((node) => roleOf(node))
+        .join(", ")}`,
+    );
+  }
+  return {
+    problems,
+    note: `${exposed.length} exposed nodes: 1 main, ${navs.length} named navigation landmark(s), ` +
+      `${controls.length} named control(s)`,
   };
 }
 
@@ -1705,6 +1821,16 @@ try {
   }
   for (const route of PAGES) {
     await pass(`${route} at 200% text in a 320px layout`, () => zoomReport(route));
+  }
+  // The panel is a dense instrument verified at 200%; at 400% a single axis name
+  // is wider than the phone, so it is not held to this text size.
+  for (const route of ["/", "/cli/", "/cockpit/"]) {
+    await pass(`${route} at 400% text in a 320px layout`, () =>
+      zoomReport(route, { factor: 4 }));
+  }
+  await pass("/app/ program block", panelWrapReport);
+  for (const route of PAGES) {
+    await pass(`${route} accessibility tree`, () => accessibilityReport(route));
   }
   await pass("/cli/ code-block shade", shadeReport);
   await pass("/app/ export", exportReport);

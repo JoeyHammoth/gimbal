@@ -60,6 +60,9 @@ body {
 
 .masthead {
   display: flex;
+  /* At 400% text the brand and its section no longer fit on one line; without
+     wrapping the section is pushed off-screen and widens the page. */
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 1.5rem;
   padding: 0.9rem 1.4rem;
