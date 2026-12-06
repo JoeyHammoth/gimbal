@@ -178,6 +178,8 @@ body {
   color: var(--accent);
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
+  /* A URL in a sentence has no break opportunity and would widen the page. */
+  overflow-wrap: anywhere;
 }
 
 /* A long command in a sentence (`node scripts/serve-site.mjs --check`) is a

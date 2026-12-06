@@ -92,8 +92,10 @@ h3 {
 
 .bar-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
 }
 
 .bar-item.grow {
@@ -194,6 +196,7 @@ h3 {
 
 .axis-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
@@ -404,7 +407,11 @@ h3 {
 
 @media (max-width: 900px) {
   .panel {
-    grid-template-columns: 1fr;
+    /* `minmax(0, 1fr)`, not `1fr`: a wide child must not widen the column. */
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .zone {
+    min-width: 0;
   }
 }
 

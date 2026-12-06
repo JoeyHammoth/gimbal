@@ -267,6 +267,28 @@ class Devtools {
   }
 }
 
+// Doubling every computed font size approximates the browser's text-only zoom.
+const ZOOM = [
+  "(() => {",
+  "  const nodes = [...document.querySelectorAll('body *')];",
+  "  const sizes = nodes.map((node) => parseFloat(getComputedStyle(node).fontSize));",
+  "  nodes.forEach((node, index) => { node.style.fontSize = sizes[index] * 2 + 'px'; });",
+  "  const offenders = [...document.querySelectorAll('body *')].filter((node) => {",
+  "    if (node.closest('pre, table')) return false;",
+  "    const rect = node.getBoundingClientRect();",
+  "    if (rect.width === 0 || rect.right <= window.innerWidth + 1) return false;",
+  "    return getComputedStyle(node).overflowX === 'visible';",
+  "  }).map((node) => {",
+  "    const rect = node.getBoundingClientRect();",
+  "    return node.tagName.toLowerCase() + '.' + (node.className || '-') + ' ' + Math.round(rect.width) + 'px';",
+  "  });",
+  "  return {",
+  "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
+  "    offenders: offenders.slice(0, 5),",
+  "  };",
+  "})()",
+].join("\n");
+
 const PROBE = [
   "(() => {",
   "  const labels = new Set(['a', 'button', 'input', 'select', 'textarea']);",
@@ -363,6 +385,19 @@ try {
       if (info.small.length > 0) {
         problems.push(`targets under 24px: ${info.small.join(", ")}`);
       }
+      // Mobile emulation auto-fits the layout viewport at 320px once the text
+      // doubles, which makes that measurement report the fit rather than an
+      // overflow. 320px is still checked at normal text; doubled text is checked
+      // at the two widths where the layout viewport is stable.
+      if (viewport.width >= 390) {
+        const zoom = await devtools.evaluate(ZOOM);
+        if (zoom.overflow > 1) {
+          problems.push(
+            `horizontal overflow of ${zoom.overflow}px at 200% text` +
+              (zoom.offenders.length > 0 ? ` (${zoom.offenders.join(", ")})` : ""),
+          );
+        }
+      }
       if (info.textLength < 200) problems.push(`thin body (${info.textLength} chars)`);
       if (devtools.exceptions.length > 0) {
         problems.push(`exceptions: ${devtools.exceptions.join(" | ").slice(0, 300)}`);
@@ -370,13 +405,14 @@ try {
       if (devtools.consoleErrors.length > 0) {
         problems.push(`console errors: ${devtools.consoleErrors.join(" | ").slice(0, 300)}`);
       }
-      steps.push({ label, problems, heading: info.h1s[0] });
+      steps.push({ label, problems, heading: info.h1s[0], zoomed: viewport.width >= 390 });
     }
   }
 
   for (const step of steps) {
     if (step.problems.length === 0) {
-      console.log(`ok - ${step.label}: one h1 ("${step.heading}"), no overflow`);
+      const zoomNote = step.zoomed ? " at normal or 200% text" : "";
+      console.log(`ok - ${step.label}: one h1 ("${step.heading}"), no overflow${zoomNote}`);
     } else {
       failures += 1;
       console.error(`not ok - ${step.label}`);
