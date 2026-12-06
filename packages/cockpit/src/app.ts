@@ -52,6 +52,7 @@ const elements = {
   budgetBar: element<HTMLElement>("budget-bar"),
   budgetText: element<HTMLElement>("budget-text"),
   programId: element<HTMLElement>("program-id"),
+  copyId: element<HTMLButtonElement>("copy-id"),
   coverage: element<HTMLElement>("coverage"),
   controls: element<HTMLElement>("controls"),
   prompt: element<HTMLTextAreaElement>("prompt"),
@@ -191,11 +192,11 @@ function render(): void {
   elements.budgetBar.style.width = `${(used * 100).toFixed(1)}%`;
   elements.budgetBar.dataset.over = budget.over ? "true" : "false";
   elements.budgetText.textContent = `${budget.worst.toFixed(2)} / ${(budget.cap ?? 0).toFixed(2)}`;
-  // The visible id is shortened; the full one stays available as data, for
-  // anyone reading the inspector and for the site check's export round trip.
+  // The id is shown in full and also carried as data, so it can be copied and
+  // compared without reading it off the screen.
   const id = programId(program);
   elements.programId.dataset.programId = id;
-  elements.programId.textContent = `${id.slice(0, 12)}…`;
+  elements.programId.textContent = id;
 
   const rendered = renderPrompt(program, state.pack, { includePackId: false });
   elements.controls.textContent = rendered.text;
@@ -268,6 +269,20 @@ function bindControls(): void {
     anchor.download = "review-bot.steer.yaml";
     anchor.click();
     URL.revokeObjectURL(url);
+  });
+
+  elements.copyId.addEventListener("click", async () => {
+    const id = elements.programId.dataset.programId ?? "";
+    try {
+      await navigator.clipboard.writeText(id);
+      elements.copyId.textContent = "copied";
+    } catch {
+      // No clipboard permission: say so rather than pretend it copied.
+      elements.copyId.textContent = "copy blocked";
+    }
+    window.setTimeout(() => {
+      elements.copyId.textContent = "copy";
+    }, 1500);
   });
 
   element<HTMLButtonElement>("load-repo").addEventListener("click", () => {

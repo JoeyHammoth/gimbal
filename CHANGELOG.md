@@ -26,10 +26,11 @@ an RFC and a migration note.
   it: once with `--pack` against the demo pack to compare the hash, then again
   after reset and Orthogonalize, where the file must name the orthogonalized
   pack. Every page's palette is measured in both light and dark mode; the first
-  export must carry the panel's full program id (available as `data-program-id`
-  on the shortened inspector value), match the demo pack's hash, and report a
-  measured budget under `--mean-norm 1`. Each check was run against a
-  deliberately broken build to confirm it fails.
+  export must carry the panel's full program id, match the demo pack's hash, and
+  report a measured budget under `--mean-norm 1`; the copy button must put that
+  id on the clipboard, and a second export after reset and Orthogonalize must
+  match the orthogonalized pack and report its own budget. Each check was run
+  against a deliberately broken build to confirm it fails.
   The Cockpit smoke test also loads the panel at 390×844 and asserts it stacks
   to one column without overflowing.
 - A product page's command table is generated from `gimbal help`, and CI
@@ -93,6 +94,9 @@ an RFC and a migration note.
 - The Cockpit's Orthogonalize and reset messages never appeared: both set the
   note and then called `render()`, which recomputes it. They now set the note
   after rendering, so the κ/collateral result stays visible.
+- The Cockpit's bar shows the full 64-character program id with a copy button,
+  instead of 12 characters and an ellipsis. On a phone the bar no longer sticks,
+  since the wrapped id made it tall enough to pin a fifth of the screen.
 - The Cockpit now follows the OS colour scheme: a light palette is the default
   and `prefers-color-scheme: dark` selects the dark one, declared through
   `color-scheme: light dark` so the browser's own chrome — scrollbars, the prompt

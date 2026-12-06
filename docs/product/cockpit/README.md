@@ -47,6 +47,7 @@ response matrix, which measures interference, is a CLI command.
 | **modified-gs / lowdin** | Switches the orthogonalization mode; the button label is the current mode. |
 | **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
 | **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts. |
+| **copy** | Copies the full program id. The bar shows all 64 characters; the same value is in `data-program-id`. |
 
 Keyboard: Tab reaches each lock and slider, and the arrow keys adjust a slider
 without losing focus across the re-render. The budget refusal is visible text, not
@@ -88,13 +89,13 @@ only a colour.
   refusal. The site check adds a tab order with a visible ring on every stop, a
   skip link that must land focus in `#main`, light- and dark-mode contrast
   measurements, a touch tap and drag on the controls, reduced motion, forced
-  colours, and an export round trip: the download must carry the panel's full
-  program id (the visible one is shortened; the full value is in
-  `data-program-id`), pass `gimbal check --pack` against the demo pack, and
-  report a measured budget under `--mean-norm`. The Orthogonalize note must keep
-  its κ and collateral numbers until the next change, and a second export after
-  reset and Orthogonalize must pass without `--pack` and name the orthogonalized
-  pack. Neither test judges how the panel looks.
+  colours, and an export round trip: **copy** must put the full program id on the
+  clipboard, the download must carry the same id, pass `gimbal check --pack`
+  against the demo pack, and report a measured budget under `--mean-norm`. The
+  Orthogonalize note must keep its κ and collateral numbers until the next
+  change, and a second export after reset and Orthogonalize must match the
+  orthogonalized pack's hash and report its own measured budget. Neither test
+  judges how the panel looks.
 
 The command line that produces and checks the same programs is documented in the
 [CLI reference](../cli/README.md).
