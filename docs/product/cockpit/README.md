@@ -76,7 +76,9 @@ only a colour.
   generated response.
 - **The browser smoke test checks wiring, not appearance:** the import map under
   the Pages sub-path, the element ids, a keyboard adjustment and the budget
-  refusal.
+  refusal. The site check adds a tab order with a visible ring on every stop, a
+  touch tap and drag on the controls, reduced motion and forced colours. Neither
+  test judges how the panel looks.
 
 The command line that produces and checks the same programs is documented in the
 [CLI reference](../cli/README.md).

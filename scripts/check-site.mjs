@@ -5,8 +5,11 @@
  * `smoke-cockpit.mjs` drives the Cockpit's behaviour under the Pages sub-path;
  * this check covers what a reader gets on all four pages: exactly one `h1`, no
  * horizontal overflow at a desktop and a phone width, no console errors, and
- * every internal link resolving. It serves `site/` itself, the same tree the
- * builder produces, so it needs `pnpm build && pnpm site` first.
+ * every internal link resolving. It also tabs through every page (a skip link
+ * first, a visible ring on every stop, no trap) and, on the Cockpit, taps a lock
+ * and drags a slider by touch, then emulates reduced motion and forced colours.
+ * It serves `site/` itself, the same tree the builder produces, so it needs
+ * `pnpm build && pnpm site` first.
  *
  * No npm dependency: it speaks the DevTools protocol directly and uses Node's
  * built-in WebSocket (Node 22 has it; Node 20 needs the flag, so the script
@@ -289,6 +292,77 @@ const ZOOM = [
   "})()",
 ].join("\n");
 
+// Every stop the Tab key reaches must show where focus is; a keyboard user has
+// no pointer to reveal it. `outline: auto` is Chrome's own ring.
+const FOCUS = [
+  "(() => {",
+  "  const node = document.activeElement;",
+  "  if (!(node instanceof HTMLElement) || node === document.body) return { tag: 'body' };",
+  "  const style = getComputedStyle(node);",
+  "  const rect = node.getBoundingClientRect();",
+  "  const width = parseFloat(style.outlineWidth);",
+  "  // Any element, not just the usual controls: Chrome also tabs to scrollable\n",
+  "  // regions such as a wide code block, and those need a stable identity too.\n",
+  "  const all = [...document.querySelectorAll('body *')];",
+  "  const index = all.indexOf(node);",
+  "  return {",
+  "    tag: node.tagName.toLowerCase(),",
+  "    cls: typeof node.className === 'string' ? node.className : '',",
+  "    text: (node.textContent || node.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 40),",
+  "    index,",
+  "    ring: (style.outlineStyle !== 'none' && width > 0) || style.boxShadow !== 'none',",
+  "    visible: rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden',",
+  "  };",
+  "})()",
+].join("\n");
+
+// The stylesheet opts out of motion; this checks that opt-out actually reaches
+// every element, rather than trusting the rule to exist.
+const MOTION = [
+  "(() => {",
+  "  const moving = [...document.querySelectorAll('body *')].filter((node) => {",
+  "    const style = getComputedStyle(node);",
+  "    const durations = style.transitionDuration.split(',').map((part) => parseFloat(part));",
+  "    const animating = style.animationName !== 'none' && parseFloat(style.animationDuration) > 0;",
+  "    return durations.some((duration) => duration > 0) || animating;",
+  "  }).map((node) => node.tagName.toLowerCase() + '.' + (typeof node.className === 'string' ? node.className : ''));",
+  "  return {",
+  "    reduce: matchMedia('(prefers-reduced-motion: reduce)').matches,",
+  "    count: moving.length,",
+  "    moving: moving.slice(0, 5),",
+  "  };",
+  "})()",
+].join("\n");
+
+// Forced colours replace the palette, so nothing may depend on a custom colour
+// to stay visible or to carry state. The lock glyphs are content, not styling.
+const FORCED = [
+  "(() => {",
+  "  const name = (node) => node.tagName.toLowerCase() + '.' + (typeof node.className === 'string' ? node.className : '');",
+  "  const essential = [...document.querySelectorAll('.lock, .slider, button, .readout, .controls, .prompt, #heatmap')];",
+  "  const invisible = essential.filter((node) => {",
+  "    const style = getComputedStyle(node);",
+  "    const rect = node.getBoundingClientRect();",
+  "    return (",
+  "      rect.width === 0 || rect.height === 0 || style.visibility === 'hidden' ||",
+  "      style.display === 'none' || style.opacity === '0'",
+  "    );",
+  "  }).map(name);",
+  "  const locks = [...document.querySelectorAll('.lock')].map((node) => ({",
+  "    text: node.textContent.trim(),",
+  "    pressed: node.getAttribute('aria-pressed'),",
+  "  }));",
+  "  const body = getComputedStyle(document.body);",
+  "  return {",
+  "    forced: matchMedia('(forced-colors: active)').matches,",
+  "    invisible,",
+  "    locked: locks.filter((lock) => lock.pressed === 'true' && lock.text !== '').length,",
+  "    unlocked: locks.filter((lock) => lock.pressed === 'false' && lock.text !== '').length,",
+  "    sameColour: body.color === body.backgroundColor,",
+  "  };",
+  "})()",
+].join("\n");
+
 const PROBE = [
   "(() => {",
   "  const labels = new Set(['a', 'button', 'input', 'select', 'textarea']);",
@@ -325,6 +399,236 @@ async function waitForLoad(devtools) {
     await delay(100);
   }
   throw new Error("the page never reached readyState complete");
+}
+
+async function waitFor(expression, predicate, label, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  while (Date.now() < deadline) {
+    last = await devtools.evaluate(expression).catch(() => undefined);
+    if (predicate(last)) return last;
+    await delay(100);
+  }
+  throw new Error(`timed out waiting for ${label} (last value: ${JSON.stringify(last)})`);
+}
+
+async function pressTab() {
+  for (const type of ["keyDown", "keyUp"]) {
+    await devtools.send("Input.dispatchKeyEvent", {
+      type,
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+      nativeVirtualKeyCode: 9,
+    });
+  }
+}
+
+/** Tab through one page: skip link first, a ring on every stop, no trap. */
+async function keyboardReport(route) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  devtools.reset();
+  await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+  await waitForLoad(devtools);
+  await devtools.send("Page.bringToFront");
+  await delay(250);
+
+  const stops = [];
+  let stuck = null;
+  for (let step = 0; step < 200; step += 1) {
+    await pressTab();
+    await delay(20);
+    const focus = await devtools.evaluate(FOCUS);
+    if (focus.tag === "body") break;
+    // Coming back to the first stop means the whole page has been traversed.
+    if (stops.length > 0 && focus.index === stops[0].index) break;
+    if (stops.length > 0 && focus.index === stops[stops.length - 1].index) {
+      stuck = focus;
+      break;
+    }
+    stops.push(focus);
+  }
+
+  const problems = [];
+  if (stops.length === 0) problems.push("Tab reached no control");
+  const unringed = stops.filter((stop) => !stop.ring);
+  if (unringed.length > 0) {
+    problems.push(
+      `no focus ring on ${unringed
+        .slice(0, 3)
+        .map((stop) => `${stop.tag}.${stop.cls || "-"} \"${stop.text}\"`)
+        .join(", ")}`,
+    );
+  }
+  const hidden = stops.filter((stop) => !stop.visible);
+  if (hidden.length > 0) {
+    problems.push(`focused element is not rendered: ${hidden[0].tag}.${hidden[0].cls || "-"}`);
+  }
+  if (stuck !== null) {
+    problems.push(`focus stayed on ${stuck.tag}.${stuck.cls || "-"} \"${stuck.text}\"`);
+  }
+  if (stops.length > 0 && !/(^|\s)skip(\s|$)/.test(stops[0].cls)) {
+    problems.push(`first tab stop is ${stops[0].tag}.${stops[0].cls || "-"}, not the skip link`);
+  }
+  return { problems, note: `${stops.length} stops, every stop shows a focus ring` };
+}
+
+async function tap(x, y) {
+  await devtools.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y, id: 1, radiusX: 2, radiusY: 2, force: 1 }],
+  });
+  await delay(60);
+  await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+async function drag(from, to) {
+  const point = (position) => [
+    { x: position.x, y: position.y, id: 1, radiusX: 2, radiusY: 2, force: 1 },
+  ];
+  await devtools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(from) });
+  await delay(40);
+  await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(to) });
+  await delay(120);
+  await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+/** On a touch phone, a tap toggles a lock and a drag moves a slider. */
+async function touchReport() {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  devtools.reset();
+  await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+  await waitForLoad(devtools);
+  await waitFor(
+    "document.querySelectorAll('#axes .axis').length",
+    (count) => count === 6,
+    "the Cockpit axes to render",
+  );
+
+  const problems = [];
+  const lock = await devtools.evaluate(`(() => {
+    const node = document.querySelector('[data-focus="lock:terse"]');
+    node.scrollIntoView({ block: 'center' });
+    const rect = node.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, pressed: node.getAttribute('aria-pressed') };
+  })()`);
+  await tap(lock.x, lock.y);
+  await delay(200);
+  const pressed = await devtools.evaluate(
+    "document.querySelector('[data-focus=\"lock:terse\"]').getAttribute('aria-pressed')",
+  );
+  if (lock.pressed === pressed) {
+    problems.push(`a tap did not toggle the lock (still aria-pressed=${pressed})`);
+  }
+
+  const track = await devtools.evaluate(`(() => {
+    const node = document.querySelector('[data-focus="slider:terse"]');
+    node.scrollIntoView({ block: 'center' });
+    const rect = node.getBoundingClientRect();
+    return { left: rect.left, width: rect.width, y: rect.top + rect.height / 2 };
+  })()`);
+  await drag(
+    { x: track.left + track.width / 2, y: track.y },
+    { x: track.left + track.width * 0.75, y: track.y },
+  );
+  await delay(200);
+  const steered = await devtools.evaluate(`(() => ({
+    value: Number(document.querySelector('[data-focus="slider:terse"]').value),
+    result: document.getElementById('result').textContent,
+  }))()`);
+  if (!(steered.value > 0)) problems.push(`a touch drag left the slider at ${steered.value}`);
+  if (!/^terse \d+t$/.test(steered.result)) {
+    problems.push(`a touch drag did not compile a terse term (result "${steered.result}")`);
+  }
+
+  await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  return { problems, note: "a tap toggles a lock and a drag moves a slider" };
+}
+
+/** Reduced motion must actually stop the transitions the stylesheet declares. */
+async function motionReport() {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+  await waitForLoad(devtools);
+  await delay(500);
+  const normal = await devtools.evaluate(MOTION);
+  await devtools.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  await delay(150);
+  const reduced = await devtools.evaluate(MOTION);
+  await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+
+  const problems = [];
+  if (!reduced.reduce) problems.push("the browser did not apply prefers-reduced-motion");
+  if (reduced.count > 0) {
+    problems.push(
+      `${reduced.count} element(s) still animate: ${reduced.moving.join(", ")}`,
+    );
+  }
+  return {
+    problems,
+    note: `${normal.count} animated element(s) normally, none with reduced motion`,
+  };
+}
+
+/** Forced colours: essential controls stay visible and lock state stays text. */
+async function forcedColorsReport() {
+  await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+  await waitForLoad(devtools);
+  await delay(400);
+  await devtools.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "forced-colors", value: "active" }],
+  });
+  await delay(150);
+  const result = await devtools.evaluate(FORCED);
+  await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+
+  const problems = [];
+  if (!result.forced) problems.push("the browser did not apply forced colors");
+  if (result.invisible.length > 0) {
+    problems.push(`not visible with forced colors: ${result.invisible.join(", ")}`);
+  }
+  if (result.locked === 0 || result.unlocked === 0) {
+    problems.push("the lock state is not readable as text");
+  }
+  if (result.sameColour) problems.push("text and background compute to the same colour");
+  return {
+    problems,
+    note: `${result.locked} locked and ${result.unlocked} unlocked axe(s) keep a text state`,
+  };
+}
+
+async function pass(label, run) {
+  try {
+    const { problems, note } = await run();
+    if (problems.length === 0) {
+      console.log(`ok - ${label}: ${note}`);
+    } else {
+      failures += 1;
+      console.error(`not ok - ${label}`);
+      for (const problem of problems) console.error(`  ${problem}`);
+    }
+  } catch (error) {
+    failures += 1;
+    console.error(`not ok - ${label}\n  ${error.message}`);
+  }
 }
 
 let chrome;
@@ -433,6 +737,14 @@ try {
     console.error("not ok - internal links resolve");
     for (const link of broken) console.error(`  ${link}`);
   }
+
+  for (const route of PAGES) {
+    await pass(`${route} keyboard`, () => keyboardReport(route));
+  }
+  await pass("/app/ touch", touchReport);
+  await pass("/app/ reduced motion", motionReport);
+  await pass("/app/ forced colors", forcedColorsReport);
+
   console.log(`site check: ${steps.length} page loads, ${failures} failing check(s)`);
 } catch (error) {
   failures += 1;
