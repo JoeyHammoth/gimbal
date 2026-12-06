@@ -53,7 +53,11 @@ an RFC and a migration note.
   layout with the authored size, not the enlarged one, deciding the large-text
   allowance, and once more with `:hover`, `:focus` and `:focus-visible` forced on
   every interactive element, so a colour painted only under the pointer is
-  measured and a page with no such rule fails instead of passing for free. It
+  measured and a page with no such rule fails instead of passing for free. Text
+  under a `filter` is measured with the filter applied (grayscale, opacity and
+  brightness; an unknown function fails instead of being skipped), and dark
+  mode is measured again under `prefers-contrast: more` at 400% text in both
+  narrow widths, failing when the palette does not change. It
   downloads the Cockpit's exported `.steer.yaml` and runs
   `gimbal check` on it: once with `--pack` against the demo pack to compare the
   hash, then again after reset and Orthogonalize against the orthogonalized

@@ -50,6 +50,21 @@
   }
 }
 
+/* A reader who asks for more contrast gets the dim labels at full strength. The
+   site check emulates the preference, requires the palette to change, and
+   re-measures dark mode at 400% text in a 320px and a 390px layout. */
+@media (prefers-contrast: more) {
+  :root {
+    --ink-dim: #2b3a34;
+  }
+}
+
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  :root {
+    --ink-dim: #c7d4cf;
+  }
+}
+
 * {
   box-sizing: border-box;
 }

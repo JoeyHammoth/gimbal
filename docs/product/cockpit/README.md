@@ -78,8 +78,12 @@ only a colour.
   dark` makes the browser's own chrome — scrollbars, the prompt textarea, range
   parts, a default button's text colour — follow the same choice. Both palettes
   are checked for WCAG AA text contrast in CI, at normal text, at 400% in two
-  narrow widths with the authored size deciding the ratio, and with hover and
-  focus forced so a colour that exists only under the pointer is measured.
+  narrow widths with the authored size deciding the ratio, with hover and focus
+  forced so a colour that exists only under the pointer is measured, and under
+  `prefers-contrast: more` — which raises `--ink-dim` for a reader who asks for
+  it. The unlocked locks' `filter: grayscale(1) opacity(0.75)` is applied to
+  their text before it is measured; the glyph itself is an emoji painted by the
+  font, so the number is about the button's text colour, not the emoji.
 - **The panel cannot build or load a pack.** It ships with `demoPack()` in
   `packages/cockpit/src/instrument.ts`.
 - **Orthogonalization is a preview.** It changes the panel's copy; nothing is
@@ -90,8 +94,10 @@ only a colour.
   the Pages sub-path, the element ids, a keyboard adjustment and the budget
   refusal. The site check adds a tab order with a visible ring on every stop, a
   skip link that must land focus in `#main`, light- and dark-mode contrast
-  measurements at normal text, at 400% in two narrow widths, and with hover and
-  focus forced on every control, a touch tap and drag on the controls, reduced
+  measurements at normal text, at 400% in two narrow widths, with hover and
+  focus forced on every control, and under `prefers-contrast: more` in dark mode
+  at 400% in both widths, a filtered-colour pass that applies the `filter` on the
+  dimmed locks before measuring them, a touch tap and drag on the controls, reduced
   motion on every page (a planted transition and animation must stop, and the
   panel's own animation has to be named and stop too), forced colours on their
   own and at 400% text, a keyboard-only

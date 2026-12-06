@@ -57,9 +57,13 @@ Rules for pages here:
   painted background in both light and dark mode, and fails under WCAG AA
   (4.5:1, or 3:1 for large text); the same measurement runs at 400% text in both
   a 320px and a 390px layout, judged by the size the page was authored at, so
-  enlarging text cannot relax the ratio; and it runs once more with `:hover`,
+  enlarging text cannot relax the ratio; it runs once more with `:hover`,
   `:focus` and `:focus-visible` forced on every interactive element, because a
-  colour that only appears under the pointer is otherwise never measured; the Cockpit must declare both schemes in
+  colour that only appears under the pointer is otherwise never measured; text
+  under a `filter` is measured with that filter applied (grayscale, opacity and
+  brightness, and an unknown filter fails rather than being ignored); and dark
+  mode is measured again under `prefers-contrast: more` at 400% text in both a
+  320px and a 390px layout, which fails if the palette ignores the preference; the Cockpit must declare both schemes in
   `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
   reduced motion and forced colours, requires every word in the inspector
   readouts to stay whole at 1600px, 1280px, 1024px, 390px and 320px at normal and
