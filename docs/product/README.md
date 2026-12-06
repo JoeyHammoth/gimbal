@@ -44,7 +44,9 @@ Rules for pages here:
   emulated on every page (essential content stays visible, table cells keep
   their borders), including at 400% text in a 320px layout, where a rule that
   hides a control only under both would otherwise slip through; so is
-  `prefers-reduced-motion` (no element may keep a transition). The panel's program blocks must wrap instead of scrolling
+  `prefers-reduced-motion`, after a transition and an animation are planted on
+  `#main`: the stylesheet's opt-out must stop both, and without that planted
+  pair a page with no motion would pass for the wrong reason. The panel's program blocks must wrap instead of scrolling
   sideways, and every page's accessibility tree must expose one main landmark,
   named navigation landmarks and no control without a name. It tabs through
   every page (skip link first, a focus ring on every stop, no trap), repeats
@@ -53,7 +55,9 @@ Rules for pages here:
   the arrow keys and keep focus; then it activates that skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA
-  (4.5:1, or 3:1 for large text); the Cockpit must declare both schemes in
+  (4.5:1, or 3:1 for large text); the same measurement runs at 400% text in a
+  320px layout, judged by the size the page was authored at, so enlarging text
+  cannot relax the ratio; the Cockpit must declare both schemes in
   `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
   reduced motion and forced colours, requires every word in the inspector
   readouts to stay whole at 1600px, 1280px, 1024px, 390px and 320px at normal and
@@ -73,5 +77,5 @@ Rules for pages here:
   workflow runs exactly that against `https://joeyhammoth.github.io/gimbal/`, so
   a deploy that broke a page shows up without a reader finding it, and a failing
   scheduled run opens one issue (or comments on the open one) rather than
-  failing silently. Dispatch it with `force_fail: true` to watch that alert
+  failing silently, and a run that passes closes it again. Dispatch it with `force_fail: true` to watch that alert
   work, since no one wants a real outage to be the first test of it.

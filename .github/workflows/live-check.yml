@@ -73,3 +73,17 @@ jobs:
           else
             gh issue create --title "$title" --body "$body"
           fi
+      # A green run is the only evidence the outage ended, so the issue it
+      # opened must not sit there forever. `success()` is what keeps a failing
+      # run from closing it.
+      - name: Close the alert issue when the check passes
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="live site check is failing"
+          number=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue close "$number" --comment "The live site check passed on $(date -u +%Y-%m-%dT%H:%MZ): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
