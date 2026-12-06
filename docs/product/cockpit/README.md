@@ -89,9 +89,9 @@ only a colour.
   refusal. The site check adds a tab order with a visible ring on every stop, a
   skip link that must land focus in `#main`, light- and dark-mode contrast
   measurements, a touch tap and drag on the controls, reduced motion, forced
-  colours, an inspector readout check that no word breaks at 1280px or 320px at
-  normal or 200% text, and an export round trip: **copy** must put the full
-  program id on the
+  colours, an inspector readout check that no word breaks at 1600px, 1280px,
+  390px or 320px at normal or 200% text, and an export round trip: **copy** must
+  put the full program id on the
   clipboard and say `copy blocked` when the write is rejected, then return to
   `copy`; the download must carry the same id, pass `gimbal check --pack` against
   the demo pack, and report a measured budget under `--mean-norm`. The

@@ -12,7 +12,8 @@
  * must declare both in `color-scheme`. On the Cockpit it taps a lock and drags a
  * slider by touch, emulates reduced motion and
  * forced colours, requires every word in the inspector readouts to stay whole and
- * inside its box at 1280px and 320px at normal and doubled text, and downloads
+ * inside its box at 1600px, 1280px, 390px and 320px at normal and doubled text,
+ * and downloads
  * the exported `.steer.yaml`: once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
@@ -1441,8 +1442,14 @@ try {
   await pass("/app/ touch", touchReport);
   await pass("/app/ reduced motion", motionReport);
   await pass("/app/ forced colors", forcedColorsReport);
-  await pass("/app/ readouts at 1280px", () => readoutReport({ width: 1280, height: 900 }));
-  await pass("/app/ readouts at 320px", () => readoutReport({ width: 320, height: 568 }));
+  for (const [width, height] of [
+    [1600, 1000],
+    [1280, 900],
+    [390, 844],
+    [320, 568],
+  ]) {
+    await pass(`/app/ readouts at ${width}px`, () => readoutReport({ width, height }));
+  }
   await pass("/app/ export", exportReport);
 
   console.log(`site check: ${steps.length} page loads, ${failures} failing check(s)`);
