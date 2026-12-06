@@ -37,5 +37,7 @@ Rules for pages here:
   after `pnpm build && pnpm site`): one `h1` per page, no horizontal overflow at
   1280px, 390px and 320px, no visible control under 24px, no console errors, and
   every internal link resolving; at 1280px and 390px it also doubles the text
-  size and requires no horizontal overflow. Add `--url <base>` to run the same
-  checks against the deployed site.
+  size and requires no horizontal overflow. It tabs through every page (skip
+  link first, a focus ring on every stop, no trap) and, on the Cockpit, taps a
+  lock and drags a slider by touch, then checks reduced motion and forced
+  colours. Add `--url <base>` to run the same checks against the deployed site.

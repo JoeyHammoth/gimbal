@@ -14,9 +14,14 @@ an RFC and a migration note.
   1280px, 390px and 320px and fails CI on a missing or duplicate `h1`, horizontal
   overflow, a visible control under 24px, a console error, or an internal link
   that does not resolve. At 1280px and 390px it also doubles every font size and
-  fails on horizontal overflow at that text size. The Cockpit smoke test also
-  loads the panel at 390×844 and asserts it stacks to one column without
-  overflowing.
+  fails on horizontal overflow at that text size. It tabs through every page and
+  fails if the first stop is not the skip link, if any stop has no focus ring, or
+  if focus does not move. On the Cockpit it taps a lock and drags a slider with
+  touch events, then emulates `prefers-reduced-motion: reduce` (no element may
+  keep a transition) and `forced-colors: active` (controls stay visible and the
+  lock state stays readable as text). Each check was run against a deliberately
+  broken stylesheet to confirm it fails. The Cockpit smoke test also loads the
+  panel at 390×844 and asserts it stacks to one column without overflowing.
 - A product page's command table is generated from `gimbal help`, and CI
   replays every console example on every product page — combined output and exit
   status — so documented behaviour cannot drift from the CLI. `gimbal help` now
