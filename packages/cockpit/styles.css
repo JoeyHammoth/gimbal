@@ -421,7 +421,11 @@ h3 {
 
 .readouts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  /* `em`, not px: text-only zoom doubles this font size too, so at 200% text the
+     three columns stop fitting and auto-fit drops to one before a label or value
+     has to break inside a word. At normal text 6em is 90px, which keeps the
+     three-column layout at 1280px exactly as it was. */
+  grid-template-columns: repeat(auto-fit, minmax(6em, 1fr));
   gap: 0.5rem;
   margin-bottom: 0.6rem;
 }
@@ -491,7 +495,7 @@ h3 {
     font-size: 0.78rem;
   }
   /* Three 88px boxes leave no room for labels or values at 200% text; stack
-     them rather than clip "CLOSEST PAIR" and the numbers. */
+     them rather than break "CLOSEST PAIR" and "expressible" mid-word. */
   .readouts {
     grid-template-columns: minmax(0, 1fr);
   }

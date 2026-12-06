@@ -19,7 +19,9 @@ an RFC and a migration note.
   if focus does not move. On the Cockpit it taps a lock and drags a slider with
   touch events, then emulates `prefers-reduced-motion: reduce` (no element may
   keep a transition) and `forced-colors: active` (controls stay visible and the
-  lock state stays readable as text). It activates the skip link and requires
+  lock state stays readable as text). Every word in the inspector readouts must
+  stay whole, at 1280px and 320px, at normal and doubled text. It activates the
+  skip link and requires
   focus to move into `#main`, and measures every visible text colour against
   its painted background in both light and dark mode against WCAG AA (4.5:1,
   3:1 for large text). It downloads the Cockpit's exported `.steer.yaml` and runs
@@ -92,6 +94,11 @@ an RFC and a migration note.
 - At 200% text on a phone the Cockpit's three inspector readouts stayed in three
   88px columns, so "CLOSEST PAIR" and the numbers were clipped. They stack below
   900px now.
+- At 200% text on a desktop the readouts still sat in three ~90px columns and
+  broke "CLOSEST PAIR" and "expressible" inside words. The grid now sizes its
+  columns in `em`, so at 1280px it drops to one column at that text size and
+  keeps all three at normal size; the site check measures both widths and both
+  text sizes.
 - At 200% text on a 320px screen the landing `h1` now hyphenates
   ("documen-tation") instead of breaking words between arbitrary letters.
 - The Cockpit could export a `.steer.yaml` that `gimbal check` rejected. Two

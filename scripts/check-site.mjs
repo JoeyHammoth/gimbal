@@ -11,7 +11,9 @@
  * its painted background in both light and dark mode on every page; the Cockpit
  * must declare both in `color-scheme`. On the Cockpit it taps a lock and drags a
  * slider by touch, emulates reduced motion and
- * forced colours, and downloads the exported `.steer.yaml`: once to compare its
+ * forced colours, requires every word in the inspector readouts to stay whole and
+ * inside its box at 1280px and 320px at normal and doubled text, and downloads
+ * the exported `.steer.yaml`: once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
  * Orthogonalize against the orthogonalized pack, and that its kappa/collateral
@@ -299,6 +301,53 @@ const ZOOM = [
   "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
   "    offenders: offenders.slice(0, 5),",
   "  };",
+  "})()",
+].join("\n");
+
+// The inspector's three readouts are three columns on wide screens and one on a
+// phone. At 320px with doubled text, three columns leave so little room that
+// "CLOSEST PAIR" and "expressible" break inside a word ("CLOS EST", "expr
+// essi ble"), which a reader has to reassemble. Boxes and text stay exactly
+// where they were, so overflow cannot see this: each word is measured with a
+// Range, and more than one line box means the word was split.
+const READOUTS = [
+  "(() => {",
+  "  const nodes = [...document.querySelectorAll('body *')];",
+  "  // The caller measures at normal size first, then doubles on the same page.",
+  "  const zoom = window.__readoutZoom === 1 ? 1 : 2;",
+  "  const sizes = nodes.map((node) => parseFloat(getComputedStyle(node).fontSize));",
+  "  if (zoom === 2) nodes.forEach((node, index) => { node.style.fontSize = sizes[index] * 2 + 'px'; });",
+  "  const boxes = [...document.querySelectorAll('.readout')];",
+  "  const escapes = [];",
+  "  const splits = [];",
+  "  for (const readout of boxes) {",
+  "    const box = readout.getBoundingClientRect();",
+  "    if (box.width === 0) continue;",
+  "    const style = getComputedStyle(readout);",
+  "    const left = box.left + parseFloat(style.paddingLeft) - 1;",
+  "    const right = box.right - parseFloat(style.paddingRight) + 1;",
+  "    const name = (readout.querySelector('.label').textContent || '').trim();",
+  "    for (const child of [readout.querySelector('.label'), readout.querySelector('code')]) {",
+  "      if (child === null) continue;",
+  "      const rect = child.getBoundingClientRect();",
+  "      if (rect.width > 2 && (rect.left < left || rect.right > right)) {",
+  "        const text = (child.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 24);",
+  "        escapes.push(text + ' (' + Math.round(rect.width) + 'px in ' + Math.round(box.width) + 'px)');",
+  "      }",
+  "      const walker = document.createTreeWalker(child, NodeFilter.SHOW_TEXT);",
+  "      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {",
+  "        for (const match of node.textContent.matchAll(/[^\\s]+/g)) {",
+  "          if (match[0].length < 2) continue;",
+  "          const range = document.createRange();",
+  "          range.setStart(node, match.index);",
+  "          range.setEnd(node, match.index + match[0].length);",
+  "          const lines = range.getClientRects().length;",
+  "          if (lines > 1) splits.push(match[0] + ' in \"' + name + '\" over ' + lines + ' lines');",
+  "        }",
+  "      }",
+  "    }",
+  "  }",
+  "  return { count: boxes.length, width: window.innerWidth, escapes: escapes.slice(0, 5), splits: splits.slice(0, 6) };",
   "})()",
 ].join("\n");
 
@@ -852,6 +901,53 @@ async function forcedColorsReport() {
   };
 }
 
+/**
+ * No inspector readout may break a word in the middle or push a label or value
+ * out of its box, at the reader's own text size or at double it. The grid drops
+ * to fewer columns as the text grows, which is what makes this hold; this
+ * measures it rather than trusting the stylesheet.
+ *
+ * The viewport is emulated as desktop on purpose: mobile emulation auto-fits a
+ * doubled-text layout at 320px, which widens the layout viewport past the
+ * breakpoint and would measure the fit instead of the phone.
+ */
+async function readoutReport({ width, height }) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  devtools.reset();
+  await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+  await waitForLoad(devtools);
+  await delay(400);
+
+  const normal = await devtools.evaluate(`window.__readoutZoom = 1; ${READOUTS}`);
+  const doubled = await devtools.evaluate(`window.__readoutZoom = 2; ${READOUTS}`);
+
+  const problems = [];
+  if (Math.abs(doubled.width - width) > 1) {
+    problems.push(`the layout viewport is ${doubled.width}px, not ${width}px`);
+  }
+  if (doubled.count !== 3) problems.push(`${doubled.count} readout boxes, expected 3`);
+  for (const [size, result] of [
+    ["", normal],
+    [" at 200% text", doubled],
+  ]) {
+    if (result.escapes.length > 0) {
+      problems.push(`text leaves its readout${size}: ${result.escapes.join(", ")}`);
+    }
+    if (result.splits.length > 0) {
+      problems.push(`words break inside the readouts${size}: ${result.splits.join(", ")}`);
+    }
+  }
+  return {
+    problems,
+    note: `${doubled.count} readout(s) keep every word whole at normal and 200% text`,
+  };
+}
+
 /** Write the panel's demo pack as JSON so `gimbal check --pack` can compare it. */
 async function demoPackFile(directory) {
   const instrument = await import(
@@ -1345,6 +1441,8 @@ try {
   await pass("/app/ touch", touchReport);
   await pass("/app/ reduced motion", motionReport);
   await pass("/app/ forced colors", forcedColorsReport);
+  await pass("/app/ readouts at 1280px", () => readoutReport({ width: 1280, height: 900 }));
+  await pass("/app/ readouts at 320px", () => readoutReport({ width: 320, height: 568 }));
   await pass("/app/ export", exportReport);
 
   console.log(`site check: ${steps.length} page loads, ${failures} failing check(s)`);
