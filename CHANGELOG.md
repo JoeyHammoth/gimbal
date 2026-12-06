@@ -37,7 +37,8 @@ an RFC and a migration note.
   is emulated on every page after a transition and an animation are planted on
   `#main`: both must run without the preference and stop with it, so the pass
   means the stylesheet's opt-out reached them, not that the page happened to be
-  still. On the Cockpit
+  still. The panel's own animated element is named in the result, and a
+  regression that lets only it keep moving says so by name. On the Cockpit
   it taps a lock and drags a slider with touch events, and `forced-colors:
   active` keeps the controls visible and the lock state readable as text. Every word in the inspector readouts must
   stay whole at 1600px, 1280px, 1024px, 390px and 320px, at normal and doubled
@@ -48,8 +49,11 @@ an RFC and a migration note.
   activates the skip link and requires
   focus to move into `#main`, and measures every visible text colour against
   its painted background in both light and dark mode against WCAG AA (4.5:1,
-  3:1 for large text), then repeats that at 400% text in a 320px layout with the
-  authored size, not the enlarged one, deciding the large-text allowance. It
+  3:1 for large text), then repeats that at 400% text in a 320px and a 390px
+  layout with the authored size, not the enlarged one, deciding the large-text
+  allowance, and once more with `:hover`, `:focus` and `:focus-visible` forced on
+  every interactive element, so a colour painted only under the pointer is
+  measured and a page with no such rule fails instead of passing for free. It
   downloads the Cockpit's exported `.steer.yaml` and runs
   `gimbal check` on it: once with `--pack` against the demo pack to compare the
   hash, then again after reset and Orthogonalize against the orthogonalized

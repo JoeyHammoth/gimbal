@@ -15,7 +15,8 @@
  * focus), activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
  * its painted background in both light and dark mode on every page, at normal
- * text and again at 400% text in a 320px layout; the Cockpit
+ * text, again at 400% text in a 320px and a 390px layout, and again with
+ * `:hover`, `:focus` and `:focus-visible` forced on every interactive element; the Cockpit
  * must declare both in `color-scheme`, and emulates `prefers-reduced-motion` on
  * every page after planting a transition and an animation on `#main` (both must
  * stop, and no element may keep either). On the Cockpit it taps a lock
@@ -468,7 +469,7 @@ const MOTION = [
   "    reduce: matchMedia('(prefers-reduced-motion: reduce)').matches,",
   "    count: moving.length,",
   "    planted: moving.filter((name) => name.includes('motion-probe')).length,",
-  "    moving: moving.slice(0, 5),",
+  "    moving: moving.slice(0, 8),",
   "  };",
   "})()",
 ].join("\n");
@@ -973,13 +974,21 @@ async function skipReport(route) {
 
 /**
  * One scheme: every visible text colour meets WCAG AA on its painted background.
- * `factor: 4` repeats that at 400% text in a 320px layout, where the narrow
- * rules can paint a different background behind the same tokens.
+ * `factor: 4` repeats that at 400% text in a narrow layout, where the rules that
+ * only apply below a breakpoint can paint a different background behind the same
+ * tokens; `width` picks that layout, because 320px and 390px stack differently.
  */
-async function contrastReport(route, { scheme = "dark", requireScheme = false, factor = 1 } = {}) {
+async function contrastReport(
+  route,
+  { scheme = "dark", requireScheme = false, factor = 1, width = 320 } = {},
+) {
+  const viewport =
+    factor > 1
+      ? { width, height: width === 390 ? 844 : 568 }
+      : { width: 1280, height: 900 };
   await devtools.send("Emulation.setDeviceMetricsOverride", {
-    width: factor > 1 ? 320 : 1280,
-    height: factor > 1 ? 568 : 900,
+    width: viewport.width,
+    height: viewport.height,
     deviceScaleFactor: 1,
     mobile: false,
   });
@@ -1014,10 +1023,96 @@ async function contrastReport(route, { scheme = "dark", requireScheme = false, f
       problems,
       note:
         `${result.samples} text colours checked in ${scheme} mode` +
-        `${factor > 1 ? ` at ${factor * 100}% text in a 320px layout` : ""}, ` +
+        `${factor > 1 ? ` at ${factor * 100}% text in a ${viewport.width}px layout` : ""}, ` +
         `worst ${result.worst}:1`,
     };
   } finally {
+    await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+  }
+}
+
+// The same nodes in the same order, as the colours that painting them would use.
+// Comparing this before and after the forced states keeps the check from passing
+// on a page where nothing changes under the pointer.
+const HOVER_COLOURS = `(() => {
+  const nodes = [...document.querySelectorAll(
+    'a[href], button, input, select, textarea, [tabindex]',
+  )];
+  return nodes.map((node) => {
+    const style = getComputedStyle(node);
+    return style.color + ' on ' + style.backgroundColor;
+  });
+})()`;
+
+/**
+ * Hover and focus colours exist only while the pointer or keyboard is there, so
+ * the ordinary contrast pass never sees them. Chrome is asked to force
+ * `:hover`, `:focus` and `:focus-visible` on every interactive element at once,
+ * and the page is measured again: a menu label that turns pale only under the
+ * pointer would otherwise ship unchecked. The probe also proves the forced
+ * states changed something, so a page with no such rule cannot pass for free.
+ */
+async function hoverContrastReport(route, { scheme = "dark" } = {}) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await devtools.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: scheme }],
+  });
+  let nodeIds = [];
+  try {
+    devtools.reset();
+    await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+    await waitForLoad(devtools);
+    await delay(300);
+    const before = await devtools.evaluate(HOVER_COLOURS);
+    await devtools.send("DOM.enable");
+    await devtools.send("CSS.enable");
+    const { root } = await devtools.send("DOM.getDocument", { depth: 0 });
+    ({ nodeIds } = await devtools.send("DOM.querySelectorAll", {
+      nodeId: root.nodeId,
+      selector: "a[href], button, input, select, textarea, [tabindex]",
+    }));
+    for (const nodeId of nodeIds) {
+      await devtools.send("CSS.forcePseudoState", {
+        nodeId,
+        forcedPseudoClasses: ["hover", "focus", "focus-visible"],
+      });
+    }
+    await delay(150);
+    const after = await devtools.evaluate(HOVER_COLOURS);
+    const result = await devtools.evaluate(CONTRAST);
+
+    const problems = [];
+    if (result.prefers !== scheme) {
+      problems.push(`the browser did not apply prefers-color-scheme: ${scheme}`);
+    }
+    if (after.length === 0) problems.push("no interactive element to hover");
+    const changed = after.filter((value, index) => value !== before[index]).length;
+    if (after.length > 0 && changed === 0) {
+      problems.push(`no interactive element changes colour on hover or focus in ${scheme} mode`);
+    }
+    for (const failure of result.failures) {
+      problems.push(
+        `${failure.ratio}:1 (needs ${failure.required}:1, ${failure.size}px) ` +
+          `${failure.label} \"${failure.text}\"`,
+      );
+    }
+    return {
+      problems,
+      note:
+        `${changed} of ${after.length} interactive element(s) change colour under the pointer; ` +
+        `${result.samples} text colours checked in ${scheme} mode, worst ${result.worst}:1`,
+    };
+  } finally {
+    for (const nodeId of nodeIds) {
+      await devtools
+        .send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] })
+        .catch(() => {});
+    }
     await devtools.send("Emulation.setEmulatedMedia", { features: [] });
   }
 }
@@ -1132,11 +1227,20 @@ async function motionReport(route) {
       `${reduced.count} element(s) still animate: ${reduced.moving.join(", ")}`,
     );
   }
+  // Name the page's own motion, not just count it: the planted probe shows the
+  // opt-out reaches *something*, but only the named element shows it reaches the
+  // panel's real animation too.
+  const own = normal.moving.filter((name) => !name.includes("motion-probe"));
+  const survivors = own.filter((name) => reduced.moving.includes(name));
+  if (survivors.length > 0) {
+    problems.push(`still animating with reduced motion: ${survivors.join(", ")}`);
+  }
   return {
     problems,
     note:
-      `${Math.max(0, normal.count - normal.planted)} element(s) animate normally; ` +
-      "the planted transition and animation stop with reduced motion",
+      own.length === 0
+        ? "only the planted probe animates, and it stops with reduced motion"
+        : `the planted probe stops with reduced motion, ${own.length === 1 ? "as does" : "as do"} ${own.join(", ")}`,
   };
 }
 
@@ -2076,11 +2180,22 @@ try {
   }
   // Doubling text would otherwise relax every ratio to the 3:1 large-text
   // allowance; this pass keeps the authored size as the yardstick and also
-  // measures the backgrounds the narrow layout paints.
+  // measures the backgrounds the narrow layout paints. 320px and 390px stack
+  // differently, so both are measured.
   for (const route of PAGES) {
     for (const scheme of ["light", "dark"]) {
       await pass(`${route} ${scheme} contrast at 400% text in a 320px layout`, () =>
         contrastReport(route, { scheme, factor: 4 }));
+      await pass(`${route} ${scheme} contrast at 400% text in a 390px layout`, () =>
+        contrastReport(route, { scheme, factor: 4, width: 390 }));
+    }
+  }
+  // A hover or focus colour is painted only while the pointer or keyboard is
+  // there, so the passes above never measure it.
+  for (const route of PAGES) {
+    for (const scheme of ["light", "dark"]) {
+      await pass(`${route} ${scheme} hover and focus contrast`, () =>
+        hoverContrastReport(route, { scheme }));
     }
   }
   await pass("/app/ touch", touchReport);
