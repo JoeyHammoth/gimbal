@@ -113,6 +113,10 @@ h3 {
 }
 
 .bar-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 0.35rem;
   color: var(--accent);
   text-decoration: none;
   font-size: 0.8rem;
@@ -213,12 +217,17 @@ h3 {
 }
 
 .lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   background: none;
   border: 1px solid transparent;
   border-radius: 4px;
   font-size: 0.8rem;
   cursor: pointer;
-  padding: 0 0.2rem;
+  padding: 0;
   filter: grayscale(1) opacity(0.55);
 }
 .lock.on {
@@ -234,9 +243,11 @@ h3 {
 .slider {
   width: 100%;
   appearance: none;
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #24312f, #37514b 50%, #24312f);
+  /* A 24px target around the 4px track: the box is 24px tall, the painted
+     gradient stays a 4px stripe down the middle, and the thumb centres on it. */
+  height: 24px;
+  padding: 10px 0;
+  background: linear-gradient(90deg, #24312f, #37514b 50%, #24312f) center / 100% 4px no-repeat;
   accent-color: var(--accent);
 }
 .slider::-webkit-slider-thumb {

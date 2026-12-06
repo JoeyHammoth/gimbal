@@ -10,6 +10,11 @@ an RFC and a migration note.
 
 ### Added
 
+- `node scripts/check-site.mjs` loads every published page in headless Chrome at
+  1280px and 390px and fails CI on a missing or duplicate `h1`, horizontal
+  overflow, a console error, or an internal link that does not resolve. The
+  Cockpit smoke test also loads the panel at 390×844 and asserts it stacks to
+  one column without overflowing.
 - A product page's command table is generated from `gimbal help`, and CI
   replays every console example on every product page — combined output and exit
   status — so documented behaviour cannot drift from the CLI. `gimbal help` now
@@ -62,6 +67,9 @@ an RFC and a migration note.
 
 ### Fixed
 
+- Controls that measured under 24px now meet that target: the Cockpit's lock
+  buttons, its `docs` link, and its sliders (whose box is 24px tall with the
+  track still painted 4px), plus the site's brand and masthead links.
 - The Cockpit demo's visible title is now its `h1`, so the panel has one page
   heading instead of starting at `h2`; the bar looks the same, and the browser
   smoke test asserts the heading.
