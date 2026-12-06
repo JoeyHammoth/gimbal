@@ -6,10 +6,13 @@
  * this check covers what a reader gets on all four pages: exactly one `h1`, no
  * horizontal overflow at a desktop and a phone width, no console errors, and
  * every internal link resolving. It also tabs through every page (a skip link
- * first, a visible ring on every stop, no trap) and, on the Cockpit, taps a lock
- * and drags a slider by touch, then emulates reduced motion and forced colours.
- * It serves `site/` itself, the same tree the builder produces, so it needs
- * `pnpm build && pnpm site` first.
+ * first, a visible ring on every stop, no trap), activates the skip link and
+ * requires focus to land inside `#main`, and measures every text colour against
+ * its painted background with `prefers-color-scheme: dark`. On the Cockpit it
+ * taps a lock and drags a slider by touch, emulates reduced motion and forced
+ * colours, and downloads the exported `.steer.yaml`, which `gimbal check` must
+ * accept. It serves `site/` itself, the same tree the builder produces, so it
+ * needs `pnpm build && pnpm site` first.
  *
  * No npm dependency: it speaks the DevTools protocol directly and uses Node's
  * built-in WebSocket (Node 22 has it; Node 20 needs the flag, so the script
@@ -19,7 +22,7 @@
  *   node scripts/check-site.mjs --url https://example.com/base/  check a deployed site
  */
 import { spawn, spawnSync } from "node:child_process";
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -363,6 +366,94 @@ const FORCED = [
   "})()",
 ].join("\n");
 
+// Dark mode swaps the palette, so every text colour has to be measured against
+// the background actually behind it, not against the token list by eye.
+const CONTRAST = `(() => {
+  const parse = (value) => {
+    const match = /^rgba?\\(([^)]+)\\)$/.exec(value);
+    if (match === null) return null;
+    const parts = match[1].split(/[, /]+/).filter((part) => part !== '').map(Number);
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+  };
+  const blend = (top, bottom) => ({
+    r: top.r * top.a + bottom.r * (1 - top.a),
+    g: top.g * top.a + bottom.g * (1 - top.a),
+    b: top.b * top.a + bottom.b * (1 - top.a),
+    a: 1,
+  });
+  const luminance = (colour) => {
+    const channel = (value) => {
+      const ratio = value / 255;
+      return ratio <= 0.04045 ? ratio / 12.92 : Math.pow((ratio + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(colour.r) + 0.7152 * channel(colour.g) + 0.0722 * channel(colour.b);
+  };
+  const ratioOf = (one, other) => {
+    const a = luminance(one);
+    const b = luminance(other);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+  // Walk up to the first opaque paint, then composite back down, so a partly
+  // transparent ancestor contributes its real colour rather than being skipped.
+  const backgroundOf = (node) => {
+    const layers = [];
+    for (let current = node; current !== null; current = current.parentElement) {
+      const style = getComputedStyle(current);
+      if (style.backgroundImage !== 'none') return null;
+      const colour = parse(style.backgroundColor);
+      if (colour === null || colour.a === 0) continue;
+      layers.push(colour);
+      if (colour.a >= 1) break;
+    }
+    let base = { r: 255, g: 255, b: 255, a: 1 };
+    for (let index = layers.length - 1; index >= 0; index -= 1) base = blend(layers[index], base);
+    return base;
+  };
+  const seen = new Set();
+  const failures = [];
+  let samples = 0;
+  let worst = 99;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode.parentElement;
+    if (node === null || node === document.body || seen.has(node)) continue;
+    if (walker.currentNode.textContent.trim() === '') continue;
+    seen.add(node);
+    if (node.closest('.skip') !== null) continue;
+    const style = getComputedStyle(node);
+    if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') continue;
+    const rect = node.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) continue;
+    const background = backgroundOf(node);
+    const foreground = parse(style.color);
+    if (background === null || foreground === null || foreground.a === 0) continue;
+    const text = foreground.a < 1 ? blend(foreground, background) : foreground;
+    const size = parseFloat(style.fontSize);
+    const weight = Number(style.fontWeight);
+    const large = size >= 24 || (size >= 18.66 && weight >= 700);
+    const required = large ? 3 : 4.5;
+    const ratio = ratioOf(text, background);
+    samples += 1;
+    worst = Math.min(worst, ratio);
+    if (ratio + 0.005 < required) {
+      failures.push({
+        ratio: Math.round(ratio * 100) / 100,
+        required,
+        size: Math.round(size),
+        label: node.tagName.toLowerCase() + '.' + (typeof node.className === 'string' ? node.className : ''),
+        text: walker.currentNode.textContent.replace(/\\s+/g, ' ').trim().slice(0, 30),
+      });
+    }
+  }
+  failures.sort((one, other) => one.ratio - other.ratio);
+  return {
+    dark: matchMedia('(prefers-color-scheme: dark)').matches,
+    samples,
+    worst: Math.round(worst * 100) / 100,
+    failures: failures.slice(0, 5),
+  };
+})()`;
+
 const PROBE = [
   "(() => {",
   "  const labels = new Set(['a', 'button', 'input', 'select', 'textarea']);",
@@ -410,6 +501,25 @@ async function waitFor(expression, predicate, label, timeoutMs = 10000) {
     await delay(100);
   }
   throw new Error(`timed out waiting for ${label} (last value: ${JSON.stringify(last)})`);
+}
+
+async function pressEnter() {
+  await devtools.send("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Enter",
+    code: "Enter",
+    text: "\r",
+    unmodifiedText: "\r",
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  });
+  await devtools.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  });
 }
 
 async function pressTab() {
@@ -476,6 +586,112 @@ async function keyboardReport(route) {
     problems.push(`first tab stop is ${stops[0].tag}.${stops[0].cls || "-"}, not the skip link`);
   }
   return { problems, note: `${stops.length} stops, every stop shows a focus ring` };
+}
+
+/** The skip link must move focus into `#main`, not merely change the hash. */
+async function skipReport(route) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  devtools.reset();
+  await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+  await waitForLoad(devtools);
+  await devtools.send("Page.bringToFront");
+  await delay(250);
+
+  await pressTab();
+  await delay(60);
+  const first = await devtools.evaluate(FOCUS);
+  if (!/(^|\s)skip(\s|$)/.test(first.cls)) {
+    return {
+      problems: [`the first tab stop is ${first.tag}.${first.cls || "-"}, not the skip link`],
+      note: "",
+    };
+  }
+
+  await pressEnter();
+  await delay(300);
+  const landed = await devtools.evaluate(`(() => {
+    const main = document.getElementById('main');
+    const active = document.activeElement;
+    return {
+      hash: location.hash,
+      mainExists: main !== null,
+      tag: active === null ? '' : active.tagName.toLowerCase(),
+      cls: active !== null && typeof active.className === 'string' ? active.className : '',
+      inMain: main !== null && active !== null && main.contains(active) && active !== document.body,
+    };
+  })()`);
+
+  const problems = [];
+  if (!landed.mainExists) problems.push("the page has no #main target");
+  if (landed.hash !== "#main") {
+    problems.push(`activating the skip link left location.hash at \"${landed.hash}\"`);
+  }
+  let inMain = landed.inMain;
+  let reached = `${landed.tag}.${landed.cls || "-"}`;
+  if (!inMain) {
+    // Chrome leaves activeElement on the body after a fragment jump to a
+    // non-focusable element; the next Tab must then start inside #main.
+    await pressTab();
+    await delay(60);
+    const after = await devtools.evaluate(`(() => {
+      const main = document.getElementById('main');
+      const active = document.activeElement;
+      return {
+        tag: active === null ? '' : active.tagName.toLowerCase(),
+        cls: active !== null && typeof active.className === 'string' ? active.className : '',
+        inMain: main !== null && active !== null && main.contains(active),
+      };
+    })()`);
+    inMain = after.inMain;
+    reached = `${after.tag}.${after.cls || "-"}`;
+  }
+  if (!inMain) {
+    problems.push(`focus stayed outside #main (${reached}) after activating the skip link`);
+  }
+  return {
+    problems,
+    note: `Enter on the skip link moves focus into #main (${reached})`,
+  };
+}
+
+/** Dark mode: every visible text colour meets WCAG AA on its painted background. */
+async function darkContrastReport(route) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await devtools.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: "dark" }],
+  });
+  try {
+    devtools.reset();
+    await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+    await waitForLoad(devtools);
+    await delay(300);
+    const result = await devtools.evaluate(CONTRAST);
+
+    const problems = [];
+    if (!result.dark) problems.push("the browser did not apply prefers-color-scheme: dark");
+    for (const failure of result.failures) {
+      problems.push(
+        `${failure.ratio}:1 (needs ${failure.required}:1, ${failure.size}px) ` +
+          `${failure.label} \"${failure.text}\"`,
+      );
+    }
+    return {
+      problems,
+      note: `${result.samples} text colours checked, worst ${result.worst}:1`,
+    };
+  } finally {
+    await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+  }
 }
 
 async function tap(x, y) {
@@ -615,6 +831,120 @@ async function forcedColorsReport() {
   };
 }
 
+/** The export must be a real download that `gimbal check` accepts. */
+async function exportReport() {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  const downloadDir = await mkdtemp(path.join(tmpdir(), "gimbal-export-"));
+  try {
+    try {
+      await devtools.send("Browser.setDownloadBehavior", {
+        behavior: "allow",
+        downloadPath: downloadDir,
+        eventsEnabled: true,
+      });
+    } catch {
+      await devtools.send("Page.setDownloadBehavior", {
+        behavior: "allow",
+        downloadPath: downloadDir,
+      });
+    }
+    devtools.reset();
+    await devtools.send("Page.navigate", { url: `${siteBase}/app/` });
+    await waitForLoad(devtools);
+    await waitFor(
+      "document.querySelectorAll('#axes .axis').length",
+      (count) => count === 6,
+      "the Cockpit axes to render",
+    );
+
+    const clickAt = async (selector, fraction = 0.5) => {
+      const box = await devtools.evaluate(`(() => {
+        const node = document.querySelector('${selector}');
+        node.scrollIntoView({ block: 'center' });
+        const rect = node.getBoundingClientRect();
+        return { left: rect.left, width: rect.width, x: rect.left + rect.width * ${fraction}, y: rect.top + rect.height / 2 };
+      })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await devtools.send("Input.dispatchMouseEvent", {
+          type,
+          x: box.x,
+          y: box.y,
+          button: "left",
+          clickCount: 1,
+        });
+      }
+    };
+
+    const problems = [];
+    // Steer first: the panel refuses to export an empty program, and this is
+    // the state a user exports from.
+    await clickAt('[data-focus="slider:terse"]', 0.75);
+    await delay(200);
+    const steered = await devtools.evaluate(
+      "Number(document.querySelector('[data-focus=\"slider:terse\"]').value)",
+    );
+    if (!(steered > 0)) problems.push(`steering the slider left it at ${steered}`);
+
+    await clickAt("#export");
+    let file;
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const names = await readdir(downloadDir).catch(() => []);
+      const done = names.filter((name) => name.endsWith(".steer.yaml"));
+      if (done.length > 0) {
+        file = path.join(downloadDir, done[0]);
+        break;
+      }
+      await delay(100);
+    }
+    if (file === undefined) {
+      problems.push("clicking Export wrote no .steer.yaml download");
+      return { problems, note: "" };
+    }
+    if (path.basename(file) !== "review-bot.steer.yaml") {
+      problems.push(`the download is named ${path.basename(file)}`);
+    }
+
+    const cli = path.join(root, "packages", "cli", "bin", "gimbal.mjs");
+    const check = spawnSync(process.execPath, [cli, "check", file, "--json"], {
+      encoding: "utf8",
+    });
+    if (check.error !== undefined) {
+      problems.push(`could not run gimbal check: ${check.error.message}`);
+    } else if (check.status !== 0) {
+      problems.push(
+        `gimbal check exited ${check.status}: ${`${check.stdout}${check.stderr}`.trim().slice(0, 200)}`,
+      );
+    } else {
+      let parsed;
+      try {
+        parsed = JSON.parse(check.stdout);
+      } catch {
+        problems.push(`gimbal check --json printed non-JSON: ${check.stdout.trim().slice(0, 120)}`);
+      }
+      if (parsed !== undefined) {
+        if (parsed.pass !== true) problems.push("the exported program does not pass");
+        if (!(parsed.terms >= 1)) problems.push(`the exported program has ${parsed.terms} term(s)`);
+        if (!Array.isArray(parsed.locks) || parsed.locks.length === 0) {
+          problems.push("the exported program carries no locks");
+        }
+      }
+    }
+
+    return {
+      problems,
+      note: `${path.basename(file)} downloaded with ${steered}σ and accepted by gimbal check`,
+    };
+  } finally {
+    await rm(downloadDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function pass(label, run) {
   try {
     const { problems, note } = await run();
@@ -740,10 +1070,15 @@ try {
 
   for (const route of PAGES) {
     await pass(`${route} keyboard`, () => keyboardReport(route));
+    await pass(`${route} skip link`, () => skipReport(route));
+  }
+  for (const route of ["/", "/cli/", "/cockpit/"]) {
+    await pass(`${route} dark contrast`, () => darkContrastReport(route));
   }
   await pass("/app/ touch", touchReport);
   await pass("/app/ reduced motion", motionReport);
   await pass("/app/ forced colors", forcedColorsReport);
+  await pass("/app/ export", exportReport);
 
   console.log(`site check: ${steps.length} page loads, ${failures} failing check(s)`);
 } catch (error) {

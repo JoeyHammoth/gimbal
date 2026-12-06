@@ -57,6 +57,7 @@ const elements = {
   prompt: element<HTMLTextAreaElement>("prompt"),
   result: element<HTMLElement>("result"),
   note: element<HTMLElement>("note"),
+  export: element<HTMLButtonElement>("export"),
 };
 
 function renderAxes(): void {
@@ -182,6 +183,9 @@ function render(): void {
     state.pack.axes.length > 1 ? `${report.minAngleDeg.toFixed(1)}°` : "—";
 
   const program = programFromPanel(state);
+  // An empty program serializes to `terms: []`, which `gimbal check` rejects.
+  // Refuse the export instead of writing a file the CLI cannot read.
+  elements.export.disabled = program.terms.length === 0;
   const budget = budgetOf(program, state.pack, { meanNorm: 1, maxBudgetFrac: 1.5 });
   const used = Math.min(1, budget.fracUsed ?? 0);
   elements.budgetBar.style.width = `${(used * 100).toFixed(1)}%`;
@@ -237,11 +241,17 @@ function bindControls(): void {
 
   element<HTMLButtonElement>("export").addEventListener("click", () => {
     const program = programFromPanel(state);
+    if (program.terms.length === 0) {
+      elements.note.textContent = "nothing to export: move a coefficient first";
+      return;
+    }
     const file = {
       ...emptySteerFile(packHash(state.pack)),
       terms: program.terms,
-      order: state.order,
-      locks: [...state.locks],
+      // The file is the compiled program, not the raw panel state: `check`
+      // drops a lock that is missing from `order`.
+      order: program.order,
+      locks: program.locks,
       metric: program.metric,
       targets: null,
       verify: null,

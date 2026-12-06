@@ -296,6 +296,12 @@ h3 {
 .button:hover {
   background: #173d33;
 }
+.button:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink-dim);
+  cursor: not-allowed;
+}
 .button.ghost {
   background: transparent;
   border-color: var(--line);

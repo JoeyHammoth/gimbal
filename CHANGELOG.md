@@ -19,9 +19,13 @@ an RFC and a migration note.
   if focus does not move. On the Cockpit it taps a lock and drags a slider with
   touch events, then emulates `prefers-reduced-motion: reduce` (no element may
   keep a transition) and `forced-colors: active` (controls stay visible and the
-  lock state stays readable as text). Each check was run against a deliberately
-  broken stylesheet to confirm it fails. The Cockpit smoke test also loads the
-  panel at 390×844 and asserts it stacks to one column without overflowing.
+  lock state stays readable as text). It activates the skip link and requires
+  focus to move into `#main`, measures every visible text colour against its
+  painted background in dark mode against WCAG AA (4.5:1, 3:1 for large text),
+  and downloads the Cockpit's exported `.steer.yaml` and runs `gimbal check` on
+  it. Each check was run against a deliberately broken build to confirm it fails.
+  The Cockpit smoke test also loads the panel at 390×844 and asserts it stacks
+  to one column without overflowing.
 - A product page's command table is generated from `gimbal help`, and CI
   replays every console example on every product page — combined output and exit
   status — so documented behaviour cannot drift from the CLI. `gimbal help` now
@@ -74,6 +78,12 @@ an RFC and a migration note.
 
 ### Fixed
 
+- The Cockpit could export a `.steer.yaml` that `gimbal check` rejected. Two
+  causes: an untouched panel wrote `terms: []`, and a lock the panel showed as
+  on was dropped because its axis was missing from `order`. Export is now
+  disabled until a coefficient moves, the panel orders every locked axis, and
+  the downloaded file is the compiled program. A cockpit test covers the lock
+  ordering and the site check downloads and checks the file.
 - At 200% text size the site no longer scrolls sideways: long inline code and
   URLs in prose break, the landing `h1` may break "documentation", and the
   Cockpit's readout values and labels wrap inside their boxes instead of widening
