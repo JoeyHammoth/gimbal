@@ -90,12 +90,13 @@ only a colour.
   skip link that must land focus in `#main`, light- and dark-mode contrast
   measurements, a touch tap and drag on the controls, reduced motion, forced
   colours, and an export round trip: **copy** must put the full program id on the
-  clipboard and say `copy blocked` when the write is rejected; the download must
-  carry the same id, pass `gimbal check --pack` against the demo pack, and report
-  a measured budget under `--mean-norm`. The Orthogonalize note must keep its κ
-  and collateral numbers until the next change, those numbers must equal
-  `gimbal axes ortho`'s, and a second export after reset and Orthogonalize must
-  match the orthogonalized pack's hash and report its own measured budget.
+  clipboard and say `copy blocked` when the write is rejected, then return to
+  `copy`; the download must carry the same id, pass `gimbal check --pack` against
+  the demo pack, and report a measured budget under `--mean-norm`. The
+  Orthogonalize note must keep its κ and collateral numbers until the next
+  change, those numbers must equal `gimbal axes ortho`'s in both modes, and a
+  second export after reset and Orthogonalize must match the orthogonalized
+  pack's hash and report its own measured budget.
   Neither test judges how the panel looks.
 
 The command line that produces and checks the same programs is documented in the

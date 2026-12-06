@@ -490,6 +490,11 @@ h3 {
   #program-id {
     font-size: 0.78rem;
   }
+  /* Three 88px boxes leave no room for labels or values at 200% text; stack
+     them rather than clip "CLOSEST PAIR" and the numbers. */
+  .readouts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

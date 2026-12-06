@@ -28,8 +28,9 @@ an RFC and a migration note.
   pack. The first export must carry the panel's full program id and report a
   measured budget under `--mean-norm 1`; **copy** must put that id on the
   clipboard and say `copy blocked` when the write is rejected; the second export
-  must report its own budget; and the Orthogonalize note's kappa and collateral
-  must equal `gimbal axes ortho`'s. No page may leave literal Markdown backticks
+  must report its own budget; the Orthogonalize note's kappa and collateral must
+  equal `gimbal axes ortho`'s in both `modified-gs` and `lowdin`; and the copy
+  label must return to `copy` after its timeout. No page may leave literal Markdown backticks
   in prose outside code. Each check was run against a deliberately broken build
   to confirm it fails.
   The Cockpit smoke test also loads the panel at 390×844 and asserts it stacks
@@ -88,6 +89,9 @@ an RFC and a migration note.
 
 - The landing page's CLI card printed literal backticks around `gimbal`; the
   blurb now renders it as code, and the site check fails on backticks in prose.
+- At 200% text on a phone the Cockpit's three inspector readouts stayed in three
+  88px columns, so "CLOSEST PAIR" and the numbers were clipped. They stack below
+  900px now.
 - At 200% text on a 320px screen the landing `h1` now hyphenates
   ("documen-tation") instead of breaking words between arbitrary letters.
 - The Cockpit could export a `.steer.yaml` that `gimbal check` rejected. Two
