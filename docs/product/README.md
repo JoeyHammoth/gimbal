@@ -44,7 +44,8 @@ Rules for pages here:
   (4.5:1, or 3:1 for large text); the Cockpit must declare both schemes in
   `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
   reduced motion and forced colours, requires every word in the inspector
-  readouts to stay whole at 1280px and 320px at normal and 200% text, and
+  readouts to stay whole at 1600px, 1280px, 390px and 320px at normal and 200%
+  text, and
   validates the exported `.steer.yaml`:
   the copy button must put the panel's full program id on the clipboard and say
   `copy blocked` when the write is rejected, then return to `copy`; the download

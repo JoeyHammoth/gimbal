@@ -191,6 +191,13 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* A table scrolls sideways on its own, so a file name in a cell keeps its
+   characters together and the column takes the width instead. */
+.content td code,
+.content th code {
+  overflow-wrap: normal;
+}
+
 /* `.content a` is more specific than `.button`, which left the label
    accent-on-accent — an empty green pill. Name the pair to restore it. */
 .content a.button {
