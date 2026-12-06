@@ -145,8 +145,10 @@ body {
   line-height: 1.15;
   letter-spacing: -0.01em;
   margin: 0 0 1rem;
-  /* At 200% text size "documentation" is wider than a phone viewport. */
+  /* At 200% text size "documentation" is wider than a phone viewport; break it
+     with a hyphen rather than between arbitrary letters. */
   overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .content h2 {

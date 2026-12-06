@@ -32,7 +32,7 @@ const PRODUCTS = [
   {
     id: "cli",
     title: "CLI",
-    blurb: "The `gimbal` command: packs, programs, runs and checks.",
+    blurb: "The <code>gimbal</code> command: packs, programs, runs and checks.",
   },
   {
     id: "cockpit",

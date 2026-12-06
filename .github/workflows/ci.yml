@@ -111,8 +111,9 @@ jobs:
       # horizontal overflow, no console errors and every internal link
       # resolving, plus a keyboard pass and a skip-link activation on every page,
       # light and dark contrast on every page, and touch, reduced-motion,
-      # forced-colors and export passes (full program id, pack hash, budget, reset
-      # and orthogonalize). The step above covers the
+      # forced-colors and export passes (full program id, clipboard, pack hash,
+      # budget, reset and orthogonalize, note-vs-CLI), plus a stray-backtick
+      # guard. The step above covers the
       # demo's behaviour; this covers the docs pages and the layout and input
       # modes a reader may have.
       - name: Check the published pages in headless Chrome
