@@ -16,7 +16,9 @@
  * requires focus to land inside `#main`, and measures every text colour against
  * its painted background in both light and dark mode on every page, at normal
  * text, again at 400% text in a 320px and a 390px layout, and again with
- * `:hover`, `:focus` and `:focus-visible` forced on every interactive element; the Cockpit
+ * `:hover`, `:focus` and `:focus-visible` forced on every interactive element,
+ * with the `filter` a control declares applied to its text first, and in dark
+ * mode under `prefers-contrast: more` at 400% text in both narrow widths; the Cockpit
  * must declare both in `color-scheme`, and emulates `prefers-reduced-motion` on
  * every page after planting a transition and an animation on `#main` (both must
  * stop, and no element may keep either). On the Cockpit it taps a lock
@@ -541,15 +543,70 @@ const CONTRAST = `(() => {
     const b = luminance(other);
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   };
+  const clamp = (value) => Math.min(255, Math.max(0, value));
+  // A filter dims a control without touching its computed colour (the Cockpit's
+  // unlocked lock is grayscale(1) opacity(0.75)), so measured without it the
+  // text would look fully opaque. Only the functions these sheets use are
+  // modelled; any other function is named for the caller instead of guessed at.
+  const filtersOf = (value) => {
+    if (value === '' || value === 'none') return [];
+    const chain = [];
+    for (const match of value.matchAll(/([a-z-]+)\\(([^)]*)\\)/g)) {
+      if (['grayscale', 'opacity', 'brightness'].indexOf(match[1]) === -1) return null;
+      const raw = match[2].trim();
+      const amount = parseFloat(raw) / (raw.indexOf('%') === -1 ? 1 : 100);
+      chain.push({ name: match[1], amount: Number.isFinite(amount) ? amount : 1 });
+    }
+    return chain;
+  };
+  const filtered = (colour, chain) => {
+    let result = { r: colour.r, g: colour.g, b: colour.b, a: colour.a };
+    for (const filter of chain) {
+      if (filter.name === 'grayscale') {
+        const grey = 0.2126 * result.r + 0.7152 * result.g + 0.0722 * result.b;
+        result = {
+          r: result.r + (grey - result.r) * filter.amount,
+          g: result.g + (grey - result.g) * filter.amount,
+          b: result.b + (grey - result.b) * filter.amount,
+          a: result.a,
+        };
+      } else if (filter.name === 'opacity') {
+        result = { r: result.r, g: result.g, b: result.b, a: result.a * filter.amount };
+      } else {
+        result = {
+          r: clamp(result.r * filter.amount),
+          g: clamp(result.g * filter.amount),
+          b: clamp(result.b * filter.amount),
+          a: result.a,
+        };
+      }
+    }
+    return result;
+  };
+  // An ancestor's filter paints after its descendant's, so walk up and prepend.
+  const chainOf = (node) => {
+    const chain = [];
+    for (let current = node; current !== null; current = current.parentElement) {
+      const own = filtersOf(getComputedStyle(current).filter);
+      if (own === null) return null;
+      chain.unshift.apply(chain, own);
+    }
+    return chain;
+  };
+  const nameOf = (node) =>
+    node.tagName.toLowerCase() + '.' + (typeof node.className === 'string' ? node.className : '');
   // Walk up to the first opaque paint, then composite back down, so a partly
   // transparent ancestor contributes its real colour rather than being skipped.
-  const backgroundOf = (node) => {
+  const backgroundOf = (node, ownChain) => {
     const layers = [];
     for (let current = node; current !== null; current = current.parentElement) {
       const style = getComputedStyle(current);
       if (style.backgroundImage !== 'none') return null;
-      const colour = parse(style.backgroundColor);
+      let colour = parse(style.backgroundColor);
       if (colour === null || colour.a === 0) continue;
+      // The element's own background is painted inside its own filter; an
+      // ancestor's background is outside every descendant filter.
+      if (current === node && ownChain.length > 0) colour = filtered(colour, ownChain);
       layers.push(colour);
       if (colour.a >= 1) break;
     }
@@ -559,8 +616,12 @@ const CONTRAST = `(() => {
   };
   const seen = new Set();
   const failures = [];
+  const dimmedFailures = [];
+  const signature = [];
+  const unmodelled = [];
   let samples = 0;
   let worst = 99;
+  let dimmed = 0;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode.parentElement;
@@ -572,10 +633,22 @@ const CONTRAST = `(() => {
     if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') continue;
     const rect = node.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) continue;
-    const background = backgroundOf(node);
+    const own = filtersOf(style.filter);
+    const chain = own === null ? null : chainOf(node);
+    if (own === null || chain === null) {
+      unmodelled.push(nameOf(node));
+      continue;
+    }
+    const background = backgroundOf(node, own);
     const foreground = parse(style.color);
     if (background === null || foreground === null || foreground.a === 0) continue;
-    const text = foreground.a < 1 ? blend(foreground, background) : foreground;
+    const painted = chain.length === 0 ? foreground : filtered(foreground, chain);
+    signature.push(
+      style.color + '|' + Math.round(background.r) + ',' + Math.round(background.g) +
+      ',' + Math.round(background.b),
+    );
+    if (chain.length > 0) dimmed += 1;
+    const text = painted.a < 1 ? blend(painted, background) : painted;
     // Enlarged text is "large" for WCAG, which relaxes the ratio to 3:1; judge
     // the colour by the size it was authored at, so zoom cannot turn a failure
     // into a pass.
@@ -589,13 +662,15 @@ const CONTRAST = `(() => {
     samples += 1;
     worst = Math.min(worst, ratio);
     if (ratio + 0.005 < required) {
-      failures.push({
+      const failure = {
         ratio: Math.round(ratio * 100) / 100,
         required,
         size: Math.round(size),
-        label: node.tagName.toLowerCase() + '.' + (typeof node.className === 'string' ? node.className : ''),
+        label: nameOf(node),
         text: walker.currentNode.textContent.replace(/\\s+/g, ' ').trim().slice(0, 30),
-      });
+      };
+      failures.push(failure);
+      if (chain.length > 0) dimmedFailures.push(failure);
     }
   }
   failures.sort((one, other) => one.ratio - other.ratio);
@@ -603,8 +678,13 @@ const CONTRAST = `(() => {
     dark: matchMedia('(prefers-color-scheme: dark)').matches,
     prefers: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
     scheme: getComputedStyle(document.documentElement).colorScheme,
+    contrastMore: matchMedia('(prefers-contrast: more)').matches,
     samples,
     worst: Math.round(worst * 100) / 100,
+    dimmed,
+    dimmedFailures: dimmedFailures.slice(0, 5),
+    unmodelled: unmodelled.slice(0, 3),
+    signature: signature.join(';'),
     failures: failures.slice(0, 5),
   };
 })()`;
@@ -1113,6 +1193,122 @@ async function hoverContrastReport(route, { scheme = "dark" } = {}) {
         .send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] })
         .catch(() => {});
     }
+    await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+  }
+}
+
+/**
+ * A `filter` dims a control without changing its computed colour, so a plain
+ * measurement of `color` cannot see it. `CONTRAST` now applies the filters these
+ * sheets declare (grayscale, opacity, brightness) before measuring; this pass
+ * requires the panel's filtered controls to exist and still meet AA. The locks
+ * are the only filtered text at rest, and their glyph is an emoji painted by the
+ * font, so what is measured is the button's text colour whatever is drawn.
+ */
+async function filterReport(route, { scheme = "dark" } = {}) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await devtools.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: scheme }],
+  });
+  try {
+    devtools.reset();
+    await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+    await waitForLoad(devtools);
+    await waitFor("document.querySelectorAll('#axes .axis').length", (count) => count === 6);
+    await delay(300);
+    const result = await devtools.evaluate(CONTRAST);
+
+    const problems = [];
+    if (result.prefers !== scheme) {
+      problems.push(`the browser did not apply prefers-color-scheme: ${scheme}`);
+    }
+    if (result.unmodelled.length > 0) {
+      problems.push(`a filter this check cannot model: ${result.unmodelled.join(", ")}`);
+    }
+    if (result.dimmed === 0) problems.push("no filtered text to measure");
+    for (const failure of result.dimmedFailures) {
+      problems.push(
+        `${failure.ratio}:1 (needs ${failure.required}:1) after its filter: ` +
+          `${failure.label} \"${failure.text}\"`,
+      );
+    }
+    return {
+      problems,
+      note: `${result.dimmed} filtered element(s) measured with the filter applied, ` +
+        `worst ${result.worst}:1 overall in ${scheme} mode`,
+    };
+  } finally {
+    await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+  }
+}
+
+/**
+ * A reader can ask for more contrast as well as dark mode, and the palettes
+ * answer that preference. This requires the page to paint something different
+ * when it does — otherwise the pass would measure the ordinary palette twice —
+ * and then re-measures AA at 400% text in a narrow layout, where the page is
+ * densest.
+ */
+async function highContrastReport(route, { scheme = "dark", factor = 4, width = 320 } = {}) {
+  const height = width === 390 ? 844 : 568;
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await devtools.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: scheme }],
+  });
+  try {
+    devtools.reset();
+    await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+    await waitForLoad(devtools);
+    await delay(300);
+    for (let step = 0; step < factor / 2; step += 1) {
+      await devtools.evaluate(CONTRAST_ZOOM);
+      await delay(150);
+    }
+    const before = await devtools.evaluate(CONTRAST);
+    await devtools.send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "prefers-color-scheme", value: scheme },
+        { name: "prefers-contrast", value: "more" },
+      ],
+    });
+    await delay(150);
+    const after = await devtools.evaluate(CONTRAST);
+
+    const problems = [];
+    if (!after.contrastMore) {
+      problems.push("the browser did not apply prefers-contrast: more");
+    }
+    const was = before.signature.split(";");
+    const now = after.signature.split(";");
+    const changed = now.filter((part, index) => part !== was[index]).length;
+    if (after.signature === before.signature) {
+      problems.push(
+        "the page paints the same colours with prefers-contrast: more, so this check measures nothing",
+      );
+    }
+    for (const failure of after.failures) {
+      problems.push(
+        `${failure.ratio}:1 (needs ${failure.required}:1, ${failure.size}px) ` +
+          `${failure.label} \"${failure.text}\"`,
+      );
+    }
+    return {
+      problems,
+      note:
+        `${changed} of ${after.samples} text colours grew stronger with prefers-contrast: more; ` +
+        `${scheme} at ${factor * 100}% text in a ${width}px layout, worst ${after.worst}:1`,
+    };
+  } finally {
     await devtools.send("Emulation.setEmulatedMedia", { features: [] });
   }
 }
@@ -2197,6 +2393,19 @@ try {
       await pass(`${route} ${scheme} hover and focus contrast`, () =>
         hoverContrastReport(route, { scheme }));
     }
+  }
+  // A high-contrast dark scheme at 400% text in both narrow widths; the pass
+  // fails if the palette did not change, so a page ignoring the preference
+  // cannot pass by measuring the ordinary palette twice.
+  for (const route of PAGES) {
+    for (const width of [320, 390]) {
+      await pass(`${route} dark high contrast at 400% text in a ${width}px layout`, () =>
+        highContrastReport(route, { width }));
+    }
+  }
+  // `filter` dims the locks without touching their computed colour.
+  for (const scheme of ["light", "dark"]) {
+    await pass(`/app/ ${scheme} filtered colours`, () => filterReport("/app/", { scheme }));
   }
   await pass("/app/ touch", touchReport);
   for (const route of PAGES) {
