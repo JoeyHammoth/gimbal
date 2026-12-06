@@ -31,11 +31,18 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # Nobody wants a real outage to find out whether the alert works.
+      # `github.event.inputs` is always a string; a boolean input compared to
+      # 'true' in `inputs` is not, and silently skips this step.
       - name: Fail on purpose
-        if: github.event_name == 'workflow_dispatch' && inputs.force_fail == 'true'
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          FORCE_FAIL: ${{ github.event.inputs.force_fail }}
         run: |
-          echo "force_fail was set: failing on purpose so the alert step runs" >&2
-          exit 1
+          if [ "$FORCE_FAIL" = "true" ]; then
+            echo "force_fail was set: failing on purpose so the alert step runs" >&2
+            exit 1
+          fi
+          echo "force_fail not set: continuing"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -52,7 +59,7 @@ jobs:
       # Manual runs are skipped, because whoever dispatched one sees the result.
       # One open issue is reused, so a broken site does not file a new issue a day.
       - name: Open or update an issue when the scheduled run fails
-        if: failure() && (github.event_name == 'schedule' || inputs.force_fail == 'true')
+        if: failure() && (github.event_name == 'schedule' || github.event.inputs.force_fail == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
