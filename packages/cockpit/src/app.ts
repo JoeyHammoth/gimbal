@@ -191,7 +191,11 @@ function render(): void {
   elements.budgetBar.style.width = `${(used * 100).toFixed(1)}%`;
   elements.budgetBar.dataset.over = budget.over ? "true" : "false";
   elements.budgetText.textContent = `${budget.worst.toFixed(2)} / ${(budget.cap ?? 0).toFixed(2)}`;
-  elements.programId.textContent = `${programId(program).slice(0, 12)}…`;
+  // The visible id is shortened; the full one stays available as data, for
+  // anyone reading the inspector and for the site check's export round trip.
+  const id = programId(program);
+  elements.programId.dataset.programId = id;
+  elements.programId.textContent = `${id.slice(0, 12)}…`;
 
   const rendered = renderPrompt(program, state.pack, { includePackId: false });
   elements.controls.textContent = rendered.text;

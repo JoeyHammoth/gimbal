@@ -88,12 +88,13 @@ only a colour.
   refusal. The site check adds a tab order with a visible ring on every stop, a
   skip link that must land focus in `#main`, light- and dark-mode contrast
   measurements, a touch tap and drag on the controls, reduced motion, forced
-  colours, and an export round trip: the download must carry the program id the
-  panel shows and pass `gimbal check --pack` against the demo pack, the
-  Orthogonalize note must keep its κ and collateral numbers until the next
-  change, and a second export after reset and Orthogonalize must pass without
-  `--pack` and name the orthogonalized pack. Neither test judges how the panel
-  looks.
+  colours, and an export round trip: the download must carry the panel's full
+  program id (the visible one is shortened; the full value is in
+  `data-program-id`), pass `gimbal check --pack` against the demo pack, and
+  report a measured budget under `--mean-norm`. The Orthogonalize note must keep
+  its κ and collateral numbers until the next change, and a second export after
+  reset and Orthogonalize must pass without `--pack` and name the orthogonalized
+  pack. Neither test judges how the panel looks.
 
 The command line that produces and checks the same programs is documented in the
 [CLI reference](../cli/README.md).

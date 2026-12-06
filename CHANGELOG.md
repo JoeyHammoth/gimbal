@@ -25,9 +25,11 @@ an RFC and a migration note.
   and downloads the Cockpit's exported `.steer.yaml` and runs `gimbal check` on
   it: once with `--pack` against the demo pack to compare the hash, then again
   after reset and Orthogonalize, where the file must name the orthogonalized
-  pack. The Cockpit's palette is measured in both light and dark mode, and the
-  first export must carry the program id the panel shows. Each check was run
-  against a deliberately broken build to confirm it fails.
+  pack. Every page's palette is measured in both light and dark mode; the first
+  export must carry the panel's full program id (available as `data-program-id`
+  on the shortened inspector value), match the demo pack's hash, and report a
+  measured budget under `--mean-norm 1`. Each check was run against a
+  deliberately broken build to confirm it fails.
   The Cockpit smoke test also loads the panel at 390×844 and asserts it stacks
   to one column without overflowing.
 - A product page's command table is generated from `gimbal help`, and CI
