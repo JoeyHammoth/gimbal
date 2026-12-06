@@ -90,8 +90,8 @@ only a colour.
   skip link that must land focus in `#main`, light- and dark-mode contrast
   measurements, a touch tap and drag on the controls, reduced motion, forced
   colours, an inspector readout check that no word breaks at 1600px, 1280px,
-  1024px, 390px or 320px at normal or 200% text, and an export round trip:
-  **copy** must
+  1024px, 390px or 320px at normal or 200% text, a no-overflow pass over every
+  page at 320px with doubled text, and an export round trip: **copy** must
   put the full program id on the
   clipboard and say `copy blocked` when the write is rejected, then return to
   `copy`; the download must carry the same id, pass `gimbal check --pack` against

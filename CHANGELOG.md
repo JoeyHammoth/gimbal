@@ -117,6 +117,10 @@ an RFC and a migration note.
 - A bold word in a docs list ("Orthogonalization is a preview.") was 12px wider
   than the column at 320px with 200% text and widened the whole page. Prose now
   breaks a word that cannot fit instead of overflowing.
+- At 320px with 200% text the Cockpit's editor footer kept the note and the
+  export button on one line; with wider system fonts the button pushed 31px
+  past the page. The footer wraps now, and CI measures the panel at 320px with
+  doubled text.
 - The Cockpit could export a `.steer.yaml` that `gimbal check` rejected. Two
   causes: an untouched panel wrote `terms: []`, and a lock the panel showed as
   on was dropped because its axis was missing from `order`. Export is now
