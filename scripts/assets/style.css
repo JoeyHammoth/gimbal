@@ -9,6 +9,9 @@
   --accent: #0f6b52;
   --accent-soft: #e7f3ee;
   --code-bg: #f2f4f1;
+  /* The same colour with no alpha, for a gradient that fades out cleanly. */
+  --code-fade: #f2f4f100;
+  --scroll-shadow: rgba(27, 35, 32, 0.22);
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
@@ -23,6 +26,8 @@
     --accent: #6ee7b7;
     --accent-soft: #16241f;
     --code-bg: #161d1b;
+    --code-fade: #161d1b00;
+    --scroll-shadow: rgba(230, 236, 233, 0.14);
   }
 }
 
@@ -198,6 +203,7 @@ body {
   overflow-wrap: normal;
 }
 
+
 /* `.content a` is more specific than `.button`, which left the label
    accent-on-accent — an empty green pill. Name the pair to restore it. */
 .content a.button {
@@ -224,7 +230,20 @@ code {
 }
 
 pre {
-  background: var(--code-bg);
+  background-color: var(--code-bg);
+  /* Scrolling shadows: a block with more to the right shows a shade at that
+     edge even before it is touched, and the shade disappears once the end is
+     reached. The covers scroll with the text (`local`); the shades stay at the
+     block's edges (`scroll`), so a block that fits shows no shade at all. */
+  background-image:
+    linear-gradient(to right, var(--code-bg), var(--code-fade)),
+    linear-gradient(to left, var(--code-bg), var(--code-fade)),
+    radial-gradient(farthest-side at 0 50%, var(--scroll-shadow), transparent),
+    radial-gradient(farthest-side at 100% 50%, var(--scroll-shadow), transparent);
+  background-position: left center, right center, left center, right center;
+  background-repeat: no-repeat;
+  background-size: 2.5rem 100%, 2.5rem 100%, 1rem 100%, 1rem 100%;
+  background-attachment: local, local, scroll, scroll;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0.9rem 1rem;
