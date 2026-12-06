@@ -4,9 +4,12 @@
  *
  * `smoke-cockpit.mjs` drives the Cockpit's behaviour under the Pages sub-path;
  * this check covers what a reader gets on all four pages: exactly one `h1`, no
- * horizontal overflow at a desktop and a phone width, no console errors, and
- * every internal link resolving. It also tabs through every page (a skip link
- * first, a visible ring on every stop, no trap), activates the skip link and
+ * horizontal overflow at 1280px, 1024px, 390px and 320px, no console errors,
+ * and every internal link resolving. It doubles every font size at 1280px,
+ * 1024px and 390px, and at 320px with a desktop viewport so the layout stays a
+ * phone's width, and requires no horizontal overflow at either text size. It
+ * also tabs through every page (a skip link first, a visible ring on every
+ * stop, no trap), activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
  * its painted background in both light and dark mode on every page; the Cockpit
  * must declare both in `color-scheme`. On the Cockpit it taps a lock and drags a
@@ -63,6 +66,7 @@ if (urlIndex !== -1 && remote === undefined) {
 const PAGES = ["/", "/cli/", "/cockpit/", "/app/"];
 const VIEWPORTS = [
   { width: 1280, height: 900 },
+  { width: 1024, height: 768 },
   { width: 390, height: 844 },
   { width: 320, height: 568 },
 ];
@@ -973,6 +977,37 @@ async function readoutReport({ width, height }) {
   };
 }
 
+/**
+ * 200% text must not widen a page. Mobile emulation auto-fits the layout
+ * viewport at 320px once the text doubles, which reports the fit rather than an
+ * overflow; a desktop viewport of the same width keeps the layout at 320px, so
+ * this measures the phone a reader gets.
+ */
+async function zoomReport(route) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 320,
+    height: 568,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  devtools.reset();
+  await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+  await waitForLoad(devtools);
+  await delay(300);
+  const width = await devtools.evaluate("window.innerWidth");
+  const zoom = await devtools.evaluate(ZOOM);
+
+  const problems = [];
+  if (width !== 320) problems.push(`the layout viewport is ${width}px, not 320px`);
+  if (zoom.overflow > 1) {
+    problems.push(
+      `horizontal overflow of ${zoom.overflow}px at 200% text` +
+        (zoom.offenders.length > 0 ? ` (${zoom.offenders.join(", ")})` : ""),
+    );
+  }
+  return { problems, note: "no overflow at 200% text in a 320px layout" };
+}
+
 /** Write the panel's demo pack as JSON so `gimbal check --pack` can compare it. */
 async function demoPackFile(directory) {
   const instrument = await import(
@@ -1400,8 +1435,8 @@ try {
       }
       // Mobile emulation auto-fits the layout viewport at 320px once the text
       // doubles, which makes that measurement report the fit rather than an
-      // overflow. 320px is still checked at normal text; doubled text is checked
-      // at the two widths where the layout viewport is stable.
+      // overflow. 320px is checked at normal text here; `zoomReport` checks it
+      // at doubled text with a desktop viewport, where the layout stays 320px.
       if (viewport.width >= 390) {
         const zoom = await devtools.evaluate(ZOOM);
         if (zoom.overflow > 1) {
@@ -1477,6 +1512,9 @@ try {
     [320, 568],
   ]) {
     await pass(`/app/ readouts at ${width}px`, () => readoutReport({ width, height }));
+  }
+  for (const route of PAGES) {
+    await pass(`${route} at 200% text in a 320px layout`, () => zoomReport(route));
   }
   await pass("/app/ export", exportReport);
 
