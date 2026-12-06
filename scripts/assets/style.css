@@ -409,3 +409,17 @@ img {
     overflow-wrap: break-word;
   }
 }
+
+/* Nothing here moves today. This rule is what makes that deliberate: any
+   transition or animation a later change adds stops for a reader who asked for
+   less motion, without that change having to remember the preference. The site
+   check plants one of each to prove the rule reaches them, rather than passing
+   because the page had nothing to stop. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -34,7 +34,10 @@ an RFC and a migration note.
   over the Cockpit: every stop must be on screen, the page must not start
   scrolling sideways, and two arrow presses on a slider must each move it and
   leave focus on it after the rail is rebuilt. `prefers-reduced-motion: reduce`
-  is emulated on every page (no element may keep a transition). On the Cockpit
+  is emulated on every page after a transition and an animation are planted on
+  `#main`: both must run without the preference and stop with it, so the pass
+  means the stylesheet's opt-out reached them, not that the page happened to be
+  still. On the Cockpit
   it taps a lock and drags a slider with touch events, and `forced-colors:
   active` keeps the controls visible and the lock state readable as text. Every word in the inspector readouts must
   stay whole at 1600px, 1280px, 1024px, 390px and 320px, at normal and doubled
@@ -45,7 +48,9 @@ an RFC and a migration note.
   activates the skip link and requires
   focus to move into `#main`, and measures every visible text colour against
   its painted background in both light and dark mode against WCAG AA (4.5:1,
-  3:1 for large text). It downloads the Cockpit's exported `.steer.yaml` and runs
+  3:1 for large text), then repeats that at 400% text in a 320px layout with the
+  authored size, not the enlarged one, deciding the large-text allowance. It
+  downloads the Cockpit's exported `.steer.yaml` and runs
   `gimbal check` on it: once with `--pack` against the demo pack to compare the
   hash, then again after reset and Orthogonalize against the orthogonalized
   pack. The first export must carry the panel's full program id and report a
@@ -69,7 +74,8 @@ an RFC and a migration note.
   that broke a page shows up without waiting for a reader. It installs and
   builds first, because the export check runs the downloaded file through the
   local CLI. A failing scheduled run files one issue, or comments on the open
-  one, because nobody is watching a cron run go red. A dispatch can set
+  one, because nobody is watching a cron run go red; the next run that passes
+  closes it again, and a failing run leaves it open. A dispatch can set
   `force_fail: true` to fail before checking and watch the alert run, and that
   dispatch also reaches the alert step, so the path is not only tested by a
   real outage.

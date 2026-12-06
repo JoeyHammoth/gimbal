@@ -14,9 +14,11 @@
  * screen, no sideways scroll, and the Cockpit's slider still moves and keeps
  * focus), activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
- * its painted background in both light and dark mode on every page; the Cockpit
+ * its painted background in both light and dark mode on every page, at normal
+ * text and again at 400% text in a 320px layout; the Cockpit
  * must declare both in `color-scheme`, and emulates `prefers-reduced-motion` on
- * every page (no element may keep a transition). On the Cockpit it taps a lock
+ * every page after planting a transition and an animation on `#main` (both must
+ * stop, and no element may keep either). On the Cockpit it taps a lock
  * and drags a slider by touch and requires every word in the inspector readouts
  * to stay whole
  * and inside its box at 1600px, 1280px, 1024px, 390px and 320px at normal and
@@ -350,6 +352,20 @@ const ZOOM = [
   "})()",
 ].join("\n");
 
+// Text-only zoom with each element's authored size kept: enlarged text counts
+// as "large" for WCAG, which would relax its ratio to 3:1, so the contrast
+// check has to know the size the page was written at.
+const CONTRAST_ZOOM = [
+  "(() => {",
+  "  const nodes = [...document.querySelectorAll('body *')];",
+  "  const sizes = nodes.map((node) => parseFloat(getComputedStyle(node).fontSize));",
+  "  nodes.forEach((node, index) => {",
+  "    node.dataset.contrastSize = node.dataset.contrastSize ?? String(sizes[index]);",
+  "    node.style.fontSize = sizes[index] * 2 + 'px';",
+  "  });",
+  "})()",
+].join("\n");
+
 // The inspector's three readouts are three columns on wide screens and one on a
 // phone. At 320px with doubled text, three columns leave so little room that
 // "CLOSEST PAIR" and "expressible" break inside a word ("CLOS EST", "expr
@@ -426,9 +442,22 @@ const FOCUS = [
 ].join("\n");
 
 // The stylesheet opts out of motion; this checks that opt-out actually reaches
-// every element, rather than trusting the rule to exist.
+// every element, rather than trusting the rule to exist. A page with no motion
+// of its own would pass that without the opt-out doing anything, so a
+// transition and an animation are planted on `#main` first: the normal run must
+// see them, and the reduced run must not.
 const MOTION = [
   "(() => {",
+  "  if (document.getElementById('motion-probe') === null) {",
+  "    const style = document.createElement('style');",
+  "    style.id = 'motion-probe';",
+  "    style.textContent = '.motion-probe { transition: opacity 120ms linear;' +",
+  "      ' animation: motion-probe 120ms linear infinite; }' +",
+  "      '@keyframes motion-probe { from { opacity: 0.995 } to { opacity: 1 } }';",
+  "    document.head.append(style);",
+  "    const target = document.getElementById('main');",
+  "    if (target !== null) target.classList.add('motion-probe');",
+  "  }",
   "  const moving = [...document.querySelectorAll('body *')].filter((node) => {",
   "    const style = getComputedStyle(node);",
   "    const durations = style.transitionDuration.split(',').map((part) => parseFloat(part));",
@@ -438,6 +467,7 @@ const MOTION = [
   "  return {",
   "    reduce: matchMedia('(prefers-reduced-motion: reduce)').matches,",
   "    count: moving.length,",
+  "    planted: moving.filter((name) => name.includes('motion-probe')).length,",
   "    moving: moving.slice(0, 5),",
   "  };",
   "})()",
@@ -545,7 +575,12 @@ const CONTRAST = `(() => {
     const foreground = parse(style.color);
     if (background === null || foreground === null || foreground.a === 0) continue;
     const text = foreground.a < 1 ? blend(foreground, background) : foreground;
-    const size = parseFloat(style.fontSize);
+    // Enlarged text is "large" for WCAG, which relaxes the ratio to 3:1; judge
+    // the colour by the size it was authored at, so zoom cannot turn a failure
+    // into a pass.
+    const size = node.dataset.contrastSize === undefined
+      ? parseFloat(style.fontSize)
+      : Number(node.dataset.contrastSize);
     const weight = Number(style.fontWeight);
     const large = size >= 24 || (size >= 18.66 && weight >= 700);
     const required = large ? 3 : 4.5;
@@ -936,11 +971,15 @@ async function skipReport(route) {
   };
 }
 
-/** One scheme: every visible text colour meets WCAG AA on its painted background. */
-async function contrastReport(route, { scheme = "dark", requireScheme = false } = {}) {
+/**
+ * One scheme: every visible text colour meets WCAG AA on its painted background.
+ * `factor: 4` repeats that at 400% text in a 320px layout, where the narrow
+ * rules can paint a different background behind the same tokens.
+ */
+async function contrastReport(route, { scheme = "dark", requireScheme = false, factor = 1 } = {}) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
-    width: 1280,
-    height: 900,
+    width: factor > 1 ? 320 : 1280,
+    height: factor > 1 ? 568 : 900,
     deviceScaleFactor: 1,
     mobile: false,
   });
@@ -952,6 +991,10 @@ async function contrastReport(route, { scheme = "dark", requireScheme = false } 
     await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
     await waitForLoad(devtools);
     await delay(300);
+    for (let step = 0; step < factor / 2; step += 1) {
+      await devtools.evaluate(CONTRAST_ZOOM);
+      await delay(150);
+    }
     const result = await devtools.evaluate(CONTRAST);
 
     const problems = [];
@@ -969,7 +1012,10 @@ async function contrastReport(route, { scheme = "dark", requireScheme = false } 
     }
     return {
       problems,
-      note: `${result.samples} text colours checked in ${scheme} mode, worst ${result.worst}:1`,
+      note:
+        `${result.samples} text colours checked in ${scheme} mode` +
+        `${factor > 1 ? ` at ${factor * 100}% text in a 320px layout` : ""}, ` +
+        `worst ${result.worst}:1`,
     };
   } finally {
     await devtools.send("Emulation.setEmulatedMedia", { features: [] });
@@ -1075,6 +1121,12 @@ async function motionReport(route) {
 
   const problems = [];
   if (!reduced.reduce) problems.push("the browser did not apply prefers-reduced-motion");
+  if (normal.planted !== 1) {
+    problems.push(
+      "the planted transition and animation did not run, so this check would pass " +
+        "on a page with no motion whatever its stylesheet said",
+    );
+  }
   if (reduced.count > 0) {
     problems.push(
       `${reduced.count} element(s) still animate: ${reduced.moving.join(", ")}`,
@@ -1082,7 +1134,9 @@ async function motionReport(route) {
   }
   return {
     problems,
-    note: `${normal.count} animated element(s) normally, none with reduced motion`,
+    note:
+      `${Math.max(0, normal.count - normal.planted)} element(s) animate normally; ` +
+      "the planted transition and animation stop with reduced motion",
   };
 }
 
@@ -2019,6 +2073,15 @@ try {
   for (const scheme of ["light", "dark"]) {
     await pass(`/app/ ${scheme} contrast`, () =>
       contrastReport("/app/", { scheme, requireScheme: true }));
+  }
+  // Doubling text would otherwise relax every ratio to the 3:1 large-text
+  // allowance; this pass keeps the authored size as the yardstick and also
+  // measures the backgrounds the narrow layout paints.
+  for (const route of PAGES) {
+    for (const scheme of ["light", "dark"]) {
+      await pass(`${route} ${scheme} contrast at 400% text in a 320px layout`, () =>
+        contrastReport(route, { scheme, factor: 4 }));
+    }
   }
   await pass("/app/ touch", touchReport);
   for (const route of PAGES) {

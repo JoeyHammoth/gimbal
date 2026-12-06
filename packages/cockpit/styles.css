@@ -534,5 +534,9 @@ h3 {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    /* Nothing here animates today; this keeps it that way for a reader who
+       asked for less motion, and the site check plants an animation to prove
+       the rule reaches it. */
+    animation: none !important;
   }
 }
