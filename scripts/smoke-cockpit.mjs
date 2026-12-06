@@ -350,7 +350,11 @@ try {
       "a program id and a text render are shown",
       async () => {
         const id = await devtools.evaluate("document.getElementById('program-id').textContent");
-        assert.match(id, /^[0-9a-f]{12}…$/);
+        assert.match(id, /^[0-9a-f]{64}$/);
+        const data = await devtools.evaluate(
+          "document.getElementById('program-id').dataset.programId",
+        );
+        assert.equal(data, id);
         const result = await devtools.evaluate("document.getElementById('result').textContent");
         assert.equal(result, "no steering");
         const coverage = await devtools.evaluate(

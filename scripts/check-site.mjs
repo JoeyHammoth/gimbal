@@ -14,7 +14,8 @@
  * forced colours, and downloads the exported `.steer.yaml`: once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
- * Orthogonalize. It serves `site/` itself and imports the built demo pack, so
+ * Orthogonalize against the orthogonalized pack. It also checks that the copy
+ * button puts that id on the clipboard. It serves `site/` itself and imports the
  * it needs `pnpm build && pnpm site` first, even with `--url`.
  *
  * No npm dependency: it speaks the DevTools protocol directly and uses Node's
@@ -855,6 +856,27 @@ async function demoPackFile(directory) {
   return file;
 }
 
+/**
+ * The pack the panel's Orthogonalize produces from its reset state. Recomputing
+ * it is what lets `gimbal check --pack` verify the second export's hash.
+ */
+async function orthogonalizedPackFile(directory) {
+  const instrument = await import(
+    pathToFileURL(path.join(root, "packages", "cockpit", "dist", "instrument.js")).href
+  );
+  const core = await import(
+    pathToFileURL(path.join(root, "packages", "core", "dist", "src", "index.js")).href
+  );
+  const result = core.orthogonalize(instrument.demoPack(), {
+    order: [],
+    locks: ["caution"],
+    mode: "modified-gs",
+  });
+  const file = path.join(directory, "ortho-pack.json");
+  await writeFile(file, core.packToJson(result.pack), "utf8");
+  return file;
+}
+
 /** The export must be a real download that `gimbal check` accepts. */
 async function exportReport() {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
@@ -885,6 +907,7 @@ async function exportReport() {
       (count) => count === 6,
       "the Cockpit axes to render",
     );
+    await devtools.send("Page.bringToFront");
 
     const clickAt = async (selector, fraction = 0.5) => {
       const box = await devtools.evaluate(`(() => {
@@ -954,6 +977,24 @@ async function exportReport() {
       }
       return parsed;
     };
+    // The budget needs `--mean-norm`; its line is only printed without --json.
+    const assertBudget = (file, packFile, label) => {
+      const run = spawnSync(
+        process.execPath,
+        [cli, "check", file, "--pack", packFile, "--mean-norm", "1"],
+        { encoding: "utf8" },
+      );
+      const text = `${run.stdout ?? ""}${run.stderr ?? ""}`;
+      if (run.status !== 0) {
+        problems.push(
+          `gimbal check with --mean-norm (${label}) exited ${run.status}: ${text.trim().slice(0, 200)}`,
+        );
+      }
+      const line = /^budget\s+(.+)$/m.exec(text)?.[1] ?? "";
+      if (!/^\d+\.\d{3} of \d+\.\d{3} \(\d+%\)$/.test(line)) {
+        problems.push(`gimbal check did not measure the budget (${label}, line \"${line}\")`);
+      }
+    };
 
     // 1. A program exported from the demo pack must carry that pack's hash, so
     // `gimbal check --pack` accepts it. Steer first: the panel refuses to
@@ -967,6 +1008,33 @@ async function exportReport() {
     const panelId = await devtools.evaluate(
       "document.getElementById('program-id').dataset.programId ?? ''",
     );
+    const shownId = await devtools.evaluate(
+      "document.getElementById('program-id').textContent.trim()",
+    );
+    if (shownId !== panelId) {
+      problems.push(`the panel shows \"${shownId.slice(0, 20)}…\" but carries ${panelId.slice(0, 12)}…`);
+    }
+
+    await devtools
+      .send("Browser.grantPermissions", {
+        origin,
+        permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+      })
+      .catch(() => {});
+    const copyHit = await clickAt("#copy-id");
+    await delay(200);
+    const copied = await devtools.evaluate(`(async () => {
+      try {
+        return await navigator.clipboard.readText();
+      } catch (error) {
+        return 'error: ' + (error && error.message ? error.message : String(error));
+      }
+    })()`);
+    if (copyHit !== "copy-id") problems.push(`the copy click hit \"${copyHit}\"`);
+    if (copied !== panelId) {
+      problems.push(`copy put \"${String(copied).slice(0, 40)}\" on the clipboard, not the program id`);
+    }
+
     await clickAt("#export");
     const first = await nextDownload();
     if (first === undefined) {
@@ -986,20 +1054,7 @@ async function exportReport() {
     }
     if (panelId.length !== 64) problems.push(`the panel shows no full program id ("${panelId}")`);
 
-    // The budget needs `--mean-norm`; its line is only printed without --json.
-    const budgetRun = spawnSync(
-      process.execPath,
-      [cli, "check", first, "--pack", demoPack, "--mean-norm", "1"],
-      { encoding: "utf8" },
-    );
-    const budgetOut = `${budgetRun.stdout ?? ""}${budgetRun.stderr ?? ""}`;
-    if (budgetRun.status !== 0) {
-      problems.push(`gimbal check with --mean-norm exited ${budgetRun.status}: ${budgetOut.trim().slice(0, 200)}`);
-    }
-    const budgetLine = /^budget\s+(.+)$/m.exec(budgetOut)?.[1] ?? "";
-    if (!/^\d+\.\d{3} of \d+\.\d{3} \(\d+%\)$/.test(budgetLine)) {
-      problems.push(`gimbal check did not measure the budget (line \"${budgetLine}\")`);
-    }
+    assertBudget(first, demoPack, "against the demo pack");
 
     // 2. Reset re-locks and disables Export; orthogonalize then changes the pack.
     // The next export must still be a valid program, naming the new pack.
@@ -1043,7 +1098,9 @@ async function exportReport() {
       problems.push("Export after orthogonalize wrote no .steer.yaml download");
       return { problems, note: "" };
     }
-    assertPass(second, "after orthogonalize");
+    const orthoPack = await orthogonalizedPackFile(downloadDir);
+    assertPass(second, "after orthogonalize", ["--pack", orthoPack]);
+    assertBudget(second, orthoPack, "after orthogonalize");
     const secondYaml = await readFile(second, "utf8");
     if (packOf(secondYaml) === packOf(firstYaml)) {
       problems.push("orthogonalize did not change the pack the export names");
@@ -1051,7 +1108,7 @@ async function exportReport() {
 
     return {
       problems,
-      note: `${path.basename(second)} passes after reset and orthogonalize; the demo-pack hash matched at ${steered}σ`,
+      note: `${path.basename(second)} matches the demo pack at ${steered}σ and the orthogonalized pack; both budgets measured`,
     };
   } finally {
     await rm(downloadDir, { recursive: true, force: true }).catch(() => {});

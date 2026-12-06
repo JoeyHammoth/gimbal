@@ -44,8 +44,10 @@ Rules for pages here:
   (4.5:1, or 3:1 for large text); the Cockpit must declare both schemes in
   `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
   reduced motion and forced colours, and validates the exported `.steer.yaml`:
-  it must carry the panel's full program id, pass `gimbal check --pack` against
-  the demo pack, and report a measured budget under `--mean-norm`; then pass
-  again after reset and Orthogonalize without `--pack`. Add
+  the copy button must put the panel's full program id on the clipboard, the
+  download must carry the same id, pass `gimbal check --pack` against the demo
+  pack, and report a measured budget under `--mean-norm`; a second export after
+  reset and Orthogonalize must match the orthogonalized pack and report its own
+  budget. Add
   `--url <base>` to run the same checks against the deployed site; the export
   check then validates a downloaded file with the local CLI.
