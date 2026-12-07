@@ -143,7 +143,12 @@ an RFC and a migration note.
   falsified by making the probe report zero or skip a category silently.
 - The Cockpit's budget bar is checked against the CLI, not just for a
   well-formed number: `gimbal check --mean-norm` prints `worst of cap (used%)`
-  and the panel's text and fill width have to equal it at each export.
+  and the panel's text and fill width have to equal it at each export. κ and
+  the closest-pair readout are compared with `gimbal axes check --json` the
+  same way, for the demo pack and the orthogonalized one.
+- A docs table cell that hides its own overflow fails the table pass
+  (`clippedWithoutScroller` in `scripts/focus-visibility.mjs`, tested): the
+  table's scroller reveals columns, not text a cell has already cut off.
 - A `schedule watchdog` workflow (`scripts/check-schedule.mjs`, tested by
   `pnpm schedule:test`) runs on every push to `main` and on demand, asks GitHub
   when the last scheduled `live site` run was, and fails when it is older than

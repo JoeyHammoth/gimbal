@@ -67,9 +67,11 @@ Rules for pages here:
   must be readable end to end — its start and its end each brought into view,
   because at 400% text a link can be wider than the phone — so a table that
   stretches instead of scrolling cannot hide its right-hand column; a cell wider than a phone only has to bring its right
-  edge inside, since no layout can show the whole of it. Each page that runs
-  the pass must have at least one link in a table, because a page with none
-  would exercise the link rule nowhere. Then it activates that
+  edge inside, since no layout can show the whole of it. A cell that cuts its
+  own text off (`overflow: hidden` or `clip`) fails as well: the table's
+  scroll cannot bring back what the cell hid. Each page that runs the pass
+  must have at least one link in a table, because a page with none would
+  exercise the link rule nowhere. Then it activates that
   skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA
@@ -110,7 +112,8 @@ Rules for pages here:
   budget number and fill equal to that measurement; a second export after reset and
   Orthogonalize must match the orthogonalized pack and report its own budget;
   and the Orthogonalize note's numbers must equal `gimbal axes ortho`'s in both
-  modes. No page may print literal Markdown backticks in prose. Add
+  modes, while κ and the closest pair must equal `gimbal axes check`'s for both
+  the demo and the orthogonalized pack. No page may print literal Markdown backticks in prose. Add
   `--url <base>` to run the same checks against the deployed site; the export
   check then validates a downloaded file with the local CLI. A daily `live site`
   workflow runs exactly that against `https://joeyhammoth.github.io/gimbal/`, so

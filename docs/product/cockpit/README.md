@@ -56,7 +56,9 @@ only a colour.
 ## What the numbers mean
 
 - **κ** is the condition number of the pack's Gram matrix. `∞` means an axis is
-  linearly dependent on the others.
+  linearly dependent on the others. κ and the closest pair are checked against
+  `gimbal axes check` for both the demo pack and the orthogonalized one, so a
+  second implementation or a stale readout fails.
 - **Closest pair** is the smallest principal angle between two axes, in degrees.
 - **Budget** is `budgetOf(program, pack, { meanNorm: 1, maxBudgetFrac: 1.5 })`:
   the worst-case norm of the program against a cap of 1.50, with coefficients in

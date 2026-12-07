@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  clippedWithoutScroller,
   endReachable,
   focusVisibility,
   insideScroller,
@@ -103,6 +104,28 @@ test("endReachable accepts a right edge the scroll brings inside", () => {
 test("endReachable rejects an edge stranded past the scroll's end", () => {
   assert.equal(endReachable({ right: 618, scroller }), false);
   assert.equal(endReachable({ right: 297, scroller: null }), false);
+});
+
+test("clippedWithoutScroller accepts cells that spill and fit", () => {
+  assert.equal(
+    clippedWithoutScroller({ scrollWidth: 400, clientWidth: 200, overflowX: "visible" }),
+    false,
+  );
+  assert.equal(
+    clippedWithoutScroller({ scrollWidth: 200, clientWidth: 200, overflowX: "hidden" }),
+    false,
+  );
+});
+
+test("clippedWithoutScroller rejects a cell that cuts its own text off", () => {
+  assert.equal(
+    clippedWithoutScroller({ scrollWidth: 400, clientWidth: 200, overflowX: "hidden" }),
+    true,
+  );
+  assert.equal(
+    clippedWithoutScroller({ scrollWidth: 400, clientWidth: 200, overflowX: "clip" }),
+    true,
+  );
 });
 
 test("linkReachable accepts a link that fits inside the box", () => {
