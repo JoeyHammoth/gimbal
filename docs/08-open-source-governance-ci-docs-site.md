@@ -313,7 +313,7 @@ column says what branch protection asks for, not what a workflow hopes to become
 | `scorecard.yml` | push `main`, weekly Thursday 06:19, `branch_protection_rule` | `analysis`: OpenSSF Scorecard SARIF | No |
 | `stale.yml` | weekly Monday 07:11, dispatch | `stale`: mark and close inactive issues and PRs | No |
 | `live-check.yml` | daily 05:43, dispatch (`force_fail`) | `check`: `check-site.mjs --url` against the live Pages URL; open or update one issue on a scheduled failure; close it on a pass | No |
-| `schedule-watchdog.yml` | push `main`, dispatch (`force_stale`, `max_age_hours`) | `watch`: for every workflow that declares a cron, compare its last scheduled run with that schedule's longest gap plus 12h; open or close one issue | No |
+| `schedule-watchdog.yml` | push `main`, dispatch (`force_stale`, `max_age_hours`) | `watch`: for every workflow that declares a cron, fail when GitHub reports it disabled or when its last scheduled run is older than that schedule's longest gap plus 12h; open or close one issue | No |
 
 `node scripts/check-workflow-docs.mjs` compares that table with the files in
 `.github/workflows/`, and the count in the sentence above it with the same
@@ -359,6 +359,14 @@ per-cron allowances, the weekly workflows are not called missing until 180 hours
 after their last run (2026-12-11 for `codeql` and `stale`), while the daily
 `live site` is flagged from 22:48 UTC on 2026-12-07. A repository-wide silence
 is reported by whichever schedule is tightest, not by all five at once.
+
+A workflow GitHub has switched off is reported as `DISABLED` whatever its last
+run says: a workflow disabled by hand, or for inactivity, will not fire again,
+so a run from an hour ago is history rather than evidence. Without that check a
+workflow turned off just after a run reads as healthy and is only called
+`MISSING` hours later, as though the cron had failed. The line names the state
+and says that `gh workflow enable` turns it back on, so the issue does not send
+a reader looking for a delivery problem that is a switch.
 
 **Planned, not present.** These are designs, not workflows: `laws.yml` (Bend,
 after the [stability gate](05-formal-verification-bend2.md#9-stability-gate-for-adopting-bend-in-ci)),

@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { budgetOf, gramReport, orthogonalize, programId, renderPrompt } from "@gimbal/core";
-import { demoPack, describeTerms, programFromPanel } from "../src/instrument.js";
+import {
+  budgetOf,
+  canonicalize,
+  gramReport,
+  orthogonalize,
+  packHash,
+  programId,
+  renderPrompt,
+  term,
+} from "@gimbal/core";
+import { coverageLine, demoPack, describeTerms, programFromPanel } from "../src/instrument.js";
 
 test("the demo pack is deterministic and carries a real gimbal lock", () => {
   const first = demoPack();
@@ -64,6 +73,44 @@ test("slider values compile to ticks and a stable id", () => {
   assert.equal(programId(reordered), programId(program));
   // Canonical order sorts by axis, not by the order the sliders were moved.
   assert.equal(describeTerms(program), "caution 4t  terse 6t");
+});
+
+test("the coverage line says all terms expressible for an all-add program", () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.5]]),
+    locks: new Set(),
+    order: ["terse"],
+  });
+  assert.deepEqual(renderPrompt(program, pack).inexpressible, []);
+  assert.equal(coverageLine(renderPrompt(program, pack).inexpressible), "all terms expressible");
+});
+
+// The panel's sliders compile only `add` terms, so the page can never show the
+// non-zero form. Feeding the renderer's own list for a clamp and a rotation
+// through the same function the page calls is the only way that wording is
+// checked at all -- and it is the branch that tells a reader their prompt
+// carries less than the file does.
+test("the coverage line names every term a prompt cannot carry", () => {
+  const pack = demoPack();
+  const program = canonicalize({
+    v: 1,
+    pack: packHash(pack),
+    order: ["formal", "terse"],
+    locks: [],
+    terms: [
+      term({ op: "clamp", axis: "terse", lo: -8, hi: 8 }),
+      term({ op: "rot", a: "terse", b: "formal", angleDeg: 90 }),
+    ],
+    metric: "euclid",
+  });
+  const rendered = renderPrompt(program, pack);
+  assert.deepEqual(rendered.inexpressible, ["clamp(terse)", "rot(terse, formal, 90°)"]);
+  assert.equal(
+    coverageLine(rendered.inexpressible),
+    "2 not expressible: clamp(terse), rot(terse, formal, 90°)",
+  );
 });
 
 test("the panel's numbers agree with the core's budget and prompt render", () => {

@@ -17,6 +17,12 @@
  * for all crons: a weekly workflow is not dead after a day, and a daily one does
  * not get a week of silence. `--max-age-hours` overrides it for every workflow.
  *
+ * A workflow GitHub has switched off is reported whatever its last run says: a
+ * disabled workflow will not fire again, so a run from an hour ago is history,
+ * not evidence. Without that check a workflow turned off a minute after its
+ * run reads as healthy and is only called missing hours later, as though the
+ * cron had failed.
+ *
  * It cannot wake itself, so it hangs off `push` and `workflow_dispatch`. A
  * repository that receives neither stays silent for as long as the schedule
  * does; this narrows that silence, it does not remove it.
@@ -106,13 +112,29 @@ export function schedulesFromWorkflows(files) {
  *
  * `runs` is what `gh run list --event schedule` returns (`createdAt` as GitHub
  * writes it). `workflowCreatedAt` is the workflow's `created_at`, used only when
- * no scheduled run exists. Returns `{ ok, ageHours, note }`: `ageHours` is null
- * when there is no scheduled run to age.
+ * no scheduled run exists. `workflowState` is GitHub's `state` for the
+ * workflow: anything but `active` means it will not fire. Returns
+ * `{ ok, ageHours, note }`: `ageHours` is null when there is no scheduled run to
+ * age, and `disabled` is true when the workflow itself is switched off.
  */
 export function scheduleReport(
   runs,
-  { now = Date.now(), maxAgeHours = DEFAULT_MAX_AGE_HOURS, workflowCreatedAt } = {},
+  { now = Date.now(), maxAgeHours = DEFAULT_MAX_AGE_HOURS, workflowCreatedAt, workflowState } = {},
 ) {
+  // `active` is the only state in which a cron fires. GitHub also reports
+  // `disabled_manually` and `disabled_inactivity`, and a workflow disabled for
+  // either reason must not be judged by the recency of runs it made before it
+  // was switched off.
+  if (workflowState !== undefined && workflowState !== "active") {
+    return {
+      ok: false,
+      ageHours: null,
+      disabled: true,
+      note:
+        `the workflow is ${workflowState}, so it will not fire again` +
+        " (re-enable it with `gh workflow enable`)",
+    };
+  }
   const dated = runs
     .map((run) => ({ at: Date.parse(run.createdAt ?? ""), run }))
     .filter((entry) => Number.isFinite(entry.at))
@@ -187,13 +209,15 @@ function githubSchedule(workflow) {
       "createdAt,conclusion,url",
     ]),
   );
-  const createdAt = gh([
-    "api",
-    `repos/{owner}/{repo}/actions/workflows/${workflow}`,
-    "--jq",
-    ".created_at",
-  ]);
-  return { runs, createdAt };
+  const info = JSON.parse(
+    gh([
+      "api",
+      `repos/{owner}/{repo}/actions/workflows/${workflow}`,
+      "--jq",
+      "{createdAt: .created_at, state: .state}",
+    ]),
+  );
+  return { runs, createdAt: info.createdAt, state: info.state };
 }
 
 /** The allowance for one workflow: its own interval plus slack, unless given. */
@@ -215,8 +239,12 @@ async function mainOne({ workflow, maxAgeHours, slackHours }) {
   const allowance = await allowanceFor(workflow, { maxAgeHours, slackHours });
   let report;
   try {
-    const { runs, createdAt } = githubSchedule(workflow);
-    report = scheduleReport(runs, { maxAgeHours: allowance, workflowCreatedAt: createdAt });
+    const { runs, createdAt, state } = githubSchedule(workflow);
+    report = scheduleReport(runs, {
+      maxAgeHours: allowance,
+      workflowCreatedAt: createdAt,
+      workflowState: state,
+    });
   } catch (error) {
     console.error(`check-schedule: ${error.message}`);
     return 2;
@@ -257,8 +285,12 @@ async function mainAll({ maxAgeHours, slackHours }) {
     const allowance = maxAgeHours ?? entry.intervalHours + slackHours;
     let report;
     try {
-      const { runs, createdAt } = githubSchedule(entry.file);
-      report = scheduleReport(runs, { maxAgeHours: allowance, workflowCreatedAt: createdAt });
+      const { runs, createdAt, state } = githubSchedule(entry.file);
+      report = scheduleReport(runs, {
+        maxAgeHours: allowance,
+        workflowCreatedAt: createdAt,
+        workflowState: state,
+      });
     } catch (error) {
       console.error(`check-schedule: ${entry.file}: ${error.message}`);
       failed += 1;
@@ -268,7 +300,9 @@ async function mainAll({ maxAgeHours, slackHours }) {
     if (report.ok) {
       console.log(`check-schedule: ${line}`);
     } else {
-      console.error(`check-schedule: MISSING ${line}`);
+      // "MISSING" would send a reader looking for a delivery problem when the
+      // workflow is simply switched off, so the two failures say which they are.
+      console.error(`check-schedule: ${report.disabled ? "DISABLED" : "MISSING"} ${line}`);
       failed += 1;
     }
   }

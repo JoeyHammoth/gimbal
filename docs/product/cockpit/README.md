@@ -73,6 +73,12 @@ only a colour.
   σ units. Over-budget programs render a refusal instead of a clean apply. The
   bar's number and fill are checked against `gimbal check --mean-norm 1` at each
   export, so the panel cannot show a second, plausible arithmetic.
+- **Text coverage** counts the terms a prompt cannot carry: a `clamp` or a
+  `rot`, which a text instruction has no way to express. The panel's sliders
+  compile only `add` terms, so the demo always reads *all terms expressible*;
+  the wording for a non-empty list is pinned by the panel's tests, which feed
+  the renderer's own list for a clamp and a rotation through the same function
+  the page uses.
 - **Collateral** after orthogonalization is the fraction of an axis removed to
   make the set orthonormal. A locked axis reports 1.000 and is not modified.
 

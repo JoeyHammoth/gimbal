@@ -118,3 +118,41 @@ test("a weekly allowance does not call a 30h-old run missing", () => {
   const report = scheduleReport([run(30)], { now, maxAgeHours: 168 + 12 });
   assert.equal(report.ok, true);
 });
+
+// The run is recent, so the age rule alone would pass. A switched-off workflow
+// is not alive: it will never fire again, and its history is not evidence.
+test("a manually disabled workflow fails even when its last run is recent", () => {
+  const report = scheduleReport([run(1)], {
+    now,
+    maxAgeHours: 36,
+    workflowState: "disabled_manually",
+  });
+  assert.equal(report.ok, false);
+  assert.equal(report.disabled, true);
+  assert.match(report.note, /disabled_manually/);
+  assert.match(report.note, /will not fire again/);
+  assert.match(report.note, /gh workflow enable/);
+});
+
+test("a workflow disabled for inactivity fails with that state named", () => {
+  const report = scheduleReport([], {
+    now,
+    maxAgeHours: 36,
+    workflowCreatedAt: hoursBefore(1),
+    workflowState: "disabled_inactivity",
+  });
+  assert.equal(report.ok, false);
+  assert.match(report.note, /disabled_inactivity/);
+  assert.doesNotMatch(report.note, /will never fire|never fired/);
+});
+
+test("an active workflow is still judged by its runs", () => {
+  assert.equal(
+    scheduleReport([run(2)], { now, maxAgeHours: 36, workflowState: "active" }).ok,
+    true,
+  );
+  assert.equal(
+    scheduleReport([run(40)], { now, maxAgeHours: 36, workflowState: "active" }).ok,
+    false,
+  );
+});

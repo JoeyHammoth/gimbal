@@ -18,7 +18,13 @@ import {
   DELTA_DIVISOR,
   type AxisPack,
 } from "@gimbal/core";
-import { demoPack, describeTerms, programFromPanel, type PanelState } from "./instrument.js";
+import {
+  coverageLine,
+  demoPack,
+  describeTerms,
+  programFromPanel,
+  type PanelState,
+} from "./instrument.js";
 
 interface State extends PanelState {
   pack: AxisPack;
@@ -208,10 +214,7 @@ function render(): void {
 
   const rendered = renderPrompt(program, state.pack, { includePackId: false });
   elements.controls.textContent = rendered.text;
-  elements.coverage.textContent =
-    rendered.inexpressible.length === 0
-      ? "all terms expressible"
-      : `${rendered.inexpressible.length} not expressible: ${rendered.inexpressible.join(", ")}`;
+  elements.coverage.textContent = coverageLine(rendered.inexpressible);
 
   // The pack's Gram warning is permanent; an over-budget program is something
   // the user can fix right now. Both stay visible, the refusal first.
