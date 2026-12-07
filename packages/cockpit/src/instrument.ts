@@ -98,6 +98,17 @@ export function programFromPanel(state: PanelState): Program {
   });
 }
 
+/**
+ * The coverage readout: how many terms the prompt rendering cannot carry, and
+ * which. Kept out of the DOM so both forms can be tested — the panel's sliders
+ * compile only `add` terms, so the page alone never reaches the second one.
+ */
+export function coverageLine(inexpressible: readonly string[]): string {
+  return inexpressible.length === 0
+    ? "all terms expressible"
+    : `${inexpressible.length} not expressible: ${inexpressible.join(", ")}`;
+}
+
 /** One line per applied term, for the "Applied" readout. */
 export function describeTerms(program: Program): string {
   if (program.terms.length === 0) return "no steering";

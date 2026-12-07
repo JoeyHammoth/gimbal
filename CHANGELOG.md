@@ -165,7 +165,15 @@ an RFC and a migration note.
   a page that disagrees with the CLI.
 - The Cockpit's coverage line is compared with `gimbal prompt`'s
   "not expressible as text" list for the exported program: a panel claiming
-  every term is expressible cannot disagree with the CLI that renders it.
+  every term is expressible cannot disagree with the CLI that renders it. The
+  line is now built by `coverageLine` in `packages/cockpit/src/instrument.ts`,
+  and the panel's tests pass `renderPrompt`'s own list for a clamp and a
+  rotation through it, so the non-zero branch is checked even though the
+  sliders compile only `add` terms and the page can never reach it.
+- `check-schedule` reports a workflow GitHub has switched off as `DISABLED`
+  instead of judging it by its runs: a workflow disabled by hand or for
+  inactivity will not fire again, so a recent run is history, not evidence, and
+  waiting for it to age would turn a switch into a delayed `MISSING`.
 - A docs table cell that hides its own overflow fails the table pass
   (`clippedWithoutScroller` in `scripts/focus-visibility.mjs`, tested): the
   table's scroller reveals columns, not text a cell has already cut off.
