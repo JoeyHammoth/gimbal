@@ -63,7 +63,8 @@ an RFC and a migration note.
   is read from the stylesheet, since the browser reports only the unvisited
   colour to script, and measured against every background that link is painted
   on, in both schemes, at 400% text in a 320px and a 390px layout, and again
-  under `prefers-contrast: more`. A visited colour within 32/255 of the
+  under `prefers-contrast: more`, at normal and 400% text. A visited colour
+  within 32/255 of the
   ordinary link colour fails, so a rule that restates it cannot look unvisited.
   The colour parsing, ratio and `var()` resolution behind that measurement have
   their own Node tests in `scripts/colour.mjs`, and `pnpm check` now runs the

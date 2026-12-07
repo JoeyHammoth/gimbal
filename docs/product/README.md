@@ -67,8 +67,9 @@ Rules for pages here:
   a visited prose link's colour is read from the stylesheet, because the browser
   reports only the unvisited colour to script, and measured against every
   background the link is painted on, in both schemes, at 400% text in a 320px
-  and a 390px layout, and again under `prefers-contrast: more`; a visited rule
-  must also differ from the ordinary link colour, so the state stays visible;
+  and a 390px layout, and again under `prefers-contrast: more` at normal and
+  400% text; a visited rule must also differ from the ordinary link colour, so
+  the state stays visible;
   the parsing, ratio and `var()` resolution behind that measurement have their
   own Node tests; and both light and dark mode are measured again under that preference
   at 400% text in both a 320px and a 390px layout, which fails if the palette
@@ -94,7 +95,10 @@ Rules for pages here:
     scheduled run opens one issue (or comments on the open one) rather than
   failing silently, and a run that passes closes it again. Dispatch it with
   `force_fail: true` to watch that alert
-  work, since no one wants a real outage to be the first test of it. A
+  work, since no one wants a real outage to be the first test of it. The
+  schedule trigger itself is not yet verified here: a temporary five-minute
+  cron on `main` produced no run in twenty minutes, so the daily run and its
+  failure alert stay untested until a scheduled run appears. A
   `schedule watchdog` workflow runs on every push to `main` and on demand,
   asks GitHub when the last scheduled `live site` run was, and files its own
   issue when that is older than 36 hours — or when the schedule has never

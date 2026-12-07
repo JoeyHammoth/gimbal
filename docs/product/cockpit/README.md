@@ -102,8 +102,8 @@ only a colour.
   saturate, sepia, hue-rotate, invert), a visited-link pass that reads the
   `:visited` colour from the stylesheet and measures it on the backgrounds prose
   links are painted on, in both schemes, at 400% text in both widths, and under
-  `prefers-contrast: more`, and requires it to differ from the ordinary link
-  colour,
+  `prefers-contrast: more` at normal and 400% text, and requires it to differ
+  from the ordinary link colour,
   a touch tap and drag on the controls, reduced
   motion on every page (a planted transition and animation must stop, and the
   panel's own animation has to be named and stop too), forced colours on their
