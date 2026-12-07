@@ -133,10 +133,17 @@ an RFC and a migration note.
   page that runs the pass must have at least one link in a table, or the link
   half of the rule would measure nothing. The Cockpit's export row links to the
   CLI reference, so the rule is exercised on both pages.
-- Two checks that could have passed without measuring now say so. A contrast
+- Three checks that could have passed without measuring now say so. A contrast
   pass that measured no text colour fails instead of reporting zero ratios, and
-  the overflow pass fails when its probe found no element to enlarge. Both were
-  falsified by making the probe report zero.
+  it accounts for every text element the page shows: one that is neither
+  measured nor genuinely invisible (the parked skip link, a hidden or zero-size
+  node) fails, and text over a gradient or scroll shadow is measured against
+  every colour that gradient declares, worst case, instead of being skipped.
+  The overflow pass fails when its probe found no element to enlarge. All were
+  falsified by making the probe report zero or skip a category silently.
+- The Cockpit's budget bar is checked against the CLI, not just for a
+  well-formed number: `gimbal check --mean-norm` prints `worst of cap (used%)`
+  and the panel's text and fill width have to equal it at each export.
 - A `schedule watchdog` workflow (`scripts/check-schedule.mjs`, tested by
   `pnpm schedule:test`) runs on every push to `main` and on demand, asks GitHub
   when the last scheduled `live site` run was, and fails when it is older than

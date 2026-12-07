@@ -73,7 +73,11 @@ Rules for pages here:
   skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA
-  (4.5:1, or 3:1 for large text); the same measurement runs at 400% text in both
+  (4.5:1, or 3:1 for large text); a gradient or scroll shadow is measured
+  against every colour it declares, worst case, and a text element that is
+  neither measured nor genuinely invisible (the parked skip link, a hidden or
+  zero-size node) fails the pass, so a probe that skips a category cannot
+  report a smaller number and pass; the same measurement runs at 400% text in both
   a 320px and a 390px layout, judged by the size the page was authored at, so
   enlarging text cannot relax the ratio; it runs once more with `:hover`,
   `:focus` and `:focus-visible` forced on every interactive element, because a
@@ -101,9 +105,9 @@ Rules for pages here:
   measures their edge pixels (a block that fits must show no shade, a scrolling
   one must), and validates the exported `.steer.yaml`:
   the copy button must put the panel's full program id on the clipboard and say
-  `copy blocked` when the write is rejected, then return to `copy`; the download
-  must carry the same id, pass `gimbal check --pack` against the demo pack, and
-  report a measured budget under `--mean-norm`; a second export after reset and
+  `copy blocked` when the write is rejected, then return to `copy`; the download must carry the same id, pass `gimbal check --pack` against the
+  demo pack, and report a measured budget under `--mean-norm`, with the panel's
+  budget number and fill equal to that measurement; a second export after reset and
   Orthogonalize must match the orthogonalized pack and report its own budget;
   and the Orthogonalize note's numbers must equal `gimbal axes ortho`'s in both
   modes. No page may print literal Markdown backticks in prose. Add

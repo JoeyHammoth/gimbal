@@ -60,7 +60,9 @@ only a colour.
 - **Closest pair** is the smallest principal angle between two axes, in degrees.
 - **Budget** is `budgetOf(program, pack, { meanNorm: 1, maxBudgetFrac: 1.5 })`:
   the worst-case norm of the program against a cap of 1.50, with coefficients in
-  σ units. Over-budget programs render a refusal instead of a clean apply.
+  σ units. Over-budget programs render a refusal instead of a clean apply. The
+  bar's number and fill are checked against `gimbal check --mean-norm 1` at each
+  export, so the panel cannot show a second, plausible arithmetic.
 - **Collateral** after orthogonalization is the fraction of an axis removed to
   make the set orthonormal. A locked axis reports 1.000 and is not modified.
 
