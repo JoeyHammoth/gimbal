@@ -61,11 +61,17 @@ export function demoPack(): AxisPack {
   };
 }
 
+/** The axis the panel's guardrail bounds, and how far, in sigma units. */
+export const CLAMP_AXIS = "caution";
+export const CLAMP_RANGE = 1.5;
+
 export interface PanelState {
   readonly pack: AxisPack;
   readonly coefficients: ReadonlyMap<string, number>;
   readonly locks: ReadonlySet<string>;
   readonly order: readonly string[];
+  /** Whether the demo's guardrail term is in the program. */
+  readonly clampCaution?: boolean;
 }
 
 /** Compile the panel's sliders into a canonical program. */
@@ -83,10 +89,19 @@ export function programFromPanel(state: PanelState): Program {
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
+  // A guardrail, not a push: it bounds what the coefficients may reach, so the
+  // budget (which counts pushes) leaves it out. A prompt cannot carry it, which
+  // is why the panel's coverage line has to be able to say so.
+  if (state.clampCaution === true) {
+    terms.push(term({ op: "clamp", axis: CLAMP_AXIS, lo: -CLAMP_RANGE, hi: CLAMP_RANGE }));
+  }
+
   // Canonicalize drops a lock whose axis is not ordered, which would silently
   // unlock an axis the panel shows as locked. A locked axis is always ordered.
   const order = [...state.order];
   for (const id of state.locks) if (!order.includes(id)) order.push(id);
+  // The clamp names an axis too, so the file's order names it as well.
+  if (state.clampCaution === true && !order.includes(CLAMP_AXIS)) order.push(CLAMP_AXIS);
 
   return canonicalize({
     v: 1,

@@ -195,7 +195,33 @@ units: sigma
 ]]
 ```
 
-`steer --prompt "…"` appends that block to its compiled summary.
+`steer --prompt "…"` appends that block to its compiled summary. A term a prompt
+cannot carry is named rather than silently dropped, by `steer --prompt` and by
+`prompt` alike:
+
+```console
+$ gimbal steer "clamp(caution, -1.5, 1.5) +0.75σ terse" --pack examples/review-bot/pack.json --prompt "Review this diff for race conditions."
+program     4b868413b99a…
+pack        sha256:dcbb729c6863…
+order       caution -> terse
+locks       (none)
+
+term        terse +6t (0.750σ) all layers
+term        clamp(caution, -12t, 12t) all layers
+
+budget      0.810 of 1.500 (54%)
+
+[[gimbal controls
+pack: toy-review-2b (synthetic; no model was run) L14
+units: sigma
+- terse: +0.75, moderate
+- caution: stay between -1.5 and 1.5
+]]
+
+--- prompt ---
+Review this diff for race conditions.
+not expressible as text: clamp(caution)
+```
 
 A program in a file checks the same way, and reports the budget against the pack
 hash it names:

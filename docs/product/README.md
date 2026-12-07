@@ -113,7 +113,7 @@ Rules for pages here:
   Orthogonalize must match the orthogonalized pack and report its own budget;
   and the Orthogonalize note's numbers must equal `gimbal axes ortho`'s in both
   modes, while κ and the closest pair must equal `gimbal axes check`'s for both
-  the demo and the orthogonalized pack, and the coverage line must equal `gimbal prompt`'s "not expressible as text" list. The panel's sliders compile only `add` terms, so the demo always reads "all terms expressible"; the wording for a non-empty list is pinned by the panel's Node tests, which pass `renderPrompt`'s own list for a clamp and a rotation through the same function the page uses, because the page alone can never reach that branch. Each export's budget verdict is compared
+  the demo and the orthogonalized pack, and the coverage line must equal `gimbal prompt`'s "not expressible as text" list. A clamp is a term a prompt cannot carry, so the panel has a **clamp caution** control: with it on, the coverage line reads `1 not expressible: clamp(caution)`, and the export check compares that form with the CLI too, rather than the page ever showing only "all terms expressible". The panel's Node tests pin the same wording for a clamp and a rotation through the function the page uses. Each export's budget verdict is compared
   with `gimbal check`'s `RESULT` line, not only its numbers — a fourth export
   with every coefficient at its maximum is the failing case — and the heat
   map's outline count must agree with `gimbal axes check`'s warning. No page may print literal Markdown backticks in prose. Add

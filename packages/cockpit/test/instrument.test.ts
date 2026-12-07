@@ -113,6 +113,27 @@ test("the coverage line names every term a prompt cannot carry", () => {
   );
 });
 
+test("the clamp control adds a guardrail the coverage line must report", () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.75]]),
+    locks: new Set(["caution"]),
+    order: [],
+    clampCaution: true,
+  });
+  assert.deepEqual(program.terms.map((entry) => entry.op).sort(), ["add", "clamp"]);
+  // The clamp names an axis, so the file's order does too.
+  assert.ok(program.order.includes("caution"));
+  // A guardrail is not a push: the budget counts only the add.
+  const budget = budgetOf(program, pack, { meanNorm: 1, maxBudgetFrac: 1.5 });
+  assert.ok(Math.abs(budget.worst - 0.75) < 1e-12);
+  assert.equal(
+    coverageLine(renderPrompt(program, pack).inexpressible),
+    "1 not expressible: clamp(caution)",
+  );
+});
+
 test("the panel's numbers agree with the core's budget and prompt render", () => {
   const pack = demoPack();
   const program = programFromPanel({
