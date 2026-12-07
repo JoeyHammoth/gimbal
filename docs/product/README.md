@@ -55,9 +55,12 @@ Rules for pages here:
   the arrow keys and keep focus. A table scrolls on its own, so a link near the
   right edge of a wide cell may extend past the viewport while a reader can
   still scroll to it: that stop is accepted only when the table has been
-  scrolled to show the link's start, and the rule lives in
-  `scripts/focus-visibility.mjs` with its own tests. Each page also plants a
-  link inside a 200px scroller and the same link without one, so the pass does
+  scrolled to show the link's start. A link wider than the table's own box can
+  never show its start and its end at once, so it is accepted while it still
+  overlaps that box, and rejected once the scroll has left it behind. The rule
+  lives in `scripts/focus-visibility.mjs` with its own tests. Each page also
+  plants a link inside a 200px scroller, a link wider than that box with its
+  start scrolled away, and the same link without a scroller, so the pass does
   not depend on a page happening to contain such a link. Every docs table is
   also measured at 400% text in a 320px layout: scrolled to its end, its last
   cell's right edge must arrive inside the table's box, and every link in a cell

@@ -43,10 +43,31 @@ test("an off-screen stop right of its scroller's edge is not visible", () => {
 
 test("an off-screen stop the scroller scrolled past is not visible", () => {
   const verdict = focusVisibility({
-    left: 40,
-    right: 500,
+    left: -120,
+    right: -40,
     viewport: 320,
     scroller: { left: 60, right: 320, viewport: 320, scrollable: true },
+  });
+  assert.equal(verdict.visible, false);
+  assert.match(verdict.reason, /scrolled past/);
+});
+
+test("a stop wider than its scroller stays visible when the scroll passed its start", () => {
+  const verdict = focusVisibility({
+    left: -59,
+    right: 378,
+    viewport: 320,
+    scroller: { left: 22, right: 298, viewport: 320, scrollable: true },
+  });
+  assert.deepEqual(verdict, { visible: true, reason: "wider than its scroller" });
+});
+
+test("a wide stop entirely left of its scroller is not visible", () => {
+  const verdict = focusVisibility({
+    left: -500,
+    right: -60,
+    viewport: 320,
+    scroller: { left: 22, right: 298, viewport: 320, scrollable: true },
   });
   assert.equal(verdict.visible, false);
   assert.match(verdict.reason, /scrolled past/);

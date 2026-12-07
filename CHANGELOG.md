@@ -116,10 +116,13 @@ an RFC and a migration note.
   only when the scroller itself is on screen, can scroll, and has been scrolled
   to the link's start. Everything else still fails — a link parked off screen
   with no scroller, one the scroller left past its own edge, or one inside a
-  scroller that cannot scroll or is itself partly off screen. Each page also
-  plants a link 880px into a 200px scroller and the same link without the
-  scroller, so both answers are exercised on the page rather than left as dead
-  code.
+  scroller that cannot scroll or is itself partly off screen. A link wider than
+  the scroller's own box cannot show both ends at once, so it counts as visible
+  while it still overlaps that box and fails once the scroll leaves it behind;
+  a table at 400% text produces exactly that case. Each page also plants a link
+  880px into a 200px scroller, a 480px link with that scroller's scroll moved
+  120px past its start, and the same link without the scroller, so every answer
+  is exercised on the page rather than left as dead code.
 - Every docs table is measured at 400% text in a 320px layout: moved to the end
   of its own scroll, its last cell's right edge has to arrive inside the table's
   box (a cell can be wider than a phone), and every link in a cell has to be

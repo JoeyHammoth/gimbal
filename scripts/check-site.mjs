@@ -485,10 +485,11 @@ const FOCUS = [
   "})()",
 ].join("\n");
 
-// The policy is only as good as its two answers on the live page, and a docs
-// page may have no link that a scroller alone reveals. Plant one: a link 880px
-// into a 200px scroller must count as visible once the scroller has been
-// scrolled to it, and the same link with the scroller removed must not.
+// The policy is only as good as its answers on the live page, and a docs page
+// may have no link that a scroller alone reveals. Plant them: a link 880px into
+// a 200px scroller must count as visible once the scroller has been scrolled to
+// it, the same link with the scroller removed must not, and a link wider than
+// that 200px box must stay visible when the scroll has moved past its start.
 const FOCUS_SCROLLER_PROBE = [
   "(() => {",
   "  const host = document.getElementById('main') || document.body;",
@@ -526,8 +527,27 @@ const FOCUS_SCROLLER_PROBE = [
   "    viewport: window.innerWidth,",
   "    scroller: null,",
   "  };",
+  "  // A link wider than the 200px box, with the scroll moved past its start:",
+  "  // the case a table at 400% text produced in CI.",
+  "  box.style.overflowX = 'auto';",
+  "  link.style.left = '0px';",
+  "  link.style.width = '480px';",
+  "  link.style.whiteSpace = 'nowrap';",
+  "  box.scrollLeft = 120;",
+  "  const clippedRect = link.getBoundingClientRect();",
+  "  const clipped = {",
+  "    left: Math.round(clippedRect.left),",
+  "    right: Math.round(clippedRect.right),",
+  "    viewport: window.innerWidth,",
+  "    scroller: {",
+  "      left: Math.round(area.left),",
+  "      right: Math.round(area.right),",
+  "      viewport: window.innerWidth,",
+  "      scrollable: true,",
+  "    },",
+  "  };",
   "  box.remove();",
-  "  return { probe, parked, focused };",
+  "  return { probe, parked, clipped, focused };",
   "})()",
 ].join("\n");
 
@@ -1096,6 +1116,14 @@ async function keyboardAtZoomReport(route) {
   if (parked.visible) {
     problems.push(`a link parked off screen with no scroller counts as visible (${parked.reason})`);
   }
+  const clipped = focusVisibility(probe.clipped);
+  if (!clipped.visible || clipped.reason !== "wider than its scroller") {
+    problems.push(
+      `a link wider than its scroller is rejected when the scroll passed its start ` +
+        `(${clipped.reason}; ${probe.clipped.left}..${probe.clipped.right} of ` +
+        `${probe.clipped.scroller.left}..${probe.clipped.scroller.right})`,
+    );
+  }
   const revealed = verdicts.filter(({ verdict }) => verdict.reason === "clipped by its scroller");
 
   const start =
@@ -1142,7 +1170,7 @@ async function keyboardAtZoomReport(route) {
       `${stops.length} stop(s) on screen with a ring` +
       (revealed.length > 0
         ? `, ${revealed.length} revealed by a table's own scroller`
-        : "; a planted link proves the scroller rule both ways") +
+        : "; planted links prove the scroller rule both ways, and that a link wider than its scroller stays visible") +
       (route === "/app/" ? "; ArrowRight moves the terse slider and keeps focus" : ""),
   };
 }
