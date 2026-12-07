@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { focusVisibility } from "./focus-visibility.mjs";
+import { endReachable, focusVisibility, insideScroller } from "./focus-visibility.mjs";
 
 const scroller = { left: 0, right: 320, viewport: 320, scrollable: true };
 
@@ -55,6 +55,27 @@ test("a scroller that is itself off screen cannot excuse the stop", () => {
   });
   assert.equal(verdict.visible, false);
   assert.match(verdict.reason, /scroller is itself/);
+});
+
+test("insideScroller accepts a box wholly within the visible area", () => {
+  assert.equal(insideScroller({ left: 10, right: 300, scroller }), true);
+  assert.equal(insideScroller({ left: 0, right: 321, scroller }), true);
+});
+
+test("insideScroller rejects a box that is clipped or unreachable", () => {
+  assert.equal(insideScroller({ left: 200, right: 420, scroller }), false);
+  assert.equal(insideScroller({ left: -20, right: 60, scroller }), false);
+  assert.equal(insideScroller({ left: 10, right: 300, scroller: null }), false);
+});
+
+test("endReachable accepts a right edge the scroll brings inside", () => {
+  assert.equal(endReachable({ right: 297, scroller }), true);
+  assert.equal(endReachable({ right: 320, scroller }), true);
+});
+
+test("endReachable rejects an edge stranded past the scroll's end", () => {
+  assert.equal(endReachable({ right: 618, scroller }), false);
+  assert.equal(endReachable({ right: 297, scroller: null }), false);
 });
 
 test("a scroller that cannot scroll cannot excuse the stop", () => {

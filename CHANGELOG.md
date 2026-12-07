@@ -119,6 +119,16 @@ an RFC and a migration note.
   plants a link 880px into a 200px scroller and the same link without the
   scroller, so both answers are exercised on the page rather than left as dead
   code.
+- Every docs table is measured at 400% text in a 320px layout: moved to the end
+  of its own scroll, its last cell has to arrive inside the table's box, and
+  every link in a cell has to arrive whole (`insideScroller` in
+  `scripts/focus-visibility.mjs`). A table that stretches instead of scrolling
+  leaves its right-hand column unreadable; `/cli/` must also have at least one
+  link in a table, or the link half of the rule would measure nothing.
+- Two checks that could have passed without measuring now say so. A contrast
+  pass that measured no text colour fails instead of reporting zero ratios, and
+  the overflow pass fails when its probe found no element to enlarge. Both were
+  falsified by making the probe report zero.
 - A `schedule watchdog` workflow (`scripts/check-schedule.mjs`, tested by
   `pnpm schedule:test`) runs on every push to `main` and on demand, asks GitHub
   when the last scheduled `live site` run was, and fails when it is older than
