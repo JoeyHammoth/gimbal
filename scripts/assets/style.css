@@ -40,12 +40,14 @@
 @media (prefers-contrast: more) {
   :root {
     --ink-dim: #2c3a35;
+    --visited: #4a2378;
   }
 }
 
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
   :root {
     --ink-dim: #ccd8d3;
+    --visited: #e2d2ff;
   }
 }
 

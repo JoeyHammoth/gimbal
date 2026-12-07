@@ -62,11 +62,13 @@ Rules for pages here:
   colour that only appears under the pointer is otherwise never measured;   text under a `filter` is measured with that filter applied (grayscale, opacity,
   brightness, contrast, saturate, sepia, hue-rotate and invert, each compared
   with a swatch the browser paints itself; an unknown filter, or an angle in a
-  unit the model cannot read, fails rather than being ignored); a visited prose
-  link's colour is read from the stylesheet, because the browser reports only
-  the unvisited colour to script, and measured against every background the
-  link is painted on; and both light and dark mode are measured again under
-  `prefers-contrast: more`
+  unit the model cannot read, fails rather than being ignored; the parser and
+  arithmetic live in `scripts/filter-model.mjs` and have their own Node tests);
+  a visited prose link's colour is read from the stylesheet, because the browser
+  reports only the unvisited colour to script, and measured against every
+  background the link is painted on, in both schemes and again under
+  `prefers-contrast: more`; and both light and dark mode are measured again
+  under that preference
   at 400% text in both a 320px and a 390px layout, which fails if the palette
   ignores the preference; the Cockpit must declare both schemes in
   `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
