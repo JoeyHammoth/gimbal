@@ -18,7 +18,10 @@
  * text, again at 400% text in a 320px and a 390px layout, and again with
  * `:hover`, `:focus` and `:focus-visible` forced on every interactive element,
  * with the `filter` a control declares applied to its text first, and in both
- * schemes under `prefers-contrast: more` at 400% text in both narrow widths; the Cockpit
+ * schemes under `prefers-contrast: more` at 400% text in both narrow widths, and
+ * checks the colour the stylesheet gives a visited prose link against the
+ * backgrounds that link is painted on (a script is only shown the unvisited
+ * colour); the Cockpit
  * must declare both in `color-scheme`, and emulates `prefers-reduced-motion` on
  * every page after planting a transition and an animation on `#main` (both must
  * stop, and no element may keep either). On the Cockpit it taps a lock
@@ -548,18 +551,36 @@ const CONTRAST = `(() => {
   // unlocked lock is grayscale(1) opacity(0.75)), so measured without it the
   // text would look fully opaque. Only the functions modelled below are
   // accepted; any other function is named for the caller instead of guessed at.
+  const ANGLE = (raw) => {
+    const match = /^(-?(?:[0-9]+|[0-9]*\\.[0-9]+))(deg|grad|rad|turn)?$/.exec(raw);
+    if (match === null) return null;
+    const value = Number(match[1]);
+    if (match[2] === 'grad') return value * 0.9;
+    if (match[2] === 'rad') return (value * 180) / Math.PI;
+    if (match[2] === 'turn') return value * 360;
+    return value;
+  };
   const filtersOf = (value) => {
     if (value === '' || value === 'none') return [];
     const chain = [];
     for (const match of value.matchAll(/([a-z-]+)\\(([^)]*)\\)/g)) {
       if (
-        ['grayscale', 'opacity', 'brightness', 'contrast', 'saturate', 'sepia'].indexOf(
-          match[1],
-        ) === -1
+        [
+          'grayscale', 'opacity', 'brightness', 'contrast', 'saturate', 'sepia',
+          'hue-rotate', 'invert',
+        ].indexOf(match[1]) === -1
       ) {
         return null;
       }
       const raw = match[2].trim();
+      // hue-rotate takes an angle; the others take a number or a percentage. An
+      // angle in a unit this cannot read fails as unmodelled, not as zero.
+      if (match[1] === 'hue-rotate') {
+        const angle = ANGLE(raw);
+        if (angle === null) return null;
+        chain.push({ name: match[1], amount: angle });
+        continue;
+      }
       const amount = parseFloat(raw) / (raw.indexOf('%') === -1 ? 1 : 100);
       chain.push({ name: match[1], amount: Number.isFinite(amount) ? amount : 1 });
     }
@@ -586,6 +607,24 @@ const CONTRAST = `(() => {
     0.213 - 0.213 * amount, 0.715 + 0.285 * amount, 0.072 - 0.072 * amount,
     0.213 - 0.213 * amount, 0.715 - 0.715 * amount, 0.072 + 0.928 * amount,
   ];
+  // hue-rotate rotates the colour cube around its grey axis; the angle is in
+  // degrees, converted from whatever unit the filter was written in.
+  const hueMatrix = (degrees) => {
+    const radians = (degrees * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    return [
+      0.213 + cos * 0.787 - sin * 0.213,
+      0.715 - cos * 0.715 - sin * 0.715,
+      0.072 - cos * 0.072 + sin * 0.928,
+      0.213 - cos * 0.213 + sin * 0.143,
+      0.715 + cos * 0.285 + sin * 0.140,
+      0.072 - cos * 0.072 - sin * 0.283,
+      0.213 - cos * 0.213 - sin * 0.787,
+      0.715 - cos * 0.715 + sin * 0.715,
+      0.072 + cos * 0.928 + sin * 0.072,
+    ];
+  };
   const filtered = (colour, chain) => {
     let result = { r: colour.r, g: colour.g, b: colour.b, a: colour.a };
     for (const filter of chain) {
@@ -601,6 +640,16 @@ const CONTRAST = `(() => {
         result = matrix(result, saturateMatrix(filter.amount));
       } else if (filter.name === 'sepia') {
         result = matrix(result, lerp(filter.amount, SEPIA));
+      } else if (filter.name === 'hue-rotate') {
+        result = matrix(result, hueMatrix(filter.amount));
+      } else if (filter.name === 'invert') {
+        // Each channel moves toward its inverse: 0 leaves it, 1 inverts it.
+        result = {
+          r: clamp(result.r + (255 - result.r * 2) * filter.amount),
+          g: clamp(result.g + (255 - result.g * 2) * filter.amount),
+          b: clamp(result.b + (255 - result.b * 2) * filter.amount),
+          a: result.a,
+        };
       } else if (filter.name === 'contrast') {
         // (channel - 0.5) * amount + 0.5, on a 0..1 channel.
         result = {
@@ -722,29 +771,41 @@ const CONTRAST = `(() => {
   swatch.height = 1;
   const context = swatch.getContext('2d', { willReadFrequently: true });
   const probe = { r: 40, g: 120, b: 90, a: 1 };
+  // Every function the model accepts, in a unit that has to be parsed, and one
+  // chain that has to compose. The expression is parsed by filtersOf, so a
+  // parser that reads a turn as a degree fails here too.
   const cases = [
-    ['grayscale(1)', [{ name: 'grayscale', amount: 1 }]],
-    ['saturate(0)', [{ name: 'saturate', amount: 0 }]],
-    ['saturate(1.8)', [{ name: 'saturate', amount: 1.8 }]],
-    ['sepia(1)', [{ name: 'sepia', amount: 1 }]],
-    ['sepia(0.5)', [{ name: 'sepia', amount: 0.5 }]],
-    ['contrast(0.4)', [{ name: 'contrast', amount: 0.4 }]],
-    ['contrast(1.6)', [{ name: 'contrast', amount: 1.6 }]],
-    ['brightness(0.5)', [{ name: 'brightness', amount: 0.5 }]],
-    ['opacity(0.5)', [{ name: 'opacity', amount: 0.5 }]],
+    'grayscale(1)',
+    'saturate(0)',
+    'saturate(1.8)',
+    'sepia(1)',
+    'sepia(0.5)',
+    'contrast(0.4)',
+    'contrast(1.6)',
+    'brightness(0.5)',
+    'opacity(0.5)',
+    'hue-rotate(90deg)',
+    'hue-rotate(0.5turn)',
+    'invert(1)',
+    'invert(0.6)',
+    'sepia(0.4) hue-rotate(120deg) invert(0.3)',
   ];
   if (context !== null) {
-    for (const entry of cases) {
+    for (const expression of cases) {
       context.filter = 'none';
       context.clearRect(0, 0, 1, 1);
-      context.filter = entry[0];
+      context.filter = expression;
       context.fillStyle = 'rgb(40, 120, 90)';
       context.fillRect(0, 0, 1, 1);
       const pixel = context.getImageData(0, 0, 1, 1).data;
-      const painted = filtered(probe, entry[1]);
+      const chain = filtersOf(expression);
+      const painted = chain === null ? null : filtered(probe, chain);
       oracle.push({
-        expression: entry[0],
-        model: [painted.r, painted.g, painted.b, painted.a * 255].map(Math.round),
+        expression,
+        model:
+          painted === null
+            ? null
+            : [painted.r, painted.g, painted.b, painted.a * 255].map(Math.round),
         browser: [pixel[0], pixel[1], pixel[2], pixel[3]],
       });
     }
@@ -1202,6 +1263,201 @@ const HOVER_COLOURS = `(() => {
   });
 })()`;
 
+// `:visited` is a privacy boundary: a script is shown the unvisited colour for a
+// visited link, and cannot learn which links were visited. What is readable is
+// the rule the theme declares, so collect each `:visited` colour and the
+// backgrounds of the elements that rule (without the pseudo-class) matches.
+const VISITED = `(() => {
+  const collect = (selector) => {
+    const backgrounds = [];
+    const nodes = document.querySelectorAll(selector);
+    for (const node of nodes) {
+      for (let current = node; current !== null; current = current.parentElement) {
+        const colour = getComputedStyle(current).backgroundColor;
+        if (colour !== 'rgba(0, 0, 0, 0)') {
+          if (backgrounds.indexOf(colour) === -1) backgrounds.push(colour);
+          break;
+        }
+      }
+    }
+    return { count: nodes.length, backgrounds };
+  };
+  const rules = [];
+  const walk = (list) => {
+    for (const rule of list) {
+      // Chrome gives a style rule its own (empty) cssRules for nesting, so
+      // recursion is decided by selectorText, not by the presence of cssRules.
+      if (rule.selectorText === undefined) {
+        if (rule.cssRules !== undefined) walk(rule.cssRules);
+        continue;
+      }
+      if (rule.selectorText.indexOf(':visited') === -1) continue;
+      const targets = rule.selectorText.split(',').map((part) => {
+        const selector = part.replace(/:visited/g, '').trim();
+        let found = { count: 0, backgrounds: [] };
+        try {
+          found = collect(selector);
+        } catch (error) {
+          // A pseudo-element or an unsupported selector matches nothing here.
+        }
+        return { selector, count: found.count, backgrounds: found.backgrounds };
+      });
+      rules.push({
+        selector: rule.selectorText,
+        colour: rule.style.getPropertyValue('color'),
+        targets,
+      });
+    }
+  };
+  for (const sheet of document.styleSheets) {
+    try {
+      walk(sheet.cssRules);
+    } catch (error) {
+      // A cross-origin sheet hides its rules; the theme's sheet is same-origin.
+    }
+  }
+  const root = getComputedStyle(document.documentElement);
+  const tokens = {};
+  for (const rule of rules) {
+    for (const match of rule.colour.matchAll(/var\\(\\s*(--[\\w-]+)/g)) {
+      tokens[match[1]] = root.getPropertyValue(match[1]).trim();
+    }
+  }
+  return {
+    rules,
+    tokens,
+    proseLinks: document.querySelectorAll('.content a[href]').length,
+  };
+})()`;
+
+/** `#rgb`, `#rrggbb` or `rgb()`/`rgba()`, as a colour the ratio can use. */
+function parseTone(value) {
+  const text = String(value).trim();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
+  if (hex !== null) {
+    const digits =
+      hex[1].length === 3 ? hex[1].split("").map((digit) => digit + digit).join("") : hex[1];
+    return {
+      r: parseInt(digits.slice(0, 2), 16),
+      g: parseInt(digits.slice(2, 4), 16),
+      b: parseInt(digits.slice(4, 6), 16),
+      a: 1,
+    };
+  }
+  const match = /^rgba?\(([^)]+)\)$/.exec(text);
+  if (match === null) return null;
+  const parts = match[1].split(/[, /]+/).filter((part) => part !== "").map(Number);
+  if (parts.length < 3 || parts.slice(0, 3).some((part) => !Number.isFinite(part))) return null;
+  return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+}
+
+/** WCAG AA contrast ratio between two opaque-ish colours. */
+function readableRatio(one, other) {
+  const channel = (value) => {
+    const ratio = value / 255;
+    return ratio <= 0.04045 ? ratio / 12.92 : Math.pow((ratio + 0.055) / 1.055, 2.4);
+  };
+  const luminance = (colour) =>
+    0.2126 * channel(colour.r) + 0.7152 * channel(colour.g) + 0.0722 * channel(colour.b);
+  const a = luminance(one);
+  const b = luminance(other);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/** Follow a `var(--token)` chain to the value the palette gives it. */
+function resolveVar(value, tokens) {
+  let text = String(value).trim();
+  for (let depth = 0; depth < 5; depth += 1) {
+    const match = /^var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)$/.exec(text);
+    if (match === null) break;
+    const replacement = tokens[match[1]];
+    if (replacement === undefined || replacement === "") {
+      if (match[2] === undefined) return null;
+      text = match[2].trim();
+    } else {
+      text = replacement;
+    }
+  }
+  return text;
+}
+
+/**
+ * A visited link is the one state of a link the ordinary contrast pass cannot
+ * measure, because the browser reports the unvisited colour to script for
+ * privacy. The theme still declares the colour, so read that rule and measure
+ * it against every background its links are painted on. Failing when the theme
+ * declares no such rule is deliberate: the user-agent default cannot be
+ * measured here, and this site would rather name that gap than pass without it.
+ */
+async function visitedReport(route, { scheme = "dark" } = {}) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await devtools.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: scheme }],
+  });
+  try {
+    devtools.reset();
+    await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+    await waitForLoad(devtools);
+    await delay(300);
+    const result = await devtools.evaluate(VISITED);
+
+    const problems = [];
+    if (result.proseLinks === 0) problems.push("no prose link on the page to visit");
+    const colourRules = result.rules.filter((rule) => rule.colour !== "");
+    if (colourRules.length === 0) {
+      problems.push(
+        "the stylesheet declares no :visited colour, so the browser default applies " +
+          "and this check cannot measure it",
+      );
+    }
+    let matched = 0;
+    let worst = 99;
+    let measured = 0;
+    for (const rule of colourRules) {
+      const resolved = resolveVar(rule.colour, result.tokens);
+      const colour = resolved === null ? null : parseTone(resolved);
+      if (colour === null) {
+        problems.push(`the :visited colour "${rule.colour}" (in ${rule.selector}) does not resolve`);
+        continue;
+      }
+      for (const target of rule.targets) {
+        if (target.count === 0) continue;
+        matched += target.count;
+        for (const value of target.backgrounds) {
+          const background = parseTone(value);
+          if (background === null) continue;
+          const ratio = readableRatio(colour, background);
+          measured += 1;
+          worst = Math.min(worst, ratio);
+          if (ratio + 0.005 < 4.5) {
+            problems.push(
+              `${Math.round(ratio * 100) / 100}:1 (needs 4.5:1) visited link ` +
+                `${rule.selector} on ${value}`,
+            );
+          }
+        }
+      }
+    }
+    if (colourRules.length > 0 && matched === 0) {
+      problems.push("no :visited rule applies to a link on this page, so nothing is measured");
+    }
+    return {
+      problems: problems.slice(0, 5),
+      note:
+        `${matched} visited link(s) from ${colourRules.length} rule(s), ` +
+        `measured on ${measured} background(s) in ${scheme} mode, ` +
+        (worst === 99 ? "nothing to measure" : `worst ${Math.round(worst * 100) / 100}:1`),
+    };
+  } finally {
+    await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+  }
+}
+
 /**
  * Hover and focus colours exist only while the pointer or keyboard is there, so
  * the ordinary contrast pass never sees them. Chrome is asked to force
@@ -1278,11 +1534,12 @@ async function hoverContrastReport(route, { scheme = "dark" } = {}) {
 /**
  * A `filter` dims a control without changing its computed colour, so a plain
  * measurement of `color` cannot see it. `CONTRAST` applies a filter chain to the
- * text before measuring — grayscale, opacity, brightness, contrast, saturate and
- * sepia — and fails on any other function rather than skipping it. This pass
- * requires the panel's filtered controls to exist and still meet AA. The locks
- * are the only filtered text at rest, and their glyph is an emoji painted by the
- * font, so what is measured is the button's text colour whatever is drawn.
+ * text before measuring — grayscale, opacity, brightness, contrast, saturate,
+ * sepia, hue-rotate and invert — and fails on any other function rather than
+ * skipping it. This pass requires the panel's filtered controls to exist and
+ * still meet AA. The locks are the only filtered text at rest, and their glyph
+ * is an emoji painted by the font, so what is measured is the button's text
+ * colour whatever is drawn.
  */
 async function filterReport(route, { scheme = "dark" } = {}) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
@@ -1312,13 +1569,16 @@ async function filterReport(route, { scheme = "dark" } = {}) {
     if (result.dimmed === 0) problems.push("no filtered text to measure");
     // The model is only as good as its arithmetic, so the browser's own filter
     // implementation is the oracle: a canvas swatch painted with each function
-    // must match the numbers the model uses. A wrong coefficient fails here
-    // instead of quietly measuring the wrong colour.
-    if (result.oracle.length < 9) {
-      problems.push(`the browser painted ${result.oracle.length} of 9 filter probes`);
+    // must match the numbers the model uses. A wrong coefficient, or a parser
+    // that reads a unit wrong, fails here instead of quietly measuring the
+    // wrong colour.
+    if (result.oracle.length < 14) {
+      problems.push(`the browser painted ${result.oracle.length} of 14 filter probes`);
     }
     for (const probe of result.oracle) {
-      if (probe.model.some((value, index) => Math.abs(value - probe.browser[index]) > 2)) {
+      if (probe.model === null) {
+        problems.push(`the model cannot parse the filter "${probe.expression}"`);
+      } else if (probe.model.some((value, index) => Math.abs(value - probe.browser[index]) > 2)) {
         problems.push(
           `the model paints ${probe.expression} as ${probe.model.join(",")} ` +
             `but the browser paints ${probe.browser.join(",")}`,
@@ -2505,6 +2765,13 @@ try {
   // `filter` dims the locks without touching their computed colour.
   for (const scheme of ["light", "dark"]) {
     await pass(`/app/ ${scheme} filtered colours`, () => filterReport("/app/", { scheme }));
+  }
+  // A visited colour is declared by the theme and readable from its rule; the
+  // pages with prose links are the ones where it is painted.
+  for (const route of ["/cli/", "/cockpit/"]) {
+    for (const scheme of ["light", "dark"]) {
+      await pass(`${route} ${scheme} visited links`, () => visitedReport(route, { scheme }));
+    }
   }
   await pass("/app/ touch", touchReport);
   for (const route of PAGES) {

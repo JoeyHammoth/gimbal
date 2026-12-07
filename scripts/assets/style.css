@@ -7,6 +7,8 @@
   --ink-dim: #5b6a65;
   --line: #dfe3de;
   --accent: #0f6b52;
+  /* A visited link keeps AA on the page, in a quote and in a table head. */
+  --visited: #63399b;
   --accent-soft: #e7f3ee;
   --code-bg: #f2f4f1;
   /* The same colour with no alpha, for a gradient that fades out cleanly. */
@@ -24,6 +26,7 @@
     --ink-dim: #9aa9a4;
     --line: #26302d;
     --accent: #6ee7b7;
+    --visited: #c3a6f7;
     --accent-soft: #16241f;
     --code-bg: #161d1b;
     --code-fade: #161d1b00;
@@ -212,6 +215,14 @@ body {
   text-underline-offset: 2px;
   /* A URL in a sentence has no break opportunity and would widen the page. */
   overflow-wrap: anywhere;
+}
+
+/* A visited prose link changes colour but keeps AA wherever it is painted. A
+   card and a pill are actions, not references, so they keep the label colour
+   their background was designed for; the site check measures each declaration
+   against the backgrounds its links actually sit on. */
+.content a:not(.button):not(.cards *):visited {
+  color: var(--visited);
 }
 
 /* A long command in a sentence (`node scripts/serve-site.mjs --check`) is a
