@@ -53,6 +53,7 @@ interfere. The response matrix, which measures interference, is a CLI command.
 | Lock (🔒/🔓) | Pins the axis so orthogonalization never modifies it. `caution` starts locked. |
 | **Orthogonalize** | Runs the selected mode with the current order and locks, then shows κ before → after and the collateral each axis loses. The result stays in the note line until the next change. |
 | **modified-gs / lowdin** | Switches the orthogonalization mode; the button label is the current mode. |
+| **clamp caution** | Adds a guardrail term that keeps `caution` inside ±1.5σ. It bounds the axis rather than pushing it, so the budget leaves it out; a prompt cannot carry it, which is what the coverage readout reports. |
 | **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
 | **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts; the [CLI reference](../cli/README.md) shows that check. |
 | **copy** | Copies the full program id. The bar shows all 64 characters; the same value is in `data-program-id`. |
@@ -74,10 +75,11 @@ only a colour.
   bar's number and fill are checked against `gimbal check --mean-norm 1` at each
   export, so the panel cannot show a second, plausible arithmetic.
 - **Text coverage** counts the terms a prompt cannot carry: a `clamp` or a
-  `rot`, which a text instruction has no way to express. The panel's sliders
-  compile only `add` terms, so the demo always reads *all terms expressible*;
-  the wording for a non-empty list is pinned by the panel's tests, which feed
-  the renderer's own list for a clamp and a rotation through the same function
+  `rot`, which a text instruction has no way to express. Press **clamp caution**
+  and the line reads `1 not expressible: clamp(caution)`; the export check
+  compares that form with `gimbal prompt` on the downloaded file, so both forms
+  are checked against the CLI instead of one agreeing with itself. The panel's
+  tests pin the wording for a clamp and a rotation through the same function
   the page uses.
 - **Collateral** after orthogonalization is the fraction of an axis removed to
   make the set orthonormal. A locked axis reports 1.000 and is not modified.

@@ -167,9 +167,11 @@ an RFC and a migration note.
   "not expressible as text" list for the exported program: a panel claiming
   every term is expressible cannot disagree with the CLI that renders it. The
   line is now built by `coverageLine` in `packages/cockpit/src/instrument.ts`,
-  and the panel's tests pass `renderPrompt`'s own list for a clamp and a
-  rotation through it, so the non-zero branch is checked even though the
-  sliders compile only `add` terms and the page can never reach it.
+  and the panel has a **clamp caution** control that adds a guardrail term a
+  prompt cannot carry, so the export check reaches `1 not expressible:
+  clamp(caution)` instead of only ever seeing "all terms expressible"; the
+  panel's tests pin the same wording for a clamp and a rotation. The CLI page
+  now shows `steer --prompt` printing that list too.
 - `check-schedule` reports a workflow GitHub has switched off as `DISABLED`
   instead of judging it by its runs: a workflow disabled by hand or for
   inactivity will not fire again, so a recent run is history, not evidence, and

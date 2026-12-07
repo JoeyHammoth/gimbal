@@ -3022,6 +3022,37 @@ async function exportReport() {
     }
     await assertBudget(third, demoPack, "with every coefficient at its maximum");
 
+    // 5. A clamp is a term a prompt cannot carry, and the sliders never produce
+    // one, so steps 1 to 4 could only ever compare "all terms expressible" with
+    // itself. The guardrail control reaches the other branch, and the coverage
+    // line is compared with `gimbal prompt` on the file that carries it too.
+    await clickAt("#load-repo");
+    await delay(200);
+    const clampHit = await clickAt("#clamp");
+    await delay(200);
+    const clamped = await devtools.evaluate(`(() => ({
+      pressed: document.getElementById('clamp').getAttribute('aria-pressed'),
+      coverage: document.getElementById('coverage').textContent.trim(),
+    }))()`);
+    if (clampHit !== "clamp" || clamped.pressed !== "true") {
+      problems.push(`the clamp click hit \"${clampHit}\" and left aria-pressed=\"${clamped.pressed}\"`);
+    }
+    if (!clamped.coverage.startsWith("1 not expressible: clamp(")) {
+      problems.push(`with the clamp on the coverage line reads \"${clamped.coverage}\"`);
+    }
+    await clickAt('[data-focus="slider:terse"]', 0.75);
+    await delay(200);
+    await rm(third, { force: true });
+    await clickAt("#export");
+    const fourth = await nextDownload();
+    if (fourth === undefined) {
+      problems.push("Export with a clamp wrote no .steer.yaml download");
+      return { problems, note: "" };
+    }
+    assertPass(fourth, "with a clamp", ["--pack", demoPack]);
+    await assertBudget(fourth, demoPack, "with a clamp");
+    await assertCoverage(fourth, demoPack, "with a clamp");
+
     return {
       problems,
       note:

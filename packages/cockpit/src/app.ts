@@ -33,6 +33,7 @@ interface State extends PanelState {
   order: string[];
   orthoMode: "modified-gs" | "lowdin";
   prompt: string;
+  clampCaution: boolean;
 }
 
 function element<T extends HTMLElement>(id: string): T {
@@ -47,6 +48,7 @@ const state: State = {
   locks: new Set(["caution"]),
   order: [],
   orthoMode: "modified-gs",
+  clampCaution: false,
   prompt:
     "Review this diff for race conditions. Be terse, but do not skip the correctness caveats.",
 };
@@ -66,6 +68,7 @@ const elements = {
   result: element<HTMLElement>("result"),
   note: element<HTMLElement>("note"),
   export: element<HTMLButtonElement>("export"),
+  clamp: element<HTMLButtonElement>("clamp"),
 };
 
 function renderAxes(): void {
@@ -201,6 +204,7 @@ function render(): void {
   // An empty program serializes to `terms: []`, which `gimbal check` rejects.
   // Refuse the export instead of writing a file the CLI cannot read.
   elements.export.disabled = program.terms.length === 0;
+  elements.clamp.setAttribute("aria-pressed", state.clampCaution ? "true" : "false");
   const budget = budgetOf(program, state.pack, { meanNorm: 1, maxBudgetFrac: 1.5 });
   const used = Math.min(1, budget.fracUsed ?? 0);
   elements.budgetBar.style.width = `${(used * 100).toFixed(1)}%`;
@@ -296,11 +300,17 @@ function bindControls(): void {
     }, 1500);
   });
 
+  element<HTMLButtonElement>("clamp").addEventListener("click", () => {
+    state.clampCaution = !state.clampCaution;
+    render();
+  });
+
   element<HTMLButtonElement>("load-repo").addEventListener("click", () => {
     state.pack = demoPack();
     state.coefficients.clear();
     state.order = [];
     state.locks = new Set(["caution"]);
+    state.clampCaution = false;
     render();
     elements.note.textContent = "demo pack reloaded";
   });
