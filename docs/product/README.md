@@ -113,7 +113,10 @@ Rules for pages here:
   Orthogonalize must match the orthogonalized pack and report its own budget;
   and the Orthogonalize note's numbers must equal `gimbal axes ortho`'s in both
   modes, while κ and the closest pair must equal `gimbal axes check`'s for both
-  the demo and the orthogonalized pack. No page may print literal Markdown backticks in prose. Add
+  the demo and the orthogonalized pack. Each export's budget verdict is compared
+  with `gimbal check`'s `RESULT` line, not only its numbers — a fourth export
+  with every coefficient at its maximum is the failing case — and the heat
+  map's outline count must agree with `gimbal axes check`'s warning. No page may print literal Markdown backticks in prose. Add
   `--url <base>` to run the same checks against the deployed site; the export
   check then validates a downloaded file with the local CLI. A daily `live site`
   workflow runs exactly that against `https://joeyhammoth.github.io/gimbal/`, so
@@ -122,11 +125,14 @@ Rules for pages here:
   failing silently, and a run that passes closes it again. Dispatch it with
   `force_fail: true` to watch that alert
   work, since no one wants a real outage to be the first test of it. The
-  schedule trigger itself is not yet verified here: a temporary five-minute
-  cron on `main` produced no run in twenty minutes, and the daily cron restored
-  in #83 produced none at its first fire, 05:43 UTC on 2026-12-07 (checked at
-  07:10 UTC), so the daily run and its failure alert stay untested until a
-  scheduled run appears. The watchdog's 36-hour allowance starts at the
+  schedule trigger itself is not yet verified here. A temporary five-minute
+  cron on `main` produced no run in twenty minutes, the daily cron restored in
+  #83 produced none at its first fire, 05:43 UTC on 2026-12-07 (checked at
+  07:10 UTC), and at 08:52 UTC `gh run list --event schedule` was empty for the
+  whole repository — five workflows declare a cron and three were due that
+  morning: `codeql` 04:23, `live site` 05:43, `stale` 07:11. So the daily run
+  and its failure alert stay untested until a scheduled run appears, and the
+  miss is not specific to `live-check.yml`. The watchdog's 36-hour allowance starts at the
   workflow's creation (2026-12-06T10:48 UTC), so it cannot flag that miss
   before 22:48 UTC. A
   `schedule watchdog` workflow runs on every push to `main` and on demand,

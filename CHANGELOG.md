@@ -145,7 +145,17 @@ an RFC and a migration note.
   well-formed number: `gimbal check --mean-norm` prints `worst of cap (used%)`
   and the panel's text and fill width have to equal it at each export. κ and
   the closest-pair readout are compared with `gimbal axes check --json` the
-  same way, for the demo pack and the orthogonalized one.
+  same way, for the demo pack and the orthogonalized one. The verdict is
+  compared too: `gimbal check`'s `RESULT` line against the bar's colour and the
+  note, including a fourth export with every coefficient at its maximum, where
+  the CLI fails the budget and the panel must say so.
+- The heat map's red outline no longer uses a private cosine of 0.85. It marks
+  pairs closer than `DEFAULT_MIN_ANGLE_DEG`, the CLI's own threshold, counts
+  them into `data-hot-pairs`, and the site check requires outlines exactly when
+  `gimbal axes check` warns, and requires the note to carry that warning's text.
+- The schedule evidence is recorded repository-wide: five workflows declare a
+  cron, three were due on 2026-12-07, and no `schedule` event has ever appeared
+  (`docs/08` §9.2).
 - A docs table cell that hides its own overflow fails the table pass
   (`clippedWithoutScroller` in `scripts/focus-visibility.mjs`, tested): the
   table's scroller reveals columns, not text a cell has already cut off.

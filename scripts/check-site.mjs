@@ -2650,7 +2650,9 @@ async function exportReport() {
         { encoding: "utf8" },
       );
       const text = `${run.stdout ?? ""}${run.stderr ?? ""}`;
-      if (run.status !== 0) {
+      // A failing budget is a conformance exit, not a broken command.
+      const cliOver = /^RESULT\s+fail$/m.test(text);
+      if (run.status !== 0 && !cliOver) {
         problems.push(
           `gimbal check with --mean-norm (${label}) exited ${run.status}: ${text.trim().slice(0, 200)}`,
         );
@@ -2675,12 +2677,30 @@ async function exportReport() {
       if (!(Math.abs(shown.width - filled) <= 1)) {
         problems.push(`the budget bar is ${shown.width}% full, the CLI measured ${percent}% (${label})`);
       }
+      // The verdict, not just its arithmetic: "within budget" over a red bar, or
+      // the reverse, is a statement the numbers alone would not catch.
+      const said = await devtools.evaluate(`(() => ({
+        over: document.getElementById('budget-bar').dataset.over,
+        note: document.getElementById('note').textContent,
+      }))()`);
+      if ((said.over === "true") !== cliOver) {
+        problems.push(
+          `the panel marks the budget over=${said.over} while the CLI's verdict is ` +
+            `${cliOver ? "fail" : "pass"} (${label})`,
+        );
+      }
+      if (cliOver && !said.note.includes("over budget")) {
+        problems.push(`the CLI fails the budget but the note reads \"${said.note}\" (${label})`);
+      }
+      if (!cliOver && said.note.includes("over budget")) {
+        problems.push(`the CLI passes the budget but the note reads \"${said.note}\" (${label})`);
+      }
     };
 
     // κ and the closest pair are the pack's geometry; the CLI computes them
     // from the same JSON the panel imported. Comparing the two catches a
     // second implementation or a stale readout, which the budget check cannot.
-    const assertReadouts = async (packFile, label) => {
+    const assertReadouts = async (packFile, label, { note = false } = {}) => {
       const run = spawnSync(process.execPath, [cli, "axes", "check", packFile, "--json"], {
         encoding: "utf8",
       });
@@ -2709,6 +2729,8 @@ async function exportReport() {
       const shown = await devtools.evaluate(`(() => ({
         kappa: document.getElementById('kappa').textContent.trim(),
         angle: document.getElementById('angle').textContent.trim(),
+        hot: document.getElementById('heatmap').dataset.hotPairs,
+        note: document.getElementById('note').textContent.trim(),
       }))()`);
       if (shown.kappa !== expectedKappa) {
         problems.push(`the panel says kappa ${shown.kappa}, the CLI says ${expectedKappa} (${label})`);
@@ -2717,6 +2739,53 @@ async function exportReport() {
         problems.push(
           `the panel says closest pair ${shown.angle}, the CLI says ${expectedAngle} (${label})`,
         );
+      }
+      // The heat map outlines exactly the pairs the CLI's angle policy flags, so
+      // an outline set that disagrees with `warning` is a picture of a pack the
+      // report does not describe.
+      const hot = Number(shown.hot);
+      if (!Number.isInteger(hot)) {
+        problems.push(`the heat map recorded no hot-pair count (${label})`);
+      } else if ((hot > 0) !== (parsed.warning !== null)) {
+        problems.push(
+          `the heat map outlines ${hot} pair(s) while the CLI's warning is ` +
+            `${parsed.warning === null ? "absent" : "present"} (${label})`,
+        );
+      }
+      // The panel and the CLI hold the same axes in different orders (the JSON
+      // round trip normalises them) and `gramReport` names the worst pair in
+      // iteration order, so one says "warm" and "hedging" and the other says
+      // "hedging" and "warm". Compare the pair, angle and threshold, not the
+      // order the two runtimes happened to visit the matrix in.
+      const warningShape = (text) => {
+        const match = /axes "([^"]+)" and "([^"]+)" are ([\d.]+)° apart \(threshold (\d+)°\)/.exec(
+          text ?? "",
+        );
+        return match === null
+          ? null
+          : {
+              pair: [match[1], match[2]].sort().join(" | "),
+              angle: match[3],
+              threshold: match[4],
+            };
+      };
+      const cliWarning = warningShape(parsed.warning);
+      const noteWarning = warningShape(shown.note);
+      if (note && cliWarning !== null && noteWarning === null) {
+        problems.push(`the note does not carry the CLI's Gram warning \"${parsed.warning}\" (${label})`);
+      } else if (
+        note &&
+        cliWarning !== null &&
+        (noteWarning.pair !== cliWarning.pair ||
+          noteWarning.angle !== cliWarning.angle ||
+          noteWarning.threshold !== cliWarning.threshold)
+      ) {
+        problems.push(
+          `the note's warning is \"${noteWarning.pair} ${noteWarning.angle}°\", the CLI's is ` +
+            `\"${cliWarning.pair} ${cliWarning.angle}°\" (${label})`,
+        );
+      } else if (note && cliWarning === null && noteWarning !== null) {
+        problems.push(`the note claims a Gram warning the CLI does not report (${label})`);
       }
     };
 
@@ -2785,7 +2854,7 @@ async function exportReport() {
       problems.push(`the download is named ${path.basename(first)}`);
     }
     const demoPack = await demoPackFile(downloadDir);
-    await assertReadouts(demoPack, "the demo pack");
+    await assertReadouts(demoPack, "the demo pack", { note: true });
     const firstYaml = await readFile(first, "utf8");
     const firstParsed = assertPass(first, "against the demo pack", ["--pack", demoPack]);
     if (firstParsed !== null && firstParsed.programId !== panelId) {
@@ -2860,11 +2929,33 @@ async function exportReport() {
     const lowdinNote = await devtools.evaluate("document.getElementById('note').textContent");
     assertOrthoNote("lowdin", lowdinNote);
 
+    // 4. Push every coefficient to its maximum, where the verdict flips. A note
+    // that keeps saying "within budget" over a bar the CLI fails is the lie the
+    // number check cannot see; this compares the words with the CLI's RESULT.
+    await clickAt("#load-repo");
+    await delay(200);
+    await devtools.evaluate(`(() => {
+      for (const slider of document.querySelectorAll('.slider')) {
+        slider.value = slider.max;
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    })()`);
+    await delay(300);
+    await rm(second, { force: true });
+    await clickAt("#export");
+    const third = await nextDownload();
+    if (third === undefined) {
+      problems.push("Export with every coefficient at its maximum wrote no download");
+      return { problems, note: "" };
+    }
+    await assertBudget(third, demoPack, "with every coefficient at its maximum");
+
     return {
       problems,
       note:
-        `${path.basename(second)} matches both packs and budgets, the budget bar and the kappa and ` +
-        "closest-pair readouts match the CLI, and the note numbers match it in both modes",
+        `${path.basename(second)} matches both packs and budgets, the budget bar, the verdict and ` +
+        "the kappa and closest-pair readouts match the CLI, the heat map's outlines agree with its " +
+        "warning, and the note numbers match it in both modes",
     };
   } finally {
     await rm(downloadDir, { recursive: true, force: true }).catch(() => {});
