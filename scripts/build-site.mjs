@@ -13,6 +13,7 @@
  * page: an empty section is honest, while a placeholder page describing an
  * interface nobody wrote down would not be.
  */
+import { spawnSync } from "node:child_process";
 import { access, cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -40,6 +41,25 @@ const PRODUCTS = [
     blurb: "The browser instrument panel: axes, the Gram matrix, the norm budget.",
   },
 ];
+
+/**
+ * The commit this build came from, written to `build.json` beside the pages.
+ *
+ * A deployed page and the CLI that checks it must be one build: `check-site
+ * --url` compares this stamp with the checkout, so a deploy that has not
+ * finished fails as "built from X" instead of reporting the differences as
+ * page bugs. `GITHUB_SHA` covers CI; `dirty` records a local build that is not
+ * exactly its commit.
+ */
+function buildStamp() {
+  const run = (args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  const head = run(["rev-parse", "HEAD"]);
+  const status = run(["status", "--porcelain", "--untracked-files=no"]);
+  return {
+    commit: process.env.GITHUB_SHA ?? (head.status === 0 ? head.stdout.trim() : ""),
+    dirty: status.status === 0 ? status.stdout.trim() !== "" : null,
+  };
+}
 
 function slug(file) {
   return file.replace(/\.md$/, "");
@@ -188,6 +208,11 @@ async function build() {
   await rm(siteDir, { recursive: true, force: true });
   await mkdir(path.join(siteDir, "assets"), { recursive: true });
   await cp(path.join(assetsDir, "style.css"), path.join(siteDir, "assets", "style.css"));
+  await writeFile(
+    path.join(siteDir, "build.json"),
+    `${JSON.stringify(buildStamp(), null, 2)}\n`,
+    "utf8",
+  );
 
   const sections = [];
   for (const product of PRODUCTS) {

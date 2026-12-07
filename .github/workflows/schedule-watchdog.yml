@@ -1,10 +1,12 @@
 name: schedule watchdog
 
-# This checks the schedule itself. A daily workflow that silently stops running is
+# This checks the schedules themselves. A workflow that silently stops running is
 # the one failure it cannot report from inside: no run happens, so nothing goes
-# red. Every push to `main` and every manual dispatch asks GitHub when the last
-# scheduled `live site` run was, and files one issue when it is older than the
-# allowance.
+# red. Every push to `main` and every manual dispatch asks GitHub when each
+# workflow with a cron last ran, and files one issue when any is older than its
+# allowance. The allowance is that schedule's own longest gap plus twelve hours,
+# so a weekly workflow is not called dead after a day and a daily one does not
+# get a week of silence.
 #
 # It cannot see a missed day on its own: if the repository receives no push,
 # nothing runs this either. It narrows the silence; it does not remove it.
@@ -15,17 +17,16 @@ on:
   workflow_dispatch:
     inputs:
       force_stale:
-        description: "Pretend the scheduled run is missing, to exercise the alert"
+        description: "Pretend the scheduled runs are missing, to exercise the alert"
         type: boolean
         default: false
       max_age_hours:
-        description: "Hours a scheduled run may be old before this fails"
-        default: "36"
+        description: "Override every allowance, in hours (default: each cron's own interval plus 12)"
+        default: ""
 
 permissions:
   contents: read
-  # The check reads the live-check workflow's run history; the alert step below
-  # writes one issue.
+  # The check reads run histories; the alert steps write one issue.
   actions: read
   issues: write
 
@@ -43,47 +44,60 @@ jobs:
         with:
           node-version: 22
       # `github.event.inputs` is always a string; a boolean input read from
-      # `inputs` is not, and would silently skip this branch.
-      - name: The scheduled run is recent
+      # `inputs` is not, and would silently skip this branch. `tee` keeps the
+      # report for the issue body, and `pipefail` keeps the step failing.
+      - name: The scheduled runs are recent
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE_STALE: ${{ github.event.inputs.force_stale }}
-          MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours || '36' }}
+          MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours }}
         run: |
           set -euo pipefail
           if [ "$FORCE_STALE" = "true" ]; then
-            echo "force_stale was set: treating the schedule as missing so the alert step runs" >&2
+            echo "force_stale was set: treating the schedules as missing so the alert step runs" >&2
             exit 1
           fi
-          node scripts/check-schedule.mjs --workflow live-check.yml --max-age-hours "$MAX_AGE_HOURS"
+          if [ -n "$MAX_AGE_HOURS" ]; then
+            node scripts/check-schedule.mjs --all --max-age-hours "$MAX_AGE_HOURS" 2>&1 | tee /tmp/schedule-report.txt
+          else
+            node scripts/check-schedule.mjs --all 2>&1 | tee /tmp/schedule-report.txt
+          fi
       # One open issue is reused, so a schedule that stays broken does not file a
       # new one on every merge.
-      - name: Open or update an issue when the schedule has stopped
+      - name: Open or update an issue when a schedule has stopped
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          title="live site check is not running on schedule"
-          body="The scheduled run of \`live site\` was not found in the last 36 hours on $(date -u +%Y-%m-%dT%H:%MZ).
-          Watchdog run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          Recent runs: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/live-check.yml"
+          title="a scheduled workflow is not running"
+          {
+            printf 'At least one workflow with a cron has no recent scheduled run on %s.\n\n' "$(date -u +%Y-%m-%dT%H:%MZ)"
+            cat /tmp/schedule-report.txt 2>/dev/null || echo "no report was written"
+            printf '\nWatchdog run: %s/%s/actions/runs/%s\n' "${{ github.server_url }}" "${{ github.repository }}" "${{ github.run_id }}"
+          } > /tmp/issue-body.md
           number=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
-            gh issue comment "$number" --body "$body"
+            gh issue comment "$number" --body-file /tmp/issue-body.md
           else
-            gh issue create --title "$title" --body "$body"
+            gh issue create --title "$title" --body-file /tmp/issue-body.md
           fi
-      # The schedule firing again is the only evidence it recovered, so the issue
-      # must not sit there forever. `success()` keeps a failing run from closing it.
-      - name: Close the issue when the schedule is alive
+      # A scheduled run appearing again is the only evidence of recovery, so the
+      # issue must not sit there forever. `success()` keeps a failing run from
+      # closing it.
+      - name: Close the issue when the schedules are alive
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          title="live site check is not running on schedule"
+          title="a scheduled workflow is not running"
           number=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
-            gh issue close "$number" --comment "The scheduled run of \`live site\` is recent again as of $(date -u +%Y-%m-%dT%H:%MZ): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            {
+              printf 'Every workflow with a cron has a recent scheduled run as of %s.\n\n' "$(date -u +%Y-%m-%dT%H:%MZ)"
+              cat /tmp/schedule-report.txt 2>/dev/null || true
+              printf '\nWatchdog run: %s/%s/actions/runs/%s\n' "${{ github.server_url }}" "${{ github.repository }}" "${{ github.run_id }}"
+            } > /tmp/issue-close.md
+            gh issue close "$number" --comment "$(cat /tmp/issue-close.md)"
           fi

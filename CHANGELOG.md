@@ -155,7 +155,17 @@ an RFC and a migration note.
   `gimbal axes check` warns, and requires the note to carry that warning's text.
 - The schedule evidence is recorded repository-wide: five workflows declare a
   cron, three were due on 2026-12-07, and no `schedule` event has ever appeared
-  (`docs/08` §9.2).
+  (`docs/08` §9.2). The watchdog now covers every one of them: `check-schedule
+  --all` discovers the crons, gives each that schedule's own longest gap plus
+  twelve hours, and fails when any has no recent run (with tests for the cron
+  arithmetic and the discovery).
+- A deployed site carries `build.json` with the commit it was built from, and
+  `check-site --url` stops before measuring anything when that commit is not
+  the checkout: a deploy that has not finished reads as a stale build, not as
+  a page that disagrees with the CLI.
+- The Cockpit's coverage line is compared with `gimbal prompt`'s
+  "not expressible as text" list for the exported program: a panel claiming
+  every term is expressible cannot disagree with the CLI that renders it.
 - A docs table cell that hides its own overflow fails the table pass
   (`clippedWithoutScroller` in `scripts/focus-visibility.mjs`, tested): the
   table's scroller reveals columns, not text a cell has already cut off.
