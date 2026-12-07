@@ -30,7 +30,7 @@ wiring.
 |---|---|
 | **Axes rail** | One row per axis: coefficient in σ, its layer, whether σ is calibrated. The slider spans −2σ to +2σ in 1/8σ steps. |
 | **Program** | The compiled program as text, and the prompt the steered request would carry. The text is the file; the controls are a view of it. |
-| **Inspector** | κ for the pack, the closest pair's angle, text coverage, the Gram matrix as a heat map, and the applied terms. |
+| **Inspector** | κ for the pack, the closest pair's angle, text coverage, the verifier lane, the Gram matrix as a heat map, and the applied terms. |
 | **Budget bar** | Worst-case norm against the cap, coloured by whether the program is over. |
 
 The bar's text, fill, colour and the note's "over budget" line are all compared
@@ -115,7 +115,10 @@ only a colour.
 - **Orthogonalization is a preview.** It changes the panel's copy; nothing is
   written anywhere except the downloaded `.steer.yaml`.
 - **No model and no backend.** "Applied" reports the compiled terms, not a
-  generated response.
+  generated response. The verifier lane says so: `program-laws` is a real check
+  of the compiled program, and `backend-output` is `unknown` because nothing was
+  generated to check. The site check requires both rows and their verdicts, so a
+  lane that silently dropped the unknown row would fail.
 - **The browser smoke test checks wiring, not appearance:** the import map under
   the Pages sub-path, the element ids, a keyboard adjustment and the budget
   refusal. The site check adds a tab order with a visible ring on every stop, a

@@ -1,4 +1,5 @@
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +7,14 @@ from pathlib import Path
 import numpy as np
 
 from gimbal_lab.extract import Axis, gauge_fix
-from gimbal_lab.pack import Pack, pack_hash, read_pack, write_pack
+from gimbal_lab.pack import (
+    Pack,
+    pack_hash,
+    read_pack,
+    read_pack_safetensors,
+    write_pack,
+    write_pack_safetensors,
+)
 
 
 def axis(axis_id: str, values: list[float], layer: int = 14, sigma: float | None = 1.0) -> Axis:
@@ -103,6 +111,55 @@ class PackTest(unittest.TestCase):
         self.path.write_text(json.dumps({"format": "gimbal-0", "axes": []}), encoding="utf-8")
         with self.assertRaises(ValueError):
             read_pack(self.path)
+
+    def test_safetensors_round_trip_keeps_the_hash(self):
+        binary = Path(self.temporary.name) / "pack.safetensors"
+        digest = write_pack_safetensors(binary, self.pack)
+        loaded = read_pack_safetensors(binary)
+        self.assertEqual(pack_hash(loaded), digest)
+        self.assertEqual([axis.id for axis in loaded.axes], ["formal", "terse"])
+        for original, found in zip(
+            sorted(self.pack.axes, key=lambda axis: axis.id), loaded.axes
+        ):
+            np.testing.assert_array_equal(found.direction, original.direction)
+            self.assertEqual(found.sigma, original.sigma)
+
+    def test_safetensors_and_json_of_the_same_pack_hash_alike(self):
+        json_path = Path(self.temporary.name) / "pack.json"
+        binary_path = Path(self.temporary.name) / "pack.safetensors"
+        json_hash = write_pack(json_path, self.pack)
+        binary_hash = write_pack_safetensors(binary_path, self.pack)
+        self.assertEqual(json_hash, binary_hash)
+        self.assertEqual(pack_hash(read_pack_safetensors(binary_path)), pack_hash(read_pack(json_path)))
+
+    def test_safetensors_tampering_is_refused(self):
+        binary = Path(self.temporary.name) / "pack.safetensors"
+        write_pack_safetensors(binary, self.pack)
+        raw = bytearray(binary.read_bytes())
+        raw[-1] ^= 0xFF
+        binary.write_bytes(bytes(raw))
+        with self.assertRaises(ValueError):
+            read_pack_safetensors(binary)
+
+    def test_safetensors_refuses_another_container(self):
+        binary = Path(self.temporary.name) / "pack.safetensors"
+        write_pack_safetensors(binary, self.pack)
+        raw = bytearray(binary.read_bytes())
+        (header_length,) = struct.unpack("<Q", raw[:8])
+        header = json.loads(raw[8 : 8 + header_length].decode("utf-8"))
+        header["__metadata__"]["container"] = "gimbal-safetensors-0"
+        text = json.dumps(header, separators=(",", ":")).encode("utf-8")
+        text += b" " * ((-len(text)) % 8)
+        rebuilt = struct.pack("<Q", len(text)) + text + bytes(raw[8 + header_length :])
+        binary.write_bytes(rebuilt)
+        with self.assertRaises(ValueError):
+            read_pack_safetensors(binary)
+
+    def test_the_committed_fixture_matches_the_json_pack(self):
+        root = Path(__file__).resolve().parents[2]
+        from_binary = read_pack_safetensors(root / "examples/review-bot/pack.safetensors")
+        from_json = read_pack(root / "examples/review-bot/pack.json")
+        self.assertEqual(pack_hash(from_binary), pack_hash(from_json))
 
 
 if __name__ == "__main__":

@@ -10,7 +10,13 @@ import {
   renderPrompt,
   term,
 } from "@gimbal/core";
-import { coverageLine, demoPack, describeTerms, programFromPanel } from "../src/instrument.js";
+import {
+  coverageLine,
+  demoPack,
+  describeTerms,
+  panelVerifierReports,
+  programFromPanel,
+} from "../src/instrument.js";
 
 test("the demo pack is deterministic and carries a real gimbal lock", () => {
   const first = demoPack();
@@ -197,6 +203,46 @@ test("the guardrail bounds whichever axis the reader picks", () => {
   assert.ok(
     Math.abs(budgetOf(program, pack, { meanNorm: 1, maxBudgetFrac: 1.5 }).worst - 0.75) < 1e-12,
   );
+});
+
+test("the verifier lane runs program laws and refuses to invent a model verdict", async () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.5]]),
+    locks: new Set(["caution"]),
+    order: ["terse"],
+  });
+  const reports = await panelVerifierReports(program, pack);
+  assert.deepEqual(
+    reports.map((report) => report.id),
+    ["program-laws", "backend-output"],
+  );
+  assert.equal(reports[0]!.verdict, "pass");
+  assert.equal(reports[1]!.verdict, "unknown");
+  assert.match(reports[1]!.evidence.join(" "), /no backend/);
+});
+
+test("the verifier lane reports a program-law failure instead of a green lane", async () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map(),
+    locks: new Set(["caution"]),
+    order: ["terse"],
+  });
+  // A lock outside `order` is dropped by canonicalization; the lane must say
+  // so rather than showing the same pass it shows for a well-formed program.
+  const reports = await panelVerifierReports(
+    {
+      ...program,
+      locks: ["caution"],
+      order: program.order.filter((id) => id !== "caution"),
+    },
+    pack,
+  );
+  assert.equal(reports[0]!.verdict, "fail");
+  assert.ok(reports[0]!.evidence.some((line) => line.includes("would be dropped")));
 });
 
 test("the panel's numbers agree with the core's budget and prompt render", () => {

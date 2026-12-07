@@ -59,7 +59,7 @@ fails on a stale table and on any console example below whose output differs.
 |---|---|---|
 | `init [dir]` | Scaffold .steer.yaml | `[--force]` |
 | `axes check <pack.json>` | Gram matrix, kappa, principal angles | `[--min-angle 20] [--max-kappa 10] [--json]` |
-| `axes ortho <pack.json>` | Orthogonalize with locks (pure preview) | `[--order a,b] [--lock a] [--mode gs\|modified-gs\|lowdin] [--out orthogonalized.json] [--json]` |
+| `axes ortho <pack.json>` | Orthogonalize with locks (pure preview) | `[--order a,b] [--lock a] [--mode gs\|modified-gs\|lowdin] [--out orthogonalized.json\|.safetensors] [--json]` |
 | `axes source <source.json>` | Record a source's provenance into a pack | `[--id name] [--out pack.json] [--json]` |
 | `steer "<grammar>"` | Compile a steering program | `[--pack pack.json] [--prompt "text"] [--json]` |
 | `matrix <observations.json>` | Estimate the response matrix M | `[--json]` |
@@ -67,7 +67,7 @@ fails on a stale table and on any console example below whose output differs.
 | `check <file.steer.yaml>` | Validate a program without generating | `[--pack pack.json] [--mean-norm 1] [--max-budget-frac 1.5] [--json]` |
 | `prompt <file.steer.yaml>` | Render the program for a prompt backend | `[--pack pack.json]` |
 | `run show <record.json>` | Summarise a Run Record | `[--json]` |
-| `run verify <record.json>` | Check a record against its program and pack | `--steer <file.steer.yaml> --pack <pack.json> [--json]` |
+| `run verify <record.json>` | Check a record against its program and pack | `--steer <file.steer.yaml> --pack <pack.json> [--verifier "cmd"] [--timeout 10000] [--json]` |
 | `run diff <a.json> <b.json>` | Compare two Run Records and their metrics | `[--json]` |
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
@@ -290,6 +290,33 @@ units: sigma
 
 not expressible as text: clamp(caution)
 ```
+
+## Packs in either container
+
+`axes check`, `axes ortho`, `steer`, `check`, `prompt` and `run` read a pack by
+its bytes, so `pack.json` and `pack.safetensors` are interchangeable. `axes ortho
+--out pack.safetensors` writes the binary container; any other extension writes
+JSON. Both carry the same content address, which is what the program and the Run
+Record cite.
+
+## Running a verifier
+
+`run verify` can also run a command against the recorded output. The command
+gets the output on stdin; exit `0` is `pass`, any other exit is `fail`, and a
+timeout or a command that cannot start is `unknown` — the check did not answer,
+so it is not called a failure:
+
+```console
+$ gimbal run verify examples/review-bot/run.synthetic.json --steer examples/review-bot/review-bot.steer.yaml --pack examples/review-bot/pack.json --verifier "node examples/review-bot/verify-output.mjs" --timeout 5000
+program     ok  fd77069141e0…
+pack        ok  sha256:dcbb729c6863…
+program→pack ok  dcbb729c6863…
+verifier    command:pass  exit 0
+```
+
+The example command is the reader's; nothing in the repository runs a model or
+ships a verifier for one. `--json` adds a `verifiers` list when a command was
+run.
 
 ## Exit codes
 

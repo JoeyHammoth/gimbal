@@ -2800,11 +2800,28 @@ async function exportReport() {
         Array.isArray(parsed.axes) && parsed.axes.length > 1
           ? `${parsed.minAngleDeg.toFixed(1)}°`
           : "—";
+      // The lane fills after the synchronous render; wait for both rows rather
+      // than reading an empty list and calling it agreement.
+      try {
+        await waitFor(
+          "document.querySelectorAll('#verifiers .verifier').length",
+          (count) => typeof count === "number" && count >= 2,
+          "the verifier lane",
+          5_000,
+        );
+      } catch (error) {
+        problems.push(`the verifier lane did not render (${label}): ${error.message}`);
+      }
       const shown = await devtools.evaluate(`(() => ({
         kappa: document.getElementById('kappa').textContent.trim(),
         angle: document.getElementById('angle').textContent.trim(),
         hot: document.getElementById('heatmap').dataset.hotPairs,
         note: document.getElementById('note').textContent.trim(),
+        verifiers: Array.from(document.querySelectorAll('#verifiers .verifier')).map((node) => ({
+          id: node.dataset.verifier,
+          verdict: node.querySelector('.verdict')?.textContent.trim(),
+          evidence: node.querySelector('.verifier-evidence')?.textContent.trim(),
+        })),
       }))()`);
       if (shown.kappa !== expectedKappa) {
         problems.push(`the panel says kappa ${shown.kappa}, the CLI says ${expectedKappa} (${label})`);
@@ -2860,6 +2877,29 @@ async function exportReport() {
         );
       } else if (note && cliWarning === null && noteWarning !== null) {
         problems.push(`the note claims a Gram warning the CLI does not report (${label})`);
+      }
+      // The lane is a report, not decoration: the laws it runs must pass for
+      // the program on screen, the backend line must stay `unknown`, and every
+      // row must carry an id and evidence. A lane that renders two blank rows
+      // would otherwise look like a measured result.
+      const law = shown.verifiers.find((entry) => entry.id === "program-laws");
+      const backend = shown.verifiers.find((entry) => entry.id === "backend-output");
+      if (law === undefined || law.verdict !== "pass") {
+        problems.push(
+          `the verifier lane has no passing program-laws row (${label}: ${JSON.stringify(
+            shown.verifiers,
+          )})`,
+        );
+      }
+      if (backend === undefined || backend.verdict !== "unknown") {
+        problems.push(
+          `the verifier lane invents a backend verdict instead of unknown (${label})`,
+        );
+      }
+      for (const entry of shown.verifiers) {
+        if (!entry.id || !entry.verdict || !entry.evidence) {
+          problems.push(`a verifier row is missing its id, verdict or evidence (${label})`);
+        }
       }
     };
 
@@ -3219,7 +3259,8 @@ async function exportReport() {
       note:
         `${path.basename(second)} matches both packs and budgets, the budget bar, the verdict and ` +
         "the kappa and closest-pair readouts match the CLI, the heat map's outlines agree with its " +
-        "warning, the note numbers match it in both modes, and the reader's clamp axis and band " +
+        "warning, the verifier lane runs the program laws and leaves the backend unknown, " +
+        "the note numbers match it in both modes, and the reader's clamp axis and band " +
         "reach the exported file and the program id the CLI reports",
     };
   } finally {

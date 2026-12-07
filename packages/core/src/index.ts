@@ -140,6 +140,12 @@ export {
 } from "./steerfile.js";
 
 export { parsePackJson, packToJson, parseObservationsJson, PACK_FORMAT } from "./pack-json.js";
+export {
+  packToSafetensors,
+  parsePackSafetensors,
+  isSafetensorsContainer,
+  SAFETENSORS_CONTAINER,
+} from "./pack-safetensors.js";
 
 export {
   budgetOf,
@@ -191,6 +197,28 @@ export {
   type SweepPoint,
   type SweepReport,
 } from "./sweep.js";
+export {
+  createReferenceServer,
+  runConformance,
+  seededBugs,
+  resetSeededBugState,
+  type ConformanceRequest,
+  type ConformanceResponse,
+  type ConformanceServer,
+  type ConformanceCheck,
+  type ConformanceReport,
+  type SeededBug,
+} from "./conformance.js";
+
+export {
+  runVerifiers,
+  programLawVerifier,
+  type VerificationContext,
+  type Verifier,
+  type SyncVerifier,
+  type VerifierReport,
+} from "./verifier.js";
+
 export {
   diffRunRecords,
   formatRunDiff,

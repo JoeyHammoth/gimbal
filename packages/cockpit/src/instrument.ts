@@ -8,10 +8,14 @@
 import {
   canonicalize,
   packHash,
+  programLawVerifier,
+  runVerifiers,
   term,
   type Axis,
   type AxisPack,
   type Program,
+  type Verifier,
+  type VerifierReport,
 } from "@gimbal/core";
 
 /** Deterministic demo pack: a synthetic stand-in, labelled as such in the UI. */
@@ -127,6 +131,29 @@ export function coverageLine(inexpressible: readonly string[]): string {
   return inexpressible.length === 0
     ? "all terms expressible"
     : `${inexpressible.length} not expressible: ${inexpressible.join(", ")}`;
+}
+
+/**
+ * The panel's verifier lane.
+ *
+ * Program laws are a real check of the program the panel compiled. Backend
+ * output is `unknown` because no backend is connected: the panel must not show
+ * a model verdict it did not measure. Both go through the same seam the CLI's
+ * test-runner adapter uses.
+ */
+export async function panelVerifierReports(
+  program: Program,
+  pack: AxisPack,
+): Promise<VerifierReport[]> {
+  const backend: Verifier = {
+    id: "backend-output",
+    verify: () => ({
+      id: "backend-output",
+      verdict: "unknown",
+      evidence: ["no backend is connected; nothing was generated"],
+    }),
+  };
+  return runVerifiers([programLawVerifier(), backend], { program, pack });
 }
 
 /** One line per applied term, for the "Applied" readout. */

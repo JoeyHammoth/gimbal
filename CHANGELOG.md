@@ -10,6 +10,33 @@ an RFC and a migration note.
 
 ### Added
 
+- Axis Packs have a binary container as well as JSON. `gimbal-safetensors-1`
+  stores one little-endian `F64` row per axis and keeps the `gimbal-1` format,
+  id, model, layer, license, per-axis σ and content address in the header; both
+  the container version and the pack version are checked on read, and a stored
+  hash that disagrees with the vectors is refused exactly as in JSON. `F64` is
+  required because a narrower dtype would change the values the address covers,
+  so a tampered vector, a trailing byte and an unknown container all fail. The
+  Python writer/reader produces the same address as the core:
+  `examples/review-bot/pack.safetensors`, written from the JSON pack by
+  `gimbal_lab`, hashes `dcbb729c6863…` and is read by both sides in their tests.
+  `axes ortho --out pack.safetensors` writes the container, and every command
+  that reads a pack — `axes check`, `axes ortho`, `steer`, `check`, `prompt`,
+  `run` — accepts either form by inspecting the bytes.
+- A GSP conformance suite over an in-process reference server: nine checks for
+  the id, the empty-program identity, an add's σ movement, scope selection,
+  clamp bounds and reporting, the budget, sequential merge (C2), ablation
+  idempotence (C3) and determinism. `pnpm conformance` also runs nine
+  deliberately broken servers and fails unless every one is caught; today all
+  nine are, each by the check that names its law. It is not evidence about a
+  hosted backend, which has not run it; the output says so.
+- A verifier seam with a test-runner adapter. `gimbal run verify --verifier
+  "cmd"` starts a command with the recorded output on stdin; exit 0 is `pass`,
+  any other exit is `fail`, and a timeout or a command that cannot start is
+  `unknown` rather than a verdict it did not reach. The Cockpit's verifier lane
+  runs the program laws on the compiled program and shows `backend-output` as
+  `unknown`, because no backend generated anything to check; the site check
+  requires both rows, their verdicts and their evidence.
 - `node scripts/check-site.mjs` loads every published page in headless Chrome at
   1280px, 1024px, 390px and 320px and fails CI on a missing or duplicate `h1`,
   horizontal overflow, a visible control under 24px, a console error, or an

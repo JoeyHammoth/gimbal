@@ -47,6 +47,11 @@ jobs:
           node --test scripts/sync-cli-docs.test.mjs
           node scripts/sync-cli-docs.mjs --check
 
+      # The conformance suite must pass its own reference and catch every seeded
+      # bug; a check that no mutant fails would be decoration.
+      - name: GSP conformance catches its seeded bugs
+        run: node scripts/check-conformance.mjs
+
       - name: Typecheck
         run: pnpm typecheck
 

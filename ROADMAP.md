@@ -14,15 +14,18 @@ not: **no model has been run and no real pack exists.**
 
 - `packages/core`: dense linear algebra, eigen/SVD, pseudoinverse, principal
   angles, Gram/κ, calibration, Gram–Schmidt and Löwdin with locks, the Control IR
-  with canonical form and content address, `.steer.yaml` round-tripping, the norm
-  budget, the response matrix and the decoupler. 114 tests.
+  with canonical form and content address, `.steer.yaml` round-tripping, JSON and
+  safetensors packs, the norm budget, the response matrix and the decoupler, the
+  GSP conformance suite and the verifier seam. 149 tests.
 - `packages/cli`: `init`, `axes check`, `axes ortho`, `steer`, `matrix`, `solve`,
-  `check`, `prompt`, and `run show` / `verify` / `diff` / `replay`, with
-  meaningful exit codes. 21 tests.
+  `check`, `prompt`, and `run show` / `verify` / `diff` / `replay`, with a
+  test-runner verifier adapter on `run verify` and meaningful exit codes. 27 tests.
 - `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
   writer/reader with hash verification, σ calibration, stability bootstrap, and
-  the blind RQ7 scorer. 37 tests. None of it has seen a real model.
-- `packages/cockpit`: a static panel over a synthetic demo pack. 5 tests.
+  the blind RQ7 scorer, and safetensors packs. 70 tests. None of it has seen a
+  real model.
+- `packages/cockpit`: a static panel over a synthetic demo pack, with a verifier
+  lane. 13 tests.
 - RQ1: pre-registration, plus a frozen 288-prompt contrast set (12 axes,
   disjoint extraction/evaluation snippets) with a manifest and a reproducible
   generator.
@@ -40,8 +43,11 @@ not: **no model has been run and no real pack exists.**
   This is the gate on Phase 1.
 - A live Neuronpedia call: the adapter and its `AxisSource` seam exist and are tested against recorded fixtures, but have never run against the hosted service.
 - `gimbal bench` and the reference server.
-- Safetensors packs: JSON is the current contract and the roadmap should say so
-  until the binary format lands.
+- A real server against the GSP conformance suite: the suite exists and catches
+  9 of 9 seeded bugs against an in-process reference, but no hosted or
+  self-hosted engine has run it.
+- Pack signatures: the safetensors container is versioned and hash-checked, but
+  the `SIGNATURE` bundle is still planned.
 - The production Bend 2 law set and any Lean proof. `--verdict` needs Lean 4.34
   and has not run: its status is **unknown**, not passing.
 
@@ -51,8 +57,9 @@ code.
 
 ## Phase 1 — axes and measurement (current)
 
-- **Done in tooling:** capture/extract, pack hashes, κ, σ calibration, stability,
-  run records, metrics, verify/diff/replay, RQ7 prereg and scorer.
+- **Done in tooling:** capture/extract, pack hashes, JSON and safetensors packs,
+  κ, σ calibration, stability, run records, metrics, verify/diff/replay, the
+  conformance suite, the verifier seam, RQ7 prereg and scorer.
 - **Next:** build one real pack on Gemma-2-2B-IT (needs HF access and
   `transformers >= 4.38`), then the activation path, then the RQ7 pilot.
 - **Not started:** a live Neuronpedia run, measured sweeps (the report and the fluency harness exist; no reference model has been loaded), Cockpit Axes rail, bench harness, RQ1/RQ3 runs (RQ1 is pre-registered with a frozen prompt set).
@@ -63,14 +70,16 @@ reported, and one externally contributed pack.
 ## Phase 2 — measured, lawful control
 
 - Response matrix estimation on a real model, leakage and dead-knob reports.
-- Conformance suite for the wire protocol; the reference server (alpha).
+- Conformance suite for the wire protocol (built against an in-process
+  reference; a real server is still needed); the reference server (alpha).
 - First pre-registered experiment (RQ1/RQ3) on orthogonalization and leakage.
 
 Exit: a pre-registered report, published whether or not it supports the thesis.
 
 ## Phase 3 — verified and scoped
 
-- The verifier seam with real backends (tests, then a proof checker).
+- The verifier seam exists with a test-runner adapter; a proof-checker backend
+  (Dafny, Bend, Lean) is still to come.
 - The Bend 2 stability gate decision: blocking or not, with the evidence.
 
 ## Phase 4 — reach
