@@ -48,11 +48,18 @@ Rules for pages here:
   `#main`: the stylesheet's opt-out must stop both, and without that planted
   pair a page with no motion would pass for the wrong reason. The panel's program blocks must wrap instead of scrolling
   sideways, and every page's accessibility tree must expose one main landmark,
-  named navigation landmarks and no control without a name. It tabs through
+  named navigation landmarks and no control without a name.   It tabs through
   every page (skip link first, a focus ring on every stop, no trap), repeats
   that on every page at 400% text in a 320px layout (every stop on screen, no
   sideways scroll), and in the panel also requires a slider to still move with
-  the arrow keys and keep focus; then it activates that skip link,
+  the arrow keys and keep focus. A table scrolls on its own, so a link near the
+  right edge of a wide cell may extend past the viewport while a reader can
+  still scroll to it: that stop is accepted only when the table has been
+  scrolled to show the link's start, and the rule lives in
+  `scripts/focus-visibility.mjs` with its own tests. Each page also plants a
+  link inside a 200px scroller and the same link without one, so the pass does
+  not depend on a page happening to contain such a link; then it activates that
+  skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA
   (4.5:1, or 3:1 for large text); the same measurement runs at 400% text in both

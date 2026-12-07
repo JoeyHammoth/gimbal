@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { compare, docRows, workflowFiles, workflowName } from "./check-workflow-docs.mjs";
+import {
+  compare,
+  docRows,
+  statedCount,
+  workflowFiles,
+  workflowName,
+} from "./check-workflow-docs.mjs";
 
 const DOC = [
   "## 9. CI",
   "",
   "### 9.2 Workflow inventory",
+  "",
+  "These are the three workflows that exist in `.github/workflows/`.",
   "",
   "| Workflow | Trigger |",
   "|---|---|",
@@ -41,6 +49,21 @@ test("docRows reads only the inventory table", () => {
 
 test("docRows is empty when the heading is gone", () => {
   assert.deepEqual(docRows("## 9. CI\n"), []);
+});
+
+test("statedCount reads the count the inventory sentence gives", () => {
+  assert.equal(statedCount(DOC), 3);
+  assert.equal(statedCount(DOC.replace("three", "ten")), 10);
+});
+
+test("statedCount ignores a number outside the inventory section", () => {
+  assert.equal(statedCount("## 9. CI\n\nThese are the ten workflows.\n"), null);
+  assert.equal(statedCount(`${DOC}\n\nThese are the eleven workflows.\n`), 3);
+});
+
+test("statedCount returns null when the sentence or the word is unreadable", () => {
+  assert.equal(statedCount(DOC.replace("These are the three workflows", "Workflows")), null);
+  assert.equal(statedCount(DOC.replace("three", "dozen")), null);
 });
 
 test("compare names missing files and stale rows", () => {

@@ -12,7 +12,9 @@
  * It also tabs through every page (a skip link first, a visible ring on every
  * stop, no trap) and repeats that at 400% text in a 320px layout (every stop on
  * screen, no sideways scroll, and the Cockpit's slider still moves and keeps
- * focus), activates the skip link and
+ * focus; a link inside a table's own scroller counts once the scroller shows
+ * its start, and a planted pair proves that rule accepts and refuses),
+ * activates the skip link and
  * requires focus to land inside `#main`, and measures every text colour against
  * its painted background in both light and dark mode on every page, at normal
  * text, again at 400% text in a 320px and a 390px layout, and again with
@@ -73,6 +75,7 @@ import {
   resolveVar,
 } from "./colour.mjs";
 import { FILTER_SOURCE } from "./filter-model.mjs";
+import { focusVisibility } from "./focus-visibility.mjs";
 
 if (typeof WebSocket === "undefined" && process.env.GIMBAL_SITE_CHECK_REEXEC !== "1") {
   const child = spawnSync(
@@ -452,8 +455,71 @@ const FOCUS = [
   "    left: Math.round(rect.left),",
   "    right: Math.round(rect.right),",
   "    viewport: window.innerWidth,",
+  "    scroller: (() => {",
+  "      // A table scrolls on its own (`display: block; overflow-x: auto`), and",
+  "      // focusing a link inside it moves that scroller rather than the page.",
+  "      for (let box = node.parentElement; box !== null; box = box.parentElement) {",
+  "        const boxStyle = getComputedStyle(box);",
+  "        if (boxStyle.overflowX !== 'auto' && boxStyle.overflowX !== 'scroll') continue;",
+  "        if (box.scrollWidth <= box.clientWidth) return null;",
+  "        const area = box.getBoundingClientRect();",
+  "        return {",
+  "          left: Math.round(area.left),",
+  "          right: Math.round(area.right),",
+  "          viewport: window.innerWidth,",
+  "          scrollable: true,",
+  "        };",
+  "      }",
+  "      return null;",
+  "    })(),",
   "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
   "  };",
+  "})()",
+].join("\n");
+
+// The policy is only as good as its two answers on the live page, and a docs
+// page may have no link that a scroller alone reveals. Plant one: a link 880px
+// into a 200px scroller must count as visible once the scroller has been
+// scrolled to it, and the same link with the scroller removed must not.
+const FOCUS_SCROLLER_PROBE = [
+  "(() => {",
+  "  const host = document.getElementById('main') || document.body;",
+  "  const box = document.createElement('div');",
+  "  box.style.cssText = 'position:relative;width:200px;max-width:100%;overflow-x:auto;';",
+  "  const spacer = document.createElement('div');",
+  "  spacer.style.cssText = 'width:900px;height:24px;';",
+  "  const link = document.createElement('a');",
+  "  link.href = '#main';",
+  "  link.textContent = 'focus probe';",
+  "  link.style.cssText = 'position:absolute;left:880px;top:0;display:inline-block;';",
+  "  spacer.append(link);",
+  "  box.append(spacer);",
+  "  host.append(box);",
+  "  link.focus();",
+  "  const focused = document.activeElement === link;",
+  "  const area = box.getBoundingClientRect();",
+  "  const rect = link.getBoundingClientRect();",
+  "  const probe = {",
+  "    left: Math.round(rect.left),",
+  "    right: Math.round(rect.right),",
+  "    viewport: window.innerWidth,",
+  "    scroller: {",
+  "      left: Math.round(area.left),",
+  "      right: Math.round(area.right),",
+  "      viewport: window.innerWidth,",
+  "      scrollable: true,",
+  "    },",
+  "  };",
+  "  box.style.overflowX = 'visible';",
+  "  const wide = link.getBoundingClientRect();",
+  "  const parked = {",
+  "    left: Math.round(wide.left),",
+  "    right: Math.round(wide.right),",
+  "    viewport: window.innerWidth,",
+  "    scroller: null,",
+  "  };",
+  "  box.remove();",
+  "  return { probe, parked, focused };",
   "})()",
 ].join("\n");
 
@@ -897,7 +963,10 @@ async function keyboardReport(route) {
  * Keyboard only, at 400% text in a 320px layout. Every tab stop must stay on
  * screen and show its ring, tabbing must never introduce a sideways scroll,
  * and a slider must still move with the arrow keys: the rail is rebuilt on
- * every change, so focus has to survive the rebuild for a second press.
+ * every change, so focus has to survive the rebuild for a second press. A stop
+ * inside a table's own scroller counts as on screen once that scroller shows
+ * its start; `focusVisibility` holds that rule and `FOCUS_SCROLLER_PROBE`
+ * checks both halves of it here.
  */
 async function keyboardAtZoomReport(route) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
@@ -935,12 +1004,20 @@ async function keyboardAtZoomReport(route) {
 
   const problems = [];
   if (stops.length === 0) problems.push("Tab reached no control at 400% text");
-  const offscreen = stops.filter((stop) => stop.right > stop.viewport + 1 || stop.left < -1);
+  // A table is its own horizontal scroller, so a link near its right edge can
+  // sit past the viewport while the page is fine; `focusVisibility` accepts
+  // that only once the scroller shows the link's start.
+  const verdicts = stops.map((stop) => ({ stop, verdict: focusVisibility(stop) }));
+  const offscreen = verdicts.filter(({ verdict }) => !verdict.visible);
   if (offscreen.length > 0) {
     problems.push(
       `focus lands off screen at 400% text: ${offscreen
         .slice(0, 3)
-        .map((stop) => `${stop.tag}.${stop.cls || "-"} \"${stop.text}\" (${stop.left}..${stop.right} of ${stop.viewport})`)
+        .map(
+          ({ stop, verdict }) =>
+            `${stop.tag}.${stop.cls || "-"} ` +
+            `(${verdict.reason}; ${stop.left}..${stop.right} of ${stop.viewport})`,
+        )
         .join(", ")}`,
     );
   }
@@ -962,6 +1039,24 @@ async function keyboardAtZoomReport(route) {
   if (stuck !== null) {
     problems.push(`focus stayed on ${stuck.tag}.${stuck.cls || "-"} \"${stuck.text}\"`);
   }
+
+  // Neither answer may go unexercised: a docs page can have no link that only
+  // a scroller reveals, and then the exception would be dead code. The planted
+  // pair proves both halves on this page.
+  const probe = await devtools.evaluate(FOCUS_SCROLLER_PROBE);
+  const scrolledIn = focusVisibility(probe.probe);
+  const parked = focusVisibility(probe.parked);
+  if (probe.focused !== true) problems.push("the planted focus probe did not take focus");
+  if (!scrolledIn.visible) {
+    problems.push(
+      `a link inside a scroller is not accepted once the scroller shows its start ` +
+        `(${scrolledIn.reason}; ${probe.probe.left}..${probe.probe.right} of ${probe.probe.viewport})`,
+    );
+  }
+  if (parked.visible) {
+    problems.push(`a link parked off screen with no scroller counts as visible (${parked.reason})`);
+  }
+  const revealed = verdicts.filter(({ verdict }) => verdict.reason === "clipped by its scroller");
 
   const start =
     route === "/app/"
@@ -1005,6 +1100,9 @@ async function keyboardAtZoomReport(route) {
     problems,
     note:
       `${stops.length} stop(s) on screen with a ring` +
+      (revealed.length > 0
+        ? `, ${revealed.length} revealed by a table's own scroller`
+        : "; a planted link proves the scroller rule both ways") +
       (route === "/app/" ? "; ArrowRight moves the terse slider and keeps focus" : ""),
   };
 }

@@ -316,8 +316,12 @@ column says what branch protection asks for, not what a workflow hopes to become
 | `schedule-watchdog.yml` | push `main`, dispatch (`force_stale`, `max_age_hours`) | `watch`: compare the last scheduled `live site` run with the allowance; open or close one issue | No |
 
 `node scripts/check-workflow-docs.mjs` compares that table with the files in
-`.github/workflows/`; CI runs it, so a workflow added without a row fails
-instead of drifting.
+`.github/workflows/`, and the count in the sentence above it with the same
+directory; CI runs it, so a workflow added without a row fails instead of
+drifting, and the sentence cannot keep saying a number the directory no longer
+matches. The count has to stay a word it can read (`one` to `twelve`) and stay
+in that sentence: dropping the sentence fails the check rather than passing it
+silently.
 
 There is no lint workflow and no Python lint/typecheck job. The TS build runs
 `tsc`, but ESLint, Prettier and ruff are not in CI; do not list them as gates

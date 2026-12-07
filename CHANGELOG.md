@@ -86,8 +86,12 @@ an RFC and a migration note.
   to one column without overflowing.
 - `scripts/check-workflow-docs.mjs` compares the workflow inventory in
   `docs/08` with the files in `.github/workflows/` and fails when a workflow has
-  no row or a row names no file. It has its own Node tests and runs in CI; the
-  table had listed eight of the ten workflows without anything failing.
+  no row or a row names no file. It also reads the count in the sentence above
+  the table ("These are the ten workflows") and fails when it disagrees with the
+  directory, or when that sentence or its word disappears, so the number a
+  reader takes away cannot go stale behind a table that stays row-complete. It
+  has its own Node tests and runs in CI; the table had listed eight of the ten
+  workflows without anything failing.
 - A product page's command table is generated from `gimbal help`, and CI
   replays every console example on every product page — combined output and exit
   status — so documented behaviour cannot drift from the CLI. `gimbal help` now
@@ -104,6 +108,17 @@ an RFC and a migration note.
   `force_fail: true` to fail before checking and watch the alert run, and that
   dispatch also reaches the alert step, so the path is not only tested by a
   real outage.
+- The 400% text keyboard pass decides visibility with `scripts/focus-visibility.mjs`
+  (`pnpm focus:test`), which has its own Node tests. A table is its own
+  horizontal scroller, so a link near the right edge of a wide cell can extend
+  past the viewport while the reader can still reach it; that stop is accepted
+  only when the scroller itself is on screen, can scroll, and has been scrolled
+  to the link's start. Everything else still fails — a link parked off screen
+  with no scroller, one the scroller left past its own edge, or one inside a
+  scroller that cannot scroll or is itself partly off screen. Each page also
+  plants a link 880px into a 200px scroller and the same link without the
+  scroller, so both answers are exercised on the page rather than left as dead
+  code.
 - A `schedule watchdog` workflow (`scripts/check-schedule.mjs`, tested by
   `pnpm schedule:test`) runs on every push to `main` and on demand, asks GitHub
   when the last scheduled `live site` run was, and fails when it is older than
