@@ -371,6 +371,25 @@ h3 {
   padding-top: 0.8rem;
 }
 
+/* The band the guardrail bounds: a setting of its own, on a row under the
+   buttons, so a reader can see its value beside the control it belongs to. */
+.clamp-range {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  min-height: 24px;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+}
+.clamp-slider {
+  flex: 1 1 6rem;
+  width: auto;
+  min-width: 4rem;
+}
+
 .button {
   font: inherit;
   font-size: 0.82rem;

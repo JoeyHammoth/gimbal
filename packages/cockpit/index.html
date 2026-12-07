@@ -45,8 +45,22 @@
         <div class="rail-actions">
           <button id="ortho" type="button" class="button">Orthogonalize</button>
           <button id="mode" type="button" class="button ghost">modified-gs</button>
-          <button id="clamp" type="button" class="button ghost" aria-pressed="false" title="Keep caution inside 1.5 sigma; a prompt cannot express this">clamp caution</button>
+          <button id="clamp" type="button" class="button ghost" aria-pressed="false" title="Keep caution inside ±1.5σ; a prompt cannot express this">clamp caution</button>
           <button id="load-repo" type="button" class="button ghost">reset</button>
+          <label class="clamp-range" for="clamp-range">
+            clamp band ±
+            <input
+              id="clamp-range"
+              class="slider clamp-slider"
+              type="range"
+              min="0.5"
+              max="2.5"
+              step="0.5"
+              value="1.5"
+              aria-label="clamp band half-width in sigma units"
+            />
+            <output id="clamp-range-value" for="clamp-range">1.5</output>σ
+          </label>
         </div>
       </section>
 
