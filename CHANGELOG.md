@@ -55,9 +55,13 @@ an RFC and a migration note.
   every interactive element, so a colour painted only under the pointer is
   measured and a page with no such rule fails instead of passing for free. Text
   under a `filter` is measured with the filter applied (grayscale, opacity,
-  brightness, contrast, saturate and sepia, each compared with a swatch the
-  browser paints itself; an unknown function fails instead of being skipped),
-  and both schemes are measured again under `prefers-contrast: more` at 400%
+  brightness, contrast, saturate, sepia, hue-rotate and invert, each compared
+  with a swatch the browser paints itself; an unknown function, or an angle in a
+  unit the model cannot read, fails instead of being skipped). A visited prose
+  link's colour is read from the stylesheet, since the browser reports only the
+  unvisited colour to script, and measured against every background that link is
+  painted on, in both schemes. Both schemes are measured again under
+  `prefers-contrast: more` at 400%
   text in both narrow widths, failing when the palette does not change. It
   downloads the Cockpit's exported `.steer.yaml` and runs
   `gimbal check` on it: once with `--pack` against the demo pack to compare the
