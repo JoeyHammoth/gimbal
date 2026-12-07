@@ -78,6 +78,7 @@ import {
 } from "./colour.mjs";
 import { FILTER_SOURCE } from "./filter-model.mjs";
 import {
+  clippedWithoutScroller,
   endReachable,
   focusVisibility,
   insideScroller,
@@ -577,8 +578,15 @@ const TABLE_REACH = [
   "      const end = rectOf(link);",
   "      return { text: (link.textContent || '').trim().slice(0, 30), start, end };",
   "    });",
+  "    // A cell can cut its own text off; the table's scroller cannot undo that.",
+  "    const clips = cells.map((cell) => ({",
+  "      text: (cell.textContent || '').trim().slice(0, 30),",
+  "      scrollWidth: cell.scrollWidth,",
+  "      clientWidth: cell.clientWidth,",
+  "      overflowX: getComputedStyle(cell).overflowX,",
+  "    })).filter((cell) => cell.scrollWidth - cell.clientWidth > 1);",
   "    table.scrollLeft = 0;",
-  "    return { box, max, cells: cells.length, lastAtStart, lastAtEnd, links };",
+  "    return { box, max, cells: cells.length, lastAtStart, lastAtEnd, links, clips };",
   "  });",
   "})()",
 ].join("\n");
@@ -2126,6 +2134,14 @@ async function tableReachReport(route) {
           "does not move, so the table cannot scroll",
       );
     }
+    for (const clip of table.clips) {
+      if (clippedWithoutScroller(clip)) {
+        problems.push(
+          `${route}: \"${clip.text}\" in table ${index + 1} is cut off by its cell ` +
+            `(${clip.scrollWidth}px of text in ${clip.clientWidth}px, overflow-x: ${clip.overflowX})`,
+        );
+      }
+    }
     for (const link of table.links) {
       links += 1;
       const whole = insideScroller({ ...link.end, scroller });
@@ -2661,6 +2677,49 @@ async function exportReport() {
       }
     };
 
+    // κ and the closest pair are the pack's geometry; the CLI computes them
+    // from the same JSON the panel imported. Comparing the two catches a
+    // second implementation or a stale readout, which the budget check cannot.
+    const assertReadouts = async (packFile, label) => {
+      const run = spawnSync(process.execPath, [cli, "axes", "check", packFile, "--json"], {
+        encoding: "utf8",
+      });
+      let parsed = null;
+      try {
+        parsed = JSON.parse(run.stdout);
+      } catch {
+        parsed = null;
+      }
+      // The demo pack's closest pair trips the default 20° angle policy, so
+      // the command exits non-zero while still printing the report; the
+      // numbers are what this compares, not the policy verdict.
+      if (parsed === null) {
+        problems.push(
+          `could not run gimbal axes check (${label}): ${`${run.stdout}${run.stderr}`
+            .trim()
+            .slice(0, 160)}`,
+        );
+        return;
+      }
+      const expectedKappa = Number.isFinite(parsed.kappa) ? parsed.kappa.toFixed(2) : "∞";
+      const expectedAngle =
+        Array.isArray(parsed.axes) && parsed.axes.length > 1
+          ? `${parsed.minAngleDeg.toFixed(1)}°`
+          : "—";
+      const shown = await devtools.evaluate(`(() => ({
+        kappa: document.getElementById('kappa').textContent.trim(),
+        angle: document.getElementById('angle').textContent.trim(),
+      }))()`);
+      if (shown.kappa !== expectedKappa) {
+        problems.push(`the panel says kappa ${shown.kappa}, the CLI says ${expectedKappa} (${label})`);
+      }
+      if (shown.angle !== expectedAngle) {
+        problems.push(
+          `the panel says closest pair ${shown.angle}, the CLI says ${expectedAngle} (${label})`,
+        );
+      }
+    };
+
     // 1. A program exported from the demo pack must carry that pack's hash, so
     // `gimbal check --pack` accepts it. Steer first: the panel refuses to
     // export an empty program, and this is the state a user exports from.
@@ -2726,6 +2785,7 @@ async function exportReport() {
       problems.push(`the download is named ${path.basename(first)}`);
     }
     const demoPack = await demoPackFile(downloadDir);
+    await assertReadouts(demoPack, "the demo pack");
     const firstYaml = await readFile(first, "utf8");
     const firstParsed = assertPass(first, "against the demo pack", ["--pack", demoPack]);
     if (firstParsed !== null && firstParsed.programId !== panelId) {
@@ -2778,6 +2838,7 @@ async function exportReport() {
       return { problems, note: "" };
     }
     const orthoPack = await orthogonalizedPackFile(downloadDir);
+    await assertReadouts(orthoPack, "after orthogonalize");
     assertPass(second, "after orthogonalize", ["--pack", orthoPack]);
     await assertBudget(second, orthoPack, "after orthogonalize");
     const secondYaml = await readFile(second, "utf8");
@@ -2802,8 +2863,8 @@ async function exportReport() {
     return {
       problems,
       note:
-        `${path.basename(second)} matches both packs and budgets, the budget bar matches the CLI's ` +
-        "measurement, and the note numbers match the CLI in both modes",
+        `${path.basename(second)} matches both packs and budgets, the budget bar and the kappa and ` +
+        "closest-pair readouts match the CLI, and the note numbers match it in both modes",
     };
   } finally {
     await rm(downloadDir, { recursive: true, force: true }).catch(() => {});

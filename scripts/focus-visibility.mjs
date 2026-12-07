@@ -90,6 +90,17 @@ export function insideScroller({ left, right, scroller }) {
 }
 
 /**
+ * Whether a table cell hides its own text. A cell that lets its content spill
+ * (`overflow: visible`) widens the table, and the table's scroller can reveal
+ * it; one that cuts it off (`hidden` or `clip`) has no scroller of its own, so
+ * the rest of the text is unreachable however far the table scrolls.
+ */
+export function clippedWithoutScroller({ scrollWidth, clientWidth, overflowX }) {
+  const overflows = scrollWidth - clientWidth > ALLOWANCE;
+  return overflows && (overflowX === "hidden" || overflowX === "clip");
+}
+
+/**
  * Whether scrolling a container to its end brings an element's right edge
  * inside its visible box. The last cell of a wide table can be wider than the
  * 276px a phone shows, so the whole cell may never sit inside; what must happen
