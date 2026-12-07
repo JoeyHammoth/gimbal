@@ -1,32 +1,105 @@
 #!/usr/bin/env node
 /**
- * Checks the schedule itself.
+ * Checks the schedules themselves.
  *
- * `live-check.yml` is meant to run the site check against the deployed pages once
- * a day. A schedule that stops firing is the one failure it cannot report on its
- * own: nothing runs, so nothing goes red. This asks GitHub when the last
- * scheduled run was and fails when it is not recent, so a merge or a manual run
- * says so.
- *
- * It cannot wake itself, so it hangs off `push` and `workflow_dispatch`. A
- * repository that receives neither stays silent for as long as the schedule
- * does; this narrows that silence, it does not remove it.
+ * A scheduled workflow is the one failure the repository cannot report from
+ * inside it: nothing runs, so nothing goes red. This asks GitHub when each
+ * scheduled workflow last ran and fails when one is not recent, so the next
+ * push or manual run says so. `--workflow` checks one file; `--all` (the
+ * watchdog's mode) finds every workflow that declares a cron, so a schedule
+ * added later is covered without remembering to list it.
  *
  * A workflow that has never been scheduled yet is not overdue: when there is no
  * scheduled run on record, the workflow's own creation date is the yardstick, so
  * a schedule added an hour ago passes and one that has missed a day does not.
  *
+ * The allowance is the schedule's own longest gap plus slack, not one number
+ * for all crons: a weekly workflow is not dead after a day, and a daily one does
+ * not get a week of silence. `--max-age-hours` overrides it for every workflow.
+ *
+ * It cannot wake itself, so it hangs off `push` and `workflow_dispatch`. A
+ * repository that receives neither stays silent for as long as the schedule
+ * does; this narrows that silence, it does not remove it.
+ *
  *   node scripts/check-schedule.mjs
  *   node scripts/check-schedule.mjs --workflow live-check.yml --max-age-hours 36
+ *   node scripts/check-schedule.mjs --all
  */
 import { spawnSync } from "node:child_process";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const DEFAULT_WORKFLOW = "live-check.yml";
 export const DEFAULT_MAX_AGE_HOURS = 36;
+export const DEFAULT_SLACK_HOURS = 12;
 
 const HOUR = 3_600_000;
+const root = path.resolve(import.meta.dirname, "..");
+
+/**
+ * Hours between a cron's furthest-apart fires, or null when the expression is
+ * not one this understands. Only the day fields change the gap: a schedule
+ * without a day restriction fires at least daily, whatever its clock fields,
+ * so the longest gap is a day and finer detail cannot make the allowance
+ * stricter than that.
+ */
+export function cronIntervalHours(cron) {
+  const parts = String(cron).trim().split(/\s+/);
+  if (parts.length !== 5) return null;
+  const [minute, hour, dayOfMonth, month, dayOfWeek] = parts;
+  if (!/^[\d*/,-]+$/.test(minute) || !/^[\d*/,-]+$/.test(hour)) return null;
+  if (month !== "*" && !/^\d+(?:,\d+)*$/.test(month)) return null;
+
+  if (dayOfWeek !== "*") {
+    const days = dayOfWeek.split(",").map((day) => {
+      const value = Number(day);
+      if (!Number.isInteger(value) || value < 0 || value > 7) return null;
+      return value === 7 ? 0 : value;
+    });
+    if (days.some((day) => day === null)) return null;
+    const sorted = [...new Set(days)].sort((one, other) => one - other);
+    // Fully specified days: the longest gap may wrap past Sunday.
+    let gap = 7 - sorted[sorted.length - 1] + sorted[0];
+    for (let index = 1; index < sorted.length; index += 1) {
+      gap = Math.max(gap, sorted[index] - sorted[index - 1]);
+    }
+    return gap * 24;
+  }
+  if (dayOfMonth !== "*") {
+    // A day-of-month rule repeats about monthly; 31 days is its longest gap.
+    if (!/^\d+(?:,\d+)*$/.test(dayOfMonth)) return null;
+    return 31 * 24;
+  }
+  return 24;
+}
+
+/** Every `- cron:` expression in a workflow file, quoted or bare. */
+export function cronsFromYaml(text) {
+  const crons = [];
+  const pattern = /^\s*-\s*cron:\s*(?:"([^"]+)"|'([^']+)'|([^#\n]+))/gm;
+  for (const match of String(text).matchAll(pattern)) {
+    const cron = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+    if (cron !== "") crons.push(cron);
+  }
+  return crons;
+}
+
+/**
+ * The workflows that declare a cron, each with its tightest interval: with two
+ * crons, the more frequent one is the one whose silence matters first.
+ */
+export function schedulesFromWorkflows(files) {
+  const entries = [];
+  for (const file of files) {
+    const intervals = cronsFromYaml(file.text)
+      .map(cronIntervalHours)
+      .filter((hours) => hours !== null);
+    if (intervals.length === 0) continue;
+    entries.push({ file: file.name, intervalHours: Math.min(...intervals) });
+  }
+  return entries.sort((one, other) => one.file.localeCompare(other.file));
+}
 
 /**
  * Decide whether the schedule is alive from what GitHub reports.
@@ -98,56 +171,134 @@ function gh(args) {
   return run.stdout.trim();
 }
 
-function main(argv) {
+/** What GitHub says about one workflow's scheduled runs. */
+function githubSchedule(workflow) {
+  const runs = JSON.parse(
+    gh([
+      "run",
+      "list",
+      "--workflow",
+      workflow,
+      "--event",
+      "schedule",
+      "--limit",
+      "20",
+      "--json",
+      "createdAt,conclusion,url",
+    ]),
+  );
+  const createdAt = gh([
+    "api",
+    `repos/{owner}/{repo}/actions/workflows/${workflow}`,
+    "--jq",
+    ".created_at",
+  ]);
+  return { runs, createdAt };
+}
+
+/** The allowance for one workflow: its own interval plus slack, unless given. */
+async function allowanceFor(workflow, { maxAgeHours, slackHours }) {
+  if (maxAgeHours !== null) return maxAgeHours;
+  let text = "";
+  try {
+    text = await readFile(path.join(root, ".github", "workflows", workflow), "utf8");
+  } catch {
+    // A workflow this checkout does not have: fall back to the flat default.
+  }
+  const intervals = cronsFromYaml(text)
+    .map(cronIntervalHours)
+    .filter((hours) => hours !== null);
+  return intervals.length === 0 ? DEFAULT_MAX_AGE_HOURS : Math.min(...intervals) + slackHours;
+}
+
+async function mainOne({ workflow, maxAgeHours, slackHours }) {
+  const allowance = await allowanceFor(workflow, { maxAgeHours, slackHours });
+  let report;
+  try {
+    const { runs, createdAt } = githubSchedule(workflow);
+    report = scheduleReport(runs, { maxAgeHours: allowance, workflowCreatedAt: createdAt });
+  } catch (error) {
+    console.error(`check-schedule: ${error.message}`);
+    return 2;
+  }
+  if (report.ok) {
+    console.log(`check-schedule: ${workflow}: ${report.note}`);
+    return 0;
+  }
+  console.error(`check-schedule: ${workflow}: ${report.note}`);
+  return 1;
+}
+
+async function mainAll({ maxAgeHours, slackHours }) {
+  const directory = path.join(root, ".github", "workflows");
+  let entries;
+  try {
+    const names = (await readdir(directory)).filter((name) => /\.ya?ml$/.test(name));
+    const files = [];
+    for (const name of names) {
+      files.push({ name, text: await readFile(path.join(directory, name), "utf8") });
+    }
+    entries = schedulesFromWorkflows(files);
+  } catch (error) {
+    console.error(`check-schedule: ${error.message}`);
+    return 2;
+  }
+  // A run that checked nothing is not a pass, the same rule the other checks
+  // follow: zero schedules means the discovery broke, not that all is well.
+  if (entries.length === 0) {
+    console.error(
+      "check-schedule: no workflow in .github/workflows declares a cron, so nothing was checked",
+    );
+    return 2;
+  }
+
+  let failed = 0;
+  for (const entry of entries) {
+    const allowance = maxAgeHours ?? entry.intervalHours + slackHours;
+    let report;
+    try {
+      const { runs, createdAt } = githubSchedule(entry.file);
+      report = scheduleReport(runs, { maxAgeHours: allowance, workflowCreatedAt: createdAt });
+    } catch (error) {
+      console.error(`check-schedule: ${entry.file}: ${error.message}`);
+      failed += 1;
+      continue;
+    }
+    const line = `${entry.file} (${entry.intervalHours}h, allowance ${allowance}h): ${report.note}`;
+    if (report.ok) {
+      console.log(`check-schedule: ${line}`);
+    } else {
+      console.error(`check-schedule: MISSING ${line}`);
+      failed += 1;
+    }
+  }
+  return failed === 0 ? 0 : 1;
+}
+
+async function main(argv) {
   const option = (name, fallback) => {
     const index = argv.indexOf(`--${name}`);
     return index === -1 || argv[index + 1] === undefined ? fallback : argv[index + 1];
   };
-  const workflow = option("workflow", DEFAULT_WORKFLOW);
-  const maxAgeHours = Number(option("max-age-hours", String(DEFAULT_MAX_AGE_HOURS)));
-  if (!Number.isFinite(maxAgeHours) || maxAgeHours <= 0) {
+  const maxAgeRaw = option("max-age-hours", "");
+  const maxAgeHours = maxAgeRaw === "" ? null : Number(maxAgeRaw);
+  const slackHours = Number(option("slack-hours", String(DEFAULT_SLACK_HOURS)));
+  if (maxAgeHours !== null && (!Number.isFinite(maxAgeHours) || maxAgeHours <= 0)) {
     console.error("check-schedule: --max-age-hours must be a positive number");
     return 2;
   }
-
-  let runs;
-  let workflowCreatedAt;
-  try {
-    runs = JSON.parse(
-      gh([
-        "run",
-        "list",
-        "--workflow",
-        workflow,
-        "--event",
-        "schedule",
-        "--limit",
-        "20",
-        "--json",
-        "createdAt,conclusion,url",
-      ]),
-    );
-    workflowCreatedAt = gh([
-      "api",
-      `repos/{owner}/{repo}/actions/workflows/${workflow}`,
-      "--jq",
-      ".created_at",
-    ]);
-  } catch (error) {
-    // A check that cannot reach GitHub has not found a healthy schedule.
-    console.error(`check-schedule: ${error.message}`);
+  if (!Number.isFinite(slackHours) || slackHours < 0) {
+    console.error("check-schedule: --slack-hours must be zero or more");
     return 2;
   }
-
-  const report = scheduleReport(runs, { maxAgeHours, workflowCreatedAt });
-  if (report.ok) {
-    console.log(`check-schedule: ${report.note}`);
-    return 0;
-  }
-  console.error(`check-schedule: ${report.note}`);
-  return 1;
+  if (argv.includes("--all")) return mainAll({ maxAgeHours, slackHours });
+  return mainOne({
+    workflow: option("workflow", DEFAULT_WORKFLOW),
+    maxAgeHours,
+    slackHours,
+  });
 }
 
 if (process.argv[1] !== undefined && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
-  process.exit(main(process.argv.slice(2)));
+  process.exit(await main(process.argv.slice(2)));
 }

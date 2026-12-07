@@ -178,6 +178,47 @@ const siteBase = (server === undefined
 ).replace(/\/$/, "");
 const origin = new URL(siteBase).origin;
 
+/**
+ * Why a deployed site is not the build under test, or null when it is.
+ *
+ * Every later pass compares the deployed pages with this checkout's CLI, so a
+ * deploy that has not finished would report last build's readouts as page
+ * bugs. The stamp `build-site.mjs` writes answers the question once, before
+ * anything is measured.
+ */
+async function deployedBuildProblem() {
+  const local = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
+  if (local.status !== 0) return null; // no git here: nothing to compare against
+  const head = local.stdout.trim();
+  let stamp;
+  try {
+    const response = await fetch(`${siteBase}/build.json`);
+    if (!response.ok) return `the deployed site has no build.json (HTTP ${response.status})`;
+    stamp = await response.json();
+  } catch (error) {
+    return `could not read the deployed build stamp: ${error.message}`;
+  }
+  const deployed = typeof stamp?.commit === "string" ? stamp.commit : "";
+  if (deployed === "") return "the deployed build.json carries no commit";
+  if (deployed === head) return null;
+  return (
+    `the deployed site was built from ${deployed.slice(0, 12)} but this checkout is ${head.slice(0, 12)}; ` +
+    "the pages and the CLI under test would be different builds (wait for the deploy, or " +
+    "check the deployed commit)"
+  );
+}
+
+// Fail fast: a stale deploy makes every comparison below a comparison against
+// another program, and four minutes of that buries the one sentence that
+// explains it. Local runs check the working tree, so they skip this.
+if (remote !== undefined) {
+  const stale = await deployedBuildProblem();
+  if (stale !== null) {
+    console.error(`not ok - deployed build\n  ${stale}`);
+    process.exit(1);
+  }
+}
+
 async function findChrome() {
   const candidates = [
     process.env.CHROME,
@@ -2697,6 +2738,35 @@ async function exportReport() {
       }
     };
 
+    // The coverage line names the terms the prompt cannot express. The CLI
+    // prints the same list for the same file, so the two must agree word for
+    // word -- a panel that says "all terms expressible" over a term the CLI
+    // drops is telling the user their prompt carries something it does not.
+    const assertCoverage = async (file, packFile, label) => {
+      const run = spawnSync(process.execPath, [cli, "prompt", file, "--pack", packFile], {
+        encoding: "utf8",
+      });
+      if (run.status !== 0) {
+        problems.push(
+          `could not run gimbal prompt (${label}): ${`${run.stdout}${run.stderr}`
+            .trim()
+            .slice(0, 160)}`,
+        );
+        return;
+      }
+      const line = /^not expressible as text: (.+)$/m.exec(run.stdout);
+      const expected =
+        line === null
+          ? "all terms expressible"
+          : `${line[1].split(", ").length} not expressible: ${line[1]}`;
+      const shown = await devtools.evaluate(
+        "document.getElementById('coverage').textContent.trim()",
+      );
+      if (shown !== expected) {
+        problems.push(`the coverage line reads \"${shown}\", the CLI says \"${expected}\" (${label})`);
+      }
+    };
+
     // κ and the closest pair are the pack's geometry; the CLI computes them
     // from the same JSON the panel imported. Comparing the two catches a
     // second implementation or a stale readout, which the budget check cannot.
@@ -2865,6 +2935,7 @@ async function exportReport() {
     if (panelId.length !== 64) problems.push(`the panel shows no full program id ("${panelId}")`);
 
     await assertBudget(first, demoPack, "against the demo pack");
+    await assertCoverage(first, demoPack, "against the demo pack");
 
     // 2. Reset re-locks and disables Export; orthogonalize then changes the pack.
     // The next export must still be a valid program, naming the new pack.
@@ -2910,6 +2981,7 @@ async function exportReport() {
     await assertReadouts(orthoPack, "after orthogonalize");
     assertPass(second, "after orthogonalize", ["--pack", orthoPack]);
     await assertBudget(second, orthoPack, "after orthogonalize");
+    await assertCoverage(second, orthoPack, "after orthogonalize");
     const secondYaml = await readFile(second, "utf8");
     if (packOf(secondYaml) === packOf(firstYaml)) {
       problems.push("orthogonalize did not change the pack the export names");
