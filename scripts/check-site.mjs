@@ -1205,9 +1205,11 @@ const VISITED = `(() => {
       tokens[match[1]] = root.getPropertyValue(match[1]).trim();
     }
   }
+  const firstLink = document.querySelector('.content a[href]');
   return {
     rules,
     tokens,
+    ordinary: firstLink === null ? '' : getComputedStyle(firstLink).color,
     proseLinks: document.querySelectorAll('.content a[href]').length,
     contrastMore: matchMedia('(prefers-contrast: more)').matches,
   };
@@ -1282,12 +1284,34 @@ async function visitedReport(
     let matched = 0;
     let worst = 99;
     let measured = 0;
+    let linkDelta = null;
     for (const rule of colourRules) {
       const resolved = resolveVar(rule.colour, result.tokens);
       const colour = resolved === null ? null : parseTone(resolved);
       if (colour === null) {
         problems.push(`the :visited colour "${rule.colour}" (in ${rule.selector}) does not resolve`);
         continue;
+      }
+      // A visited rule that restates the ordinary link colour leaves the state
+      // invisible. Compare against the colour the browser paints an unvisited
+      // prose link (this is not the privacy-restricted `:visited` colour) and
+      // require a channel difference large enough to be a visible change.
+      const ordinary = result.ordinary === "" ? null : parseTone(result.ordinary);
+      if (ordinary === null) {
+        problems.push(`the ordinary link colour "${result.ordinary}" does not parse`);
+      } else {
+        const delta = Math.max(
+          Math.abs(colour.r - ordinary.r),
+          Math.abs(colour.g - ordinary.g),
+          Math.abs(colour.b - ordinary.b),
+        );
+        linkDelta = linkDelta === null ? delta : Math.min(linkDelta, delta);
+        if (delta < 32) {
+          problems.push(
+            `the visited colour is within ${delta}/255 of the ordinary link colour ` +
+              `in ${scheme} mode, so the visited state is not a visible change`,
+          );
+        }
       }
       for (const target of rule.targets) {
         if (target.count === 0) continue;
@@ -1316,7 +1340,8 @@ async function visitedReport(
         `${matched} visited link(s) from ${colourRules.length} rule(s), ` +
         `measured on ${measured} background(s) in ${scheme} mode` +
         `${factor > 1 ? ` at ${factor * 100}% text in a ${width}px layout` : ""}` +
-        `${contrast ? " under prefers-contrast: more" : ""}, ` +
+        `${contrast ? " under prefers-contrast: more" : ""}` +
+        `${linkDelta === null ? "" : `, ${linkDelta}/255 from the ordinary link colour`}, ` +
         (worst === 99 ? "nothing to measure" : `worst ${Math.round(worst * 100) / 100}:1`),
     };
   } finally {

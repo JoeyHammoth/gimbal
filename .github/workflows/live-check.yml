@@ -7,7 +7,10 @@ name: live site
 
 on:
   schedule:
-    - cron: "43 5 * * *"
+    # TEMPORARY: five-minute cron while the schedule trigger is verified for the
+    # first time. A follow-up PR restores the daily 05:43 UTC line below.
+    - cron: "*/5 * * * *"
+    # - cron: "43 5 * * *"
   workflow_dispatch:
     inputs:
       force_fail:
