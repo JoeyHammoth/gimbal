@@ -315,6 +315,10 @@ column says what branch protection asks for, not what a workflow hopes to become
 | `live-check.yml` | daily 05:43, dispatch (`force_fail`) | `check`: `check-site.mjs --url` against the live Pages URL; open or update one issue on a scheduled failure; close it on a pass | No |
 | `schedule-watchdog.yml` | push `main`, dispatch (`force_stale`, `max_age_hours`) | `watch`: compare the last scheduled `live site` run with the allowance; open or close one issue | No |
 
+`node scripts/check-workflow-docs.mjs` compares that table with the files in
+`.github/workflows/`; CI runs it, so a workflow added without a row fails
+instead of drifting.
+
 There is no lint workflow and no Python lint/typecheck job. The TS build runs
 `tsc`, but ESLint, Prettier and ruff are not in CI; do not list them as gates
 until they run.

@@ -67,6 +67,13 @@ jobs:
       - name: Schedule watchdog tests
         run: node --test scripts/check-schedule.test.mjs
 
+      # The inventory once claimed eight workflows while ten existed. Compare
+      # the table with the directory rather than trusting a reader to notice.
+      - name: Workflow inventory matches the files
+        run: |
+          node --test scripts/check-workflow-docs.test.mjs
+          node scripts/check-workflow-docs.mjs
+
       - name: Examples are reproducible
         run: |
           node scripts/make-examples.mjs
