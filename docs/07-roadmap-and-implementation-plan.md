@@ -76,9 +76,12 @@ run and no real pack exists.
 
 - **1.1** capture/extract, PCA/diffmean and G7 gauge-fixing exist in
   `python/gimbal_lab`; never run on a real model.
-- **1.2** JSON pack writer/reader, hashes and `axes check` exist. **Safetensors
-  is not implemented**; `python/README.md` records JSON as the current contract.
-  Stability is in Python (`stability_bootstrap`), not in `axes check`.
+- **1.2** JSON and safetensors pack writers/readers, hashes and `axes check`
+  exist. The binary container is `gimbal-safetensors-1`, one little-endian
+  `F64` row per axis; a committed fixture written by the Python side and read by
+  the core has the same content address as its JSON twin. JSON remains the
+  reviewable interchange form. Stability is in Python (`stability_bootstrap`),
+  not in `axes check`.
 - **1.3** `calibrate_sigma` and the norm budget exist and are tested on synthetic
   activations.
 - **1.5** Run Record schema, `run show`, `run verify`, `run diff`, `run replay`
@@ -108,6 +111,13 @@ run and no real pack exists.
 
 Next by dependency: a real pack (1.1–1.2, needs HF access and a
 `transformers` upgrade), then RQ1's prompt set and RQ7 (1.12).
+
+**Status (Dec 2026) of the Phase 2 and 3 code that does not need a model:**
+2.1–2.3 exist in the core and CLI. The 2.4 conformance suite runs against an
+in-process reference server and catches 9 of 9 seeded bugs (`pnpm conformance`);
+it has not run against a real server, so it is not evidence about one. 3.1's
+seam and a test-runner adapter exist (`gimbal run verify --verifier`), and the
+Cockpit renders the verdicts; the Dafny, Bend and Lean adapters are not built.
 
 **Why 1.12 is here and not in Phase 2.** Phase 1 was ordered by dependency — pack, then measurement, then control — which is not the same as ordered by what would falsify the project. RQ7 needs only the pack from 1.1–1.2 and the two backends Phase 0 and Phase 1 already build; the orthogonalizer, the response matrix and the conformance suite are worth building only if the activation arm is not a clear loss against a compiled prompt. Moving the pilot forward costs nothing and buys the decision a phase earlier. It is a reordering, not new scope: the confirmatory RQ7 number still lands in Phase 2 on three models.
 

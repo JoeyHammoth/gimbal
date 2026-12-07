@@ -167,6 +167,18 @@ mypack/
 
 Packs are content-addressed (`sha256` of the canonicalized directory) and fetched by hash; the CLI refuses unsigned packs unless `--allow-unsigned`.
 
+**What exists today, and what this section plans.** The pack *format* is
+`gimbal-1`; there are two file containers. `pack.json` is the reviewable
+interchange form. `pack.safetensors` is `gimbal-safetensors-1`: the same pack,
+with one little-endian `F64` row per axis and the metadata (including the
+`gimbal-1` format, id, model, layer, license, per-axis σ and the content address)
+in the safetensors header. Both readers verify the same address, and the committed
+`examples/review-bot/pack.safetensors` hashes identically to its JSON twin in
+both the TypeScript and Python implementations. `F64` is required — a narrower
+dtype would change the values the address covers. The multi-file directory tree
+above, a manifest, a `SIGNATURE` bundle and the `--allow-unsigned` policy remain
+planned; nothing in the repository signs a pack yet.
+
 ## 7. Backends in detail
 
 ### 7.1 Neuronpedia (default free path)

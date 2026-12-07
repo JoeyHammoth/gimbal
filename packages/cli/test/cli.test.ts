@@ -19,6 +19,7 @@ const pack = path.join(examples, "pack.json");
 const observations = path.join(examples, "observations.json");
 const steerFile = path.join(examples, "review-bot.steer.yaml");
 const runFile = path.join(examples, "run.synthetic.json");
+const safePack = path.join(examples, "pack.safetensors");
 
 test("no arguments prints help and reports a usage error", async () => {
   assert.equal(await main([]), EXIT.usage);
@@ -50,6 +51,37 @@ test("axes check fails conformance on the example pack", async () => {
   assert.equal(await main(["axes", "check", pack]), EXIT.conformance);
   // A looser policy passes, which proves the check is the policy and not a guess.
   assert.equal(await main(["axes", "check", pack, "--max-kappa", "1000"]), EXIT.ok);
+});
+
+test("a safetensors pack is a pack: the same check, same hash", async () => {
+  // The fixture is written by the Python writer from the JSON pack, so this
+  // also checks the two implementations agree on the bytes and the address.
+  assert.equal(await main(["axes", "check", safePack, "--max-kappa", "1000"]), EXIT.ok);
+  assert.equal(await main(["axes", "check", safePack]), EXIT.conformance);
+});
+
+test("axes ortho writes a safetensors pack when the name says so", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-binary-"));
+  try {
+    const output = path.join(dir, "ortho.safetensors");
+    assert.equal(
+      await main([
+        "axes",
+        "ortho",
+        pack,
+        "--order",
+        "caution,terse,formal",
+        "--lock",
+        "caution",
+        "--out",
+        output,
+      ]),
+      EXIT.ok,
+    );
+    assert.equal(await main(["axes", "check", output]), EXIT.ok);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("axes source records provenance and writes a pack that passes check", async () => {
@@ -152,6 +184,48 @@ test("run verify fails conformance on an edited record", async () => {
 test("run verify requires both artifacts", async () => {
   assert.equal(await main(["run", "verify", runFile]), EXIT.usage);
   assert.equal(await main(["run", "verify", runFile, "--steer", steerFile]), EXIT.usage);
+});
+
+test("run verify runs a command verifier and maps its exit status", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-verifier-"));
+  try {
+    const pass = path.join(dir, "pass.mjs");
+    const fail = path.join(dir, "fail.mjs");
+    const slow = path.join(dir, "slow.mjs");
+    writeFileSync(pass, "process.stdin.resume(); process.exit(0);\n", "utf8");
+    writeFileSync(fail, "process.stderr.write('nope'); process.exit(1);\n", "utf8");
+    writeFileSync(slow, "setTimeout(() => {}, 10000);\n", "utf8");
+    const base = ["run", "verify", runFile, "--steer", steerFile, "--pack", pack];
+    assert.equal(await main([...base, "--verifier", `node ${pass}`]), EXIT.ok);
+    assert.equal(await main([...base, "--verifier", `node ${fail}`]), EXIT.conformance);
+    // A command that never answers is `unknown`, which is not a failure verdict.
+    const chunks: string[] = [];
+    const original = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: unknown) => {
+      chunks.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    let code: number = EXIT.failure;
+    try {
+      code = await main([
+        ...base,
+        "--verifier",
+        `node ${slow}`,
+        "--timeout",
+        "200",
+        "--json",
+      ]);
+    } finally {
+      process.stdout.write = original;
+    }
+    assert.equal(code, EXIT.ok);
+    const parsed = JSON.parse(chunks.join("")) as {
+      verifiers?: { verdict?: string }[];
+    };
+    assert.equal(parsed.verifiers?.[0]?.verdict, "unknown");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("run diff compares a record with itself", async () => {

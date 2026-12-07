@@ -9,7 +9,7 @@ activations, and **no model has been run**.
 | Module | Guarantee |
 |---|---|
 | `extract.py` | `unit` refuses zero; `gauge_fix` implements G7 (first significant component positive, idempotent); `diffmean` and `pca` return gauge-fixed unit directions, independent of row order |
-| `pack.py` | `gimbal-1` JSON with a hash matching `packHash` in `packages/core/src/axes.ts`; reads verify the stored hash |
+| `pack.py` | `gimbal-1` as JSON or a `gimbal-safetensors-1` container (one little-endian `F64` row per axis), with a hash matching `packHash` in `packages/core/src/axes.ts`; reads verify the stored hash |
 | `calibrate.py` | `sigma` as the projection standard deviation (LA1, same denominator as the core); bootstrap angle spread of a direction |
 | `capture.py` | optional Hugging Face capture through `output_hidden_states`; needs the `[hf]` extra and has not been executed here |
 | `neuronpedia.py` | vector upload, `steer-chat`, a 240-request-per-hour meter and retry with backoff; **tested against recorded fixtures only**, never the live API |
@@ -22,6 +22,10 @@ python3 -m pip install numpy
 PYTHONPATH=python python3 -m unittest discover -s python/tests -v
 ```
 
+The JSON and safetensors writers are checked against each other on a committed
+fixture (`examples/review-bot/pack.safetensors`), so a hash drift between the
+Python and TypeScript implementations fails one side or the other.
+
 CI runs exactly that in the `lab` job.
 
 ## What is deliberately not here
@@ -29,8 +33,9 @@ CI runs exactly that in the `lab` job.
 - **No model weights, no downloads, no hidden-state capture in CI.** The capture
   adapter exists so the step has one home; a run needs a pinned HF revision and
   a run record.
-- **No safetensors.** The interchange contract today is JSON; a binary pack
-  format needs a version and a core reader first.
+- **No pack signature.** The safetensors container is versioned and hash-checked,
+  but the planned `SIGNATURE` bundle (sigstore/cosign) is not written here. A
+  hash catches an edited vector; it does not prove who wrote it.
 - **No model.** Calibration and stability run on synthetic activations; a real
   pack still needs a pinned model and a reference corpus.
 - **No live hosted calls.** The Neuronpedia adapter's request shape is pinned from

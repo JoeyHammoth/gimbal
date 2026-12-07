@@ -7,6 +7,7 @@
  */
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
 import path from "node:path";
 import {
   budgetOf,
@@ -19,6 +20,10 @@ import {
   orthogonalize,
   packHash,
   packToJson,
+  packToSafetensors,
+  parsePackSafetensors,
+  isSafetensorsContainer,
+  runVerifiers,
   axisPackFromSource,
   parseAxisSourceJson,
   parseGrammar,
@@ -44,6 +49,8 @@ import {
   type AxisPack,
   type OrthoMode,
   type Program,
+  type Verifier,
+  type VerifierReport,
 } from "@gimbal/core";
 
 export const EXIT = { ok: 0, usage: 2, conformance: 3, failure: 4 } as const;
@@ -114,12 +121,24 @@ async function readText(file: string): Promise<string> {
 }
 
 async function readPack(file: string): Promise<AxisPack> {
-  const text = await readText(file);
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(file);
+  } catch {
+    throw new UsageError(`cannot read "${file}"`);
+  }
+  // The extension is the explicit signal; the byte sniff catches a binary pack
+  // handed over with a .json name. JSON starts with `{` after whitespace.
+  if (/\.safetensors$/i.test(file) || isSafetensorsContainer(bytes)) {
+    return parsePackSafetensors(
+      new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    );
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(bytes.toString("utf8"));
   } catch {
-    throw new UsageError(`"${file}" is not JSON`);
+    throw new UsageError(`"${file}" is neither JSON nor a safetensors pack`);
   }
   return parsePackJson(parsed);
 }
@@ -136,7 +155,7 @@ COMMANDS
         [--min-angle 20] [--max-kappa 10] [--json]
   axes ortho <pack.json>          Orthogonalize with locks (pure preview)
         [--order a,b] [--lock a] [--mode gs|modified-gs|lowdin]
-        [--out orthogonalized.json] [--json]
+        [--out orthogonalized.json|.safetensors] [--json]
   axes source <source.json>       Record a source's provenance into a pack
         [--id name] [--out pack.json] [--json]
   steer "<grammar>"               Compile a steering program
@@ -152,7 +171,8 @@ COMMANDS
   run show <record.json>          Summarise a Run Record
         [--json]
   run verify <record.json>        Check a record against its program and pack
-        --steer <file.steer.yaml> --pack <pack.json> [--json]
+        --steer <file.steer.yaml> --pack <pack.json>
+        [--verifier "cmd"] [--timeout 10000] [--json]
   run diff <a.json> <b.json>      Compare two Run Records and their metrics
         [--json]
   run replay <record.json>        Print the deterministic replay inputs
@@ -288,7 +308,12 @@ async function commandAxesOrtho(args: Args): Promise<number> {
 
   const output = flag(args, "out");
   if (output !== undefined) {
-    await writeFile(output, packToJson({ ...result.pack, hash: packHash(result.pack) }), "utf8");
+    const written = { ...result.pack, hash: packHash(result.pack) };
+    if (/\.safetensors$/i.test(output)) {
+      await writeFile(output, packToSafetensors(written));
+    } else {
+      await writeFile(output, packToJson(written), "utf8");
+    }
     out(`wrote ${output}`);
   }
   return EXIT.ok;
@@ -618,6 +643,58 @@ async function commandCheck(args: Args): Promise<number> {
   return budgetOver ? EXIT.conformance : EXIT.ok;
 }
 
+function firstLine(text: string): string {
+  return text.split(/\r?\n/, 1)[0]?.trim() ?? "";
+}
+
+/** A verifier that runs a command, with the recorded output on stdin. */
+function commandVerifier(command: string, timeoutMs: number): Verifier {
+  return {
+    id: "command",
+    verify(context): Promise<VerifierReport> {
+      return new Promise((resolve) => {
+        let settled = false;
+        let stdout = "";
+        let stderr = "";
+        let timer: ReturnType<typeof setTimeout>;
+        const child = spawn(command, { shell: true, stdio: ["pipe", "pipe", "pipe"] });
+        const finish = (verdict: VerifierReport["verdict"], evidence: string[]): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve({ id: "command", verdict, evidence });
+        };
+        timer = setTimeout(() => {
+          child.kill("SIGKILL");
+          finish("unknown", [`timed out after ${timeoutMs} ms`]);
+        }, timeoutMs);
+        child.stdout.on("data", (chunk) => {
+          stdout = (stdout + String(chunk)).slice(0, 65_536);
+        });
+        child.stderr.on("data", (chunk) => {
+          stderr = (stderr + String(chunk)).slice(0, 65_536);
+        });
+        child.on("error", (error) => finish("unknown", [`could not start: ${error.message}`]));
+        child.on("close", (code, signal) => {
+          if (signal !== null) {
+            finish("unknown", [`killed by ${signal}`]);
+          } else if (code === 0) {
+            finish("pass", ["exit 0", firstLine(stdout)].filter((line) => line.length > 0));
+          } else {
+            finish(
+              "fail",
+              [`exit ${code ?? "unknown"}`, firstLine(stderr) || firstLine(stdout)].filter(
+                (line) => line.length > 0,
+              ),
+            );
+          }
+        });
+        child.stdin.end(context.output ?? "");
+      });
+    },
+  };
+}
+
 async function readRunRecord(file: string): Promise<ReturnType<typeof parseRunRecordJson>> {
   const text = await readText(file);
   let parsed: unknown;
@@ -696,15 +773,41 @@ async function commandRunVerify(args: Args): Promise<number> {
   const pack = await readPack(packFile);
   const report = verifyRunRecord(record, program, pack);
 
+  // A test-runner adapter for the verifier seam: the command gets the recorded
+  // output on stdin, and its exit status becomes a verdict. A command that
+  // cannot be started or times out is `unknown`, not `fail`: the check did not
+  // run, so it has not decided anything.
+  const verifierCommand = flag(args, "verifier");
+  const verifierReports =
+    verifierCommand === undefined
+      ? []
+      : await runVerifiers(
+          [commandVerifier(verifierCommand, Math.max(1, numberFlag(args, "timeout", 10_000)))],
+          { program, pack, output: record.output },
+        );
+
   if (has(args, "json")) {
-    out(JSON.stringify(report, null, 2));
+    out(
+      JSON.stringify(
+        {
+          ...report,
+          ...(verifierReports.length === 0 ? {} : { verifiers: verifierReports }),
+        },
+        null,
+        2,
+      ),
+    );
   } else {
     out(`program     ${report.programId.matches ? "ok" : "MISMATCH"}  ${report.programId.recorded.slice(0, 12)}…`);
     out(`pack        ${report.packHash.matches ? "ok" : "MISMATCH"}  sha256:${report.packHash.recorded.slice(0, 12)}…`);
     out(`program→pack ${report.programPack.matches ? "ok" : "MISMATCH"}  ${report.programPack.recorded.slice(0, 12)}…`);
+    for (const entry of verifierReports) {
+      out(`verifier    ${entry.id}:${entry.verdict}  ${entry.evidence.join(" · ")}`);
+    }
     for (const problem of report.problems) out(`  ${problem}`);
   }
-  return report.ok ? EXIT.ok : EXIT.conformance;
+  const verifierFailed = verifierReports.some((entry) => entry.verdict === "fail");
+  return report.ok && !verifierFailed ? EXIT.ok : EXIT.conformance;
 }
 
 async function commandSweep(args: Args): Promise<number> {

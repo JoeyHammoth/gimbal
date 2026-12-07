@@ -24,6 +24,7 @@ import {
   coverageLine,
   demoPack,
   describeTerms,
+  panelVerifierReports,
   programFromPanel,
   type PanelState,
 } from "./instrument.js";
@@ -76,7 +77,39 @@ const elements = {
   clampAxis: element<HTMLSelectElement>("clamp-axis"),
   clampRange: element<HTMLInputElement>("clamp-range"),
   clampRangeValue: element<HTMLElement>("clamp-range-value"),
+  verifiers: element<HTMLElement>("verifiers"),
 };
+
+// A render can finish after a later one started; only the newest verifier result
+// may reach the lane, or a slow check would overwrite the current program's.
+let verifierTicket = 0;
+
+async function renderVerifiers(program: ReturnType<typeof programFromPanel>): Promise<void> {
+  const ticket = ++verifierTicket;
+  const reports = await panelVerifierReports(program, state.pack);
+  if (ticket !== verifierTicket) return;
+  elements.verifiers.replaceChildren(
+    ...reports.map((report) => {
+      const item = document.createElement("li");
+      item.className = "verifier";
+      item.dataset.verifier = report.id;
+      const verdict = document.createElement("span");
+      verdict.className = "verdict";
+      verdict.dataset.verdict = report.verdict;
+      verdict.textContent = report.verdict;
+      const id = document.createElement("code");
+      id.textContent = report.id;
+      const evidence = document.createElement("span");
+      evidence.className = "verifier-evidence";
+      evidence.textContent = report.evidence.join(" · ");
+      item.append(verdict, id, evidence);
+      return item;
+    }),
+  );
+  elements.verifiers.dataset.verdicts = reports
+    .map((report) => `${report.id}:${report.verdict}`)
+    .join(",");
+}
 
 function renderAxes(): void {
   // The rail is rebuilt on every change. Without this, one arrow-key press
@@ -246,6 +279,7 @@ function render(): void {
   elements.note.textContent = notes.join(" · ");
 
   elements.result.textContent = describeTerms(program);
+  void renderVerifiers(program);
 }
 
 function bindControls(): void {
