@@ -46,7 +46,7 @@ response matrix, which measures interference, is a CLI command.
 | **Orthogonalize** | Runs the selected mode with the current order and locks, then shows κ before → after and the collateral each axis loses. The result stays in the note line until the next change. |
 | **modified-gs / lowdin** | Switches the orthogonalization mode; the button label is the current mode. |
 | **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
-| **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts. |
+| **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts; the [CLI reference](../cli/README.md) shows that check. |
 | **copy** | Copies the full program id. The bar shows all 64 characters; the same value is in `data-program-id`. |
 
 Keyboard: Tab reaches each lock and slider, and the arrow keys adjust a slider

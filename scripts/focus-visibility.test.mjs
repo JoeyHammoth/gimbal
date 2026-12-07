@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { endReachable, focusVisibility, insideScroller } from "./focus-visibility.mjs";
+import {
+  endReachable,
+  focusVisibility,
+  insideScroller,
+  linkReachable,
+} from "./focus-visibility.mjs";
 
 const scroller = { left: 0, right: 320, viewport: 320, scrollable: true };
+const table = { left: 22, right: 298, viewport: 320, scrollable: true };
 
 test("a stop inside the viewport is visible", () => {
   assert.deepEqual(focusVisibility({ left: 8, right: 300, viewport: 320, scroller: null }), {
@@ -37,10 +43,31 @@ test("an off-screen stop right of its scroller's edge is not visible", () => {
 
 test("an off-screen stop the scroller scrolled past is not visible", () => {
   const verdict = focusVisibility({
-    left: 40,
-    right: 500,
+    left: -120,
+    right: -40,
     viewport: 320,
     scroller: { left: 60, right: 320, viewport: 320, scrollable: true },
+  });
+  assert.equal(verdict.visible, false);
+  assert.match(verdict.reason, /scrolled past/);
+});
+
+test("a stop wider than its scroller stays visible when the scroll passed its start", () => {
+  const verdict = focusVisibility({
+    left: -59,
+    right: 378,
+    viewport: 320,
+    scroller: { left: 22, right: 298, viewport: 320, scrollable: true },
+  });
+  assert.deepEqual(verdict, { visible: true, reason: "wider than its scroller" });
+});
+
+test("a wide stop entirely left of its scroller is not visible", () => {
+  const verdict = focusVisibility({
+    left: -500,
+    right: -60,
+    viewport: 320,
+    scroller: { left: 22, right: 298, viewport: 320, scrollable: true },
   });
   assert.equal(verdict.visible, false);
   assert.match(verdict.reason, /scrolled past/);
@@ -76,6 +103,61 @@ test("endReachable accepts a right edge the scroll brings inside", () => {
 test("endReachable rejects an edge stranded past the scroll's end", () => {
   assert.equal(endReachable({ right: 618, scroller }), false);
   assert.equal(endReachable({ right: 297, scroller: null }), false);
+});
+
+test("linkReachable accepts a link that fits inside the box", () => {
+  assert.equal(
+    linkReachable({
+      start: { left: 100, right: 200 },
+      end: { left: 100, right: 200 },
+      scroller: table,
+    }),
+    true,
+  );
+});
+
+test("linkReachable accepts a link wider than the box whose two ends each arrive", () => {
+  assert.equal(
+    linkReachable({
+      start: { left: 22, right: 328 },
+      end: { left: -8, right: 298 },
+      scroller: table,
+    }),
+    true,
+  );
+});
+
+test("linkReachable rejects a start the scroller never brings inside", () => {
+  assert.equal(
+    linkReachable({
+      start: { left: 400, right: 500 },
+      end: { left: 400, right: 500 },
+      scroller: table,
+    }),
+    false,
+  );
+});
+
+test("linkReachable rejects an end stranded past the scroll", () => {
+  assert.equal(
+    linkReachable({
+      start: { left: 22, right: 618 },
+      end: { left: -8, right: 618 },
+      scroller: table,
+    }),
+    false,
+  );
+});
+
+test("linkReachable rejects a link with no scroller", () => {
+  assert.equal(
+    linkReachable({
+      start: { left: 100, right: 200 },
+      end: { left: 100, right: 200 },
+      scroller: null,
+    }),
+    false,
+  );
 });
 
 test("a scroller that cannot scroll cannot excuse the stop", () => {

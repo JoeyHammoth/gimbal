@@ -13,7 +13,8 @@ an RFC and a migration note.
 - `node scripts/check-site.mjs` loads every published page in headless Chrome at
   1280px, 1024px, 390px and 320px and fails CI on a missing or duplicate `h1`,
   horizontal overflow, a visible control under 24px, a console error, or an
-  internal link that does not resolve. At 1280px, 1024px and 390px it also
+  internal link that does not resolve; a run that collected no internal link
+  fails, because resolving none proves nothing. At 1280px, 1024px and 390px it also
   doubles every font size and fails on horizontal overflow at that text size;
   at 320px it doubles the text with a desktop viewport, which keeps the layout
   320px wide, and fails the same way. Every page is also loaded at 400% text in
@@ -115,16 +116,23 @@ an RFC and a migration note.
   only when the scroller itself is on screen, can scroll, and has been scrolled
   to the link's start. Everything else still fails — a link parked off screen
   with no scroller, one the scroller left past its own edge, or one inside a
-  scroller that cannot scroll or is itself partly off screen. Each page also
-  plants a link 880px into a 200px scroller and the same link without the
-  scroller, so both answers are exercised on the page rather than left as dead
-  code.
+  scroller that cannot scroll or is itself partly off screen. A link wider than
+  the scroller's own box cannot show both ends at once, so it counts as visible
+  while it still overlaps that box and fails once the scroll leaves it behind;
+  a table at 400% text produces exactly that case. Each page also plants a link
+  880px into a 200px scroller, a 480px link with that scroller's scroll moved
+  120px past its start, and the same link without the scroller, so every answer
+  is exercised on the page rather than left as dead code.
 - Every docs table is measured at 400% text in a 320px layout: moved to the end
-  of its own scroll, its last cell has to arrive inside the table's box, and
-  every link in a cell has to arrive whole (`insideScroller` in
-  `scripts/focus-visibility.mjs`). A table that stretches instead of scrolling
-  leaves its right-hand column unreadable; `/cli/` must also have at least one
-  link in a table, or the link half of the rule would measure nothing.
+  of its own scroll, its last cell's right edge has to arrive inside the table's
+  box (a cell can be wider than a phone), and every link in a cell has to be
+  readable end to end — a link wider than the phone cannot arrive whole, so its
+  start and its end are each brought into view and both must land
+  (`insideScroller` and `linkReachable` in `scripts/focus-visibility.mjs`). A table that
+  stretches instead of scrolling leaves its right-hand column unreadable; each
+  page that runs the pass must have at least one link in a table, or the link
+  half of the rule would measure nothing. The Cockpit's export row links to the
+  CLI reference, so the rule is exercised on both pages.
 - Two checks that could have passed without measuring now say so. A contrast
   pass that measured no text colour fails instead of reporting zero ratios, and
   the overflow pass fails when its probe found no element to enlarge. Both were

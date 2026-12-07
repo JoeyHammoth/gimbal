@@ -77,7 +77,12 @@ import {
   resolveVar,
 } from "./colour.mjs";
 import { FILTER_SOURCE } from "./filter-model.mjs";
-import { endReachable, focusVisibility, insideScroller } from "./focus-visibility.mjs";
+import {
+  endReachable,
+  focusVisibility,
+  insideScroller,
+  linkReachable,
+} from "./focus-visibility.mjs";
 
 if (typeof WebSocket === "undefined" && process.env.GIMBAL_SITE_CHECK_REEXEC !== "1") {
   const child = spawnSync(
@@ -480,10 +485,11 @@ const FOCUS = [
   "})()",
 ].join("\n");
 
-// The policy is only as good as its two answers on the live page, and a docs
-// page may have no link that a scroller alone reveals. Plant one: a link 880px
-// into a 200px scroller must count as visible once the scroller has been
-// scrolled to it, and the same link with the scroller removed must not.
+// The policy is only as good as its answers on the live page, and a docs page
+// may have no link that a scroller alone reveals. Plant them: a link 880px into
+// a 200px scroller must count as visible once the scroller has been scrolled to
+// it, the same link with the scroller removed must not, and a link wider than
+// that 200px box must stay visible when the scroll has moved past its start.
 const FOCUS_SCROLLER_PROBE = [
   "(() => {",
   "  const host = document.getElementById('main') || document.body;",
@@ -521,14 +527,33 @@ const FOCUS_SCROLLER_PROBE = [
   "    viewport: window.innerWidth,",
   "    scroller: null,",
   "  };",
+  "  // A link wider than the 200px box, with the scroll moved past its start:",
+  "  // the case a table at 400% text produced in CI.",
+  "  box.style.overflowX = 'auto';",
+  "  link.style.left = '0px';",
+  "  link.style.width = '480px';",
+  "  link.style.whiteSpace = 'nowrap';",
+  "  box.scrollLeft = 120;",
+  "  const clippedRect = link.getBoundingClientRect();",
+  "  const clipped = {",
+  "    left: Math.round(clippedRect.left),",
+  "    right: Math.round(clippedRect.right),",
+  "    viewport: window.innerWidth,",
+  "    scroller: {",
+  "      left: Math.round(area.left),",
+  "      right: Math.round(area.right),",
+  "      viewport: window.innerWidth,",
+  "      scrollable: true,",
+  "    },",
+  "  };",
   "  box.remove();",
-  "  return { probe, parked, focused };",
+  "  return { probe, parked, clipped, focused };",
   "})()",
 ].join("\n");
 
 // Each docs table scrolls on its own. Moving every one to its end must bring
-// the last cell inside, and every link in a cell must arrive whole, or a
-// narrow reader has content the scroller cannot hand them.
+// the last cell's right edge inside, and every link in a cell must be readable
+// end to end, or a narrow reader has content the scroller cannot hand them.
 const TABLE_REACH = [
   "(() => {",
   "  const rectOf = (node) => {",
@@ -546,9 +571,11 @@ const TABLE_REACH = [
   "    table.scrollLeft = max;",
   "    const lastAtEnd = last === null ? null : rectOf(last);",
   "    const links = [...table.querySelectorAll('a[href]')].map((link) => {",
-  "      link.scrollIntoView({ block: 'nearest', inline: 'nearest' });",
-  "      const rect = rectOf(link);",
-  "      return { text: (link.textContent || '').trim().slice(0, 30), left: rect.left, right: rect.right };",
+  "      link.scrollIntoView({ block: 'nearest', inline: 'start' });",
+  "      const start = rectOf(link);",
+  "      link.scrollIntoView({ block: 'nearest', inline: 'end' });",
+  "      const end = rectOf(link);",
+  "      return { text: (link.textContent || '').trim().slice(0, 30), start, end };",
   "    });",
   "    table.scrollLeft = 0;",
   "    return { box, max, cells: cells.length, lastAtStart, lastAtEnd, links };",
@@ -1089,6 +1116,14 @@ async function keyboardAtZoomReport(route) {
   if (parked.visible) {
     problems.push(`a link parked off screen with no scroller counts as visible (${parked.reason})`);
   }
+  const clipped = focusVisibility(probe.clipped);
+  if (!clipped.visible || clipped.reason !== "wider than its scroller") {
+    problems.push(
+      `a link wider than its scroller is rejected when the scroll passed its start ` +
+        `(${clipped.reason}; ${probe.clipped.left}..${probe.clipped.right} of ` +
+        `${probe.clipped.scroller.left}..${probe.clipped.scroller.right})`,
+    );
+  }
   const revealed = verdicts.filter(({ verdict }) => verdict.reason === "clipped by its scroller");
 
   const start =
@@ -1135,7 +1170,7 @@ async function keyboardAtZoomReport(route) {
       `${stops.length} stop(s) on screen with a ring` +
       (revealed.length > 0
         ? `, ${revealed.length} revealed by a table's own scroller`
-        : "; a planted link proves the scroller rule both ways") +
+        : "; planted links prove the scroller rule both ways, and that a link wider than its scroller stays visible") +
       (route === "/app/" ? "; ArrowRight moves the terse slider and keeps focus" : ""),
   };
 }
@@ -1984,10 +2019,14 @@ async function zoomReport(route, { factor = 2 } = {}) {
 
 /**
  * At 400% text in a 320px layout, every docs table must still hand a reader its
- * whole content through its own scroller: the last cell has to arrive inside
- * the table's box at the end of its scroll, and every link in a cell has to
- * arrive whole. A table that stretches instead of scrolling, or a cell wider
- * than the scroll can reveal, leaves text nobody can read.
+ * content through its own scroller: the last cell's right edge has to arrive
+ * inside the table's box at the end of its scroll, and every link in a cell has
+ * to be readable end to end. A table that stretches instead of scrolling, or a
+ * cell whose right edge never arrives, leaves text nobody can read. The last
+ * cell is allowed to be wider than a phone; requiring the whole cell would fail
+ * a table no layout could fix. A link has the same problem at 400% text, so when
+ * it does not arrive whole its start and its end are each brought into view and
+ * both must land.
  */
 async function tableReachReport(route) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
@@ -2034,22 +2073,26 @@ async function tableReachReport(route) {
     }
     for (const link of table.links) {
       links += 1;
-      if (!insideScroller({ ...link, scroller })) {
+      const whole = insideScroller({ ...link.end, scroller });
+      if (!whole && !linkReachable({ start: link.start, end: link.end, scroller })) {
         problems.push(
-          `${route}: the link "${link.text}" in table ${index + 1} cannot be scrolled into view ` +
-            `(${link.left}..${link.right} inside ${scroller.left}..${scroller.right})`,
+          `${route}: the link "${link.text}" in table ${index + 1} cannot be read end to end ` +
+            `(start ${link.start.left}..${link.start.right}, end ${link.end.left}..${link.end.right} ` +
+            `inside ${scroller.left}..${scroller.right})`,
         );
       }
     }
   }
-  if (route === "/cli/" && links === 0) {
-    problems.push("/cli/ has no link in a table, so the link rule measures nothing");
+  // A page with no link in a table would pass the link half of this rule by
+  // measuring none, so each page that runs the pass has to plant one.
+  if (links === 0) {
+    problems.push(`${route} has no link in a table, so the link rule measures nothing`);
   }
   return {
     problems,
     note:
       `${tables.length} table(s), ${links} link(s) in a table, ${room}px of scroll room at 400% text; ` +
-      "the last cell and every link arrive whole",
+      "the last cell's right edge arrives and every link is readable end to end",
   };
 }
 
@@ -2812,7 +2855,14 @@ try {
     await response.arrayBuffer();
     if (!response.ok) broken.push(`${response.status} ${href}`);
   }
-  if (broken.length === 0) {
+  // Resolving no link proves nothing: a probe that stopped collecting them
+  // would otherwise report a green pass over an empty set.
+  if (links.size === 0) {
+    failures += 1;
+    console.error(
+      "not ok - internal links resolve\n  no internal link was collected from any page, so none was resolved",
+    );
+  } else if (broken.length === 0) {
     console.log(`ok - ${links.size} internal links resolve`);
   } else {
     failures += 1;
