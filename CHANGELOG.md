@@ -62,8 +62,10 @@ an RFC and a migration note.
   and the browser check embeds that same source. A visited prose link's colour
   is read from the stylesheet, since the browser reports only the unvisited
   colour to script, and measured against every background that link is painted
-  on, in both schemes and again under `prefers-contrast: more`. Both schemes are
-  measured again under that preference at 400%
+  on, in both schemes, at 400% text in a 320px and a 390px layout, and again
+  under `prefers-contrast: more`. The colour parsing, ratio and `var()`
+  resolution behind that measurement have their own Node tests in
+  `scripts/colour.mjs`. Both schemes are measured again under that preference at 400%
   text in both narrow widths, failing when the palette does not change. It
   downloads the Cockpit's exported `.steer.yaml` and runs
   `gimbal check` on it: once with `--pack` against the demo pack to compare the
