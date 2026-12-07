@@ -67,9 +67,10 @@ Rules for pages here:
   a visited prose link's colour is read from the stylesheet, because the browser
   reports only the unvisited colour to script, and measured against every
   background the link is painted on, in both schemes, at 400% text in a 320px
-  and a 390px layout, and again under `prefers-contrast: more`; the parsing,
-  ratio and `var()` resolution behind that measurement have their own Node
-  tests; and both light and dark mode are measured again under that preference
+  and a 390px layout, and again under `prefers-contrast: more`; a visited rule
+  must also differ from the ordinary link colour, so the state stays visible;
+  the parsing, ratio and `var()` resolution behind that measurement have their
+  own Node tests; and both light and dark mode are measured again under that preference
   at 400% text in both a 320px and a 390px layout, which fails if the palette
   ignores the preference; the Cockpit must declare both schemes in
   `color-scheme`. On the Cockpit it taps a lock, drags a slider by touch, checks
