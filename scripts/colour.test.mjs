@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseTone, readableRatio, resolveVar } from "./colour.mjs";
+import {
+  VISITED_MIN_DELTA,
+  channelDelta,
+  parseTone,
+  readableRatio,
+  resolveVar,
+} from "./colour.mjs";
 
 test("hex colours of both lengths parse", () => {
   assert.deepEqual(parseTone("#fff"), { r: 255, g: 255, b: 255, a: 1 });
@@ -36,6 +42,18 @@ test("the ratio matches the value the site check reports", () => {
   // luminance formula would move it even though black-on-white still passed.
   assert.ok(Math.abs(readableRatio(parseTone("#63399b"), parseTone("#fbfbf9")) - 7.83) < 0.01);
   assert.ok(Math.abs(readableRatio(parseTone("#c3a6f7"), parseTone("#0f1413")) - 8.96) < 0.01);
+});
+
+test("channelDelta reports the largest single-channel difference", () => {
+  assert.equal(channelDelta(parseTone("#000"), parseTone("#fff")), 255);
+  assert.equal(channelDelta(parseTone("#63399b"), parseTone("#63399b")), 0);
+  assert.equal(channelDelta(parseTone("#63399b"), parseTone("#64399b")), 1);
+  assert.equal(channelDelta(parseTone("#0f6b52"), parseTone("#63399b")), 84);
+});
+
+test("the visited floor is the documented 32/255", () => {
+  assert.equal(VISITED_MIN_DELTA, 32);
+  assert.equal(VISITED_MIN_DELTA < channelDelta(parseTone("#0f6b52"), parseTone("#63399b")), true);
 });
 
 test("a var() resolves through the palette", () => {

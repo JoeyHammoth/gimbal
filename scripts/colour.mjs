@@ -38,6 +38,20 @@ export function readableRatio(one, other) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
+/** A visited colour must differ from the ordinary link colour by at least this
+    many 8-bit steps in one channel, so the state is a visible change rather
+    than a rounding difference. */
+export const VISITED_MIN_DELTA = 32;
+
+/** The largest difference in one 8-bit channel between two parsed colours. */
+export function channelDelta(one, other) {
+  return Math.max(
+    Math.abs(one.r - other.r),
+    Math.abs(one.g - other.g),
+    Math.abs(one.b - other.b),
+  );
+}
+
 /** Follow a `var(--token)` chain to the value the palette gives it. */
 export function resolveVar(value, tokens) {
   let text = String(value).trim();

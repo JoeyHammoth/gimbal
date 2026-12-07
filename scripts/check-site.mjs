@@ -21,7 +21,8 @@
  * schemes under `prefers-contrast: more` at 400% text in both narrow widths, and
  * checks the colour the stylesheet gives a visited prose link against the
  * backgrounds that link is painted on, at normal and at 400% text in both
- * narrow widths (a script is only shown the unvisited colour); the Cockpit
+ * narrow widths, and under `prefers-contrast: more` at both sizes (a script is
+ * only shown the unvisited colour); the Cockpit
  * must declare both in `color-scheme`, and emulates `prefers-reduced-motion` on
  * every page after planting a transition and an animation on `#main` (both must
  * stop, and no element may keep either). On the Cockpit it taps a lock
@@ -64,7 +65,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateSync } from "node:zlib";
 
-import { parseTone, readableRatio, resolveVar } from "./colour.mjs";
+import {
+  VISITED_MIN_DELTA,
+  channelDelta,
+  parseTone,
+  readableRatio,
+  resolveVar,
+} from "./colour.mjs";
 import { FILTER_SOURCE } from "./filter-model.mjs";
 
 if (typeof WebSocket === "undefined" && process.env.GIMBAL_SITE_CHECK_REEXEC !== "1") {
@@ -1300,13 +1307,9 @@ async function visitedReport(
       if (ordinary === null) {
         problems.push(`the ordinary link colour "${result.ordinary}" does not parse`);
       } else {
-        const delta = Math.max(
-          Math.abs(colour.r - ordinary.r),
-          Math.abs(colour.g - ordinary.g),
-          Math.abs(colour.b - ordinary.b),
-        );
+        const delta = channelDelta(colour, ordinary);
         linkDelta = linkDelta === null ? delta : Math.min(linkDelta, delta);
-        if (delta < 32) {
+        if (delta < VISITED_MIN_DELTA) {
           problems.push(
             `the visited colour is within ${delta}/255 of the ordinary link colour ` +
               `in ${scheme} mode, so the visited state is not a visible change`,
@@ -2667,6 +2670,11 @@ try {
       for (const width of [320, 390]) {
         await pass(`${route} ${scheme} visited links at 400% text in a ${width}px layout`, () =>
           visitedReport(route, { scheme, factor: 4, width }));
+        await pass(
+          `${route} ${scheme} visited links at 400% text in a ${width}px layout under ` +
+            "prefers-contrast: more",
+          () => visitedReport(route, { scheme, contrast: true, factor: 4, width }),
+        );
       }
     }
   }

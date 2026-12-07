@@ -299,7 +299,7 @@ docs/{adr/, security/, …}    rfcs/    research/{prereg/, ledger.yaml, …}    
 
 ### 9.2 Workflow inventory
 
-These are the eight workflows that exist in `.github/workflows/`. The required
+These are the ten workflows that exist in `.github/workflows/`. The required
 column says what branch protection asks for, not what a workflow hopes to become.
 
 | Workflow | Trigger | Jobs | Required check? |
@@ -312,10 +312,21 @@ column says what branch protection asks for, not what a workflow hopes to become
 | `pinned-canary.yml` | weekly Wednesday 05:37, dispatch | `canary`: compare pinned Node/TypeScript majors, open or update one upgrade-candidate issue ([6.5.5](#655-components-dependabot-cannot-manage--scheduled-canaries)) | No |
 | `scorecard.yml` | push `main`, weekly Thursday 06:19, `branch_protection_rule` | `analysis`: OpenSSF Scorecard SARIF | No |
 | `stale.yml` | weekly Monday 07:11, dispatch | `stale`: mark and close inactive issues and PRs | No |
+| `live-check.yml` | daily 05:43, dispatch (`force_fail`) | `check`: `check-site.mjs --url` against the live Pages URL; open or update one issue on a scheduled failure; close it on a pass | No |
+| `schedule-watchdog.yml` | push `main`, dispatch (`force_stale`, `max_age_hours`) | `watch`: compare the last scheduled `live site` run with the allowance; open or close one issue | No |
 
 There is no lint workflow and no Python lint/typecheck job. The TS build runs
 `tsc`, but ESLint, Prettier and ruff are not in CI; do not list them as gates
 until they run.
+
+**Scheduled delivery is unverified.** On 2026-12-07 a temporary `*/5 * * * *`
+cron sat on `main` from 01:28 to 01:48 UTC. Four fire windows passed,
+`gh run list --workflow live-check.yml --event schedule` stayed empty, and the
+workflow API reported `state: active`, so no `schedule` event arrived. The first
+daily 05:43 UTC fire was still hours away when that attempt ended, and the
+`failure() && schedule` alert step needs a failing scheduled run. Do not cite
+the daily check or its alert as working until a scheduled run appears in the
+run list; the watchdog can only report silence once it is itself triggered.
 
 **Planned, not present.** These are designs, not workflows: `laws.yml` (Bend,
 after the [stability gate](05-formal-verification-bend2.md#9-stability-gate-for-adopting-bend-in-ci)),
