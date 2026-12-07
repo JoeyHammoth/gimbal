@@ -19,7 +19,7 @@ import {
   type AxisPack,
 } from "@gimbal/core";
 import {
-  CLAMP_AXIS,
+  DEFAULT_CLAMP_AXIS,
   DEFAULT_CLAMP_RANGE,
   coverageLine,
   demoPack,
@@ -35,7 +35,7 @@ interface State extends PanelState {
   order: string[];
   orthoMode: "modified-gs" | "lowdin";
   prompt: string;
-  clampCaution: boolean;
+  clampAxis: string | null;
   clampRange: number;
 }
 
@@ -51,7 +51,7 @@ const state: State = {
   locks: new Set(["caution"]),
   order: [],
   orthoMode: "modified-gs",
-  clampCaution: false,
+  clampAxis: null,
   clampRange: DEFAULT_CLAMP_RANGE,
   prompt:
     "Review this diff for race conditions. Be terse, but do not skip the correctness caveats.",
@@ -73,6 +73,7 @@ const elements = {
   note: element<HTMLElement>("note"),
   export: element<HTMLButtonElement>("export"),
   clamp: element<HTMLButtonElement>("clamp"),
+  clampAxis: element<HTMLSelectElement>("clamp-axis"),
   clampRange: element<HTMLInputElement>("clamp-range"),
   clampRangeValue: element<HTMLElement>("clamp-range-value"),
 };
@@ -210,8 +211,13 @@ function render(): void {
   // An empty program serializes to `terms: []`, which `gimbal check` rejects.
   // Refuse the export instead of writing a file the CLI cannot read.
   elements.export.disabled = program.terms.length === 0;
-  elements.clamp.setAttribute("aria-pressed", state.clampCaution ? "true" : "false");
-  elements.clamp.title = `Keep ${CLAMP_AXIS} inside ±${state.clampRange.toFixed(1)}σ; a prompt cannot express this`;
+  // The guardrail is one term on one axis: the select says which, and the
+  // button is the switch. Its label names the axis it would bound, so the
+  // control reads as what it does rather than as a fixed pair.
+  const clampTarget = state.clampAxis ?? elements.clampAxis.value ?? DEFAULT_CLAMP_AXIS;
+  elements.clamp.setAttribute("aria-pressed", state.clampAxis === null ? "false" : "true");
+  elements.clamp.textContent = `clamp ${clampTarget}`;
+  elements.clamp.title = `Keep ${clampTarget} inside ±${state.clampRange.toFixed(1)}σ; a prompt cannot express this`;
   elements.clampRange.value = String(state.clampRange);
   elements.clampRangeValue.textContent = state.clampRange.toFixed(1);
   const budget = budgetOf(program, state.pack, { meanNorm: 1, maxBudgetFrac: 1.5 });
@@ -243,6 +249,16 @@ function render(): void {
 }
 
 function bindControls(): void {
+  // The select offers the pack's axes instead of a second hand-written list,
+  // so it cannot name an axis the pack does not have.
+  for (const axis of state.pack.axes) {
+    const option = document.createElement("option");
+    option.value = axis.id;
+    option.textContent = axis.id;
+    elements.clampAxis.append(option);
+  }
+  elements.clampAxis.value = DEFAULT_CLAMP_AXIS;
+
   elements.prompt.value = state.prompt;
   elements.prompt.addEventListener("input", () => {
     state.prompt = elements.prompt.value;
@@ -309,8 +325,15 @@ function bindControls(): void {
     }, 1500);
   });
 
-  element<HTMLButtonElement>("clamp").addEventListener("click", () => {
-    state.clampCaution = !state.clampCaution;
+  elements.clamp.addEventListener("click", () => {
+    state.clampAxis = state.clampAxis === null ? elements.clampAxis.value : null;
+    render();
+  });
+
+  elements.clampAxis.addEventListener("change", () => {
+    // While the guardrail is on, picking another axis moves it there; an
+    // off guardrail only records which axis the button would bound.
+    if (state.clampAxis !== null) state.clampAxis = elements.clampAxis.value;
     render();
   });
 
@@ -324,8 +347,9 @@ function bindControls(): void {
     state.coefficients.clear();
     state.order = [];
     state.locks = new Set(["caution"]);
-    state.clampCaution = false;
+    state.clampAxis = null;
     state.clampRange = DEFAULT_CLAMP_RANGE;
+    elements.clampAxis.value = DEFAULT_CLAMP_AXIS;
     render();
     elements.note.textContent = "demo pack reloaded";
   });

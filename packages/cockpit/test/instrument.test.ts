@@ -120,7 +120,7 @@ test("the clamp control adds a guardrail the coverage line must report", () => {
     coefficients: new Map([["terse", 0.75]]),
     locks: new Set(["caution"]),
     order: [],
-    clampCaution: true,
+    clampAxis: "caution",
   });
   assert.deepEqual(program.terms.map((entry) => entry.op).sort(), ["add", "clamp"]);
   // The clamp names an axis, so the file's order does too.
@@ -141,7 +141,7 @@ test("the rail's clamp band reaches the term without changing the coverage wordi
     coefficients: new Map([["terse", 0.75]]),
     locks: new Set(["caution"]),
     order: [],
-    clampCaution: true,
+    clampAxis: "caution",
   };
   // The default band is ±1.5σ, which the term stores as 12 ticks per side.
   const standardClamp = programFromPanel(state).terms.find((entry) => entry.op === "clamp");
@@ -165,6 +165,37 @@ test("the rail's clamp band reaches the term without changing the coverage wordi
   assert.equal(
     coverageLine(renderPrompt(wide, pack).inexpressible),
     "1 not expressible: clamp(caution)",
+  );
+});
+
+// The guardrail is a bound on one axis, and the panel lets the reader pick
+// which: a control that always bounds `caution` would export a term the reader
+// did not ask for, and the coverage and Applied lines would name the wrong one.
+test("the guardrail bounds whichever axis the reader picks", () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.75]]),
+    locks: new Set(),
+    order: [],
+    clampAxis: "sycophancy",
+    clampRange: 0.5,
+  });
+  const clamp = program.terms.find((entry) => entry.op === "clamp");
+  if (clamp?.op !== "clamp") throw new Error("the guardrail term is missing");
+  assert.equal(clamp.axis, "sycophancy");
+  // 0.5σ is 4 ticks per side.
+  assert.equal(clamp.lo, -4);
+  assert.equal(clamp.hi, 4);
+  // A clamp names its axis, so the file's order names it too.
+  assert.deepEqual(program.order, ["sycophancy"]);
+  assert.equal(
+    coverageLine(renderPrompt(program, pack).inexpressible),
+    "1 not expressible: clamp(sycophancy)",
+  );
+  // Bounding another axis is still a bound, not a push.
+  assert.ok(
+    Math.abs(budgetOf(program, pack, { meanNorm: 1, maxBudgetFrac: 1.5 }).worst - 0.75) < 1e-12,
   );
 });
 

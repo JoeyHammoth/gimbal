@@ -238,6 +238,59 @@ budget      1.343 of 1.500 (90%)
 RESULT      pass
 ```
 
+## A guardrail in a file
+
+A `clamp` is written to the file with its bounds in σ, and the Cockpit's
+**Export** writes that same term. `examples/review-bot/clamped.steer.yaml` is
+committed in that shape — one push and one guardrail — so the commands below run
+on a real exported file rather than on a quoted one:
+
+```console
+$ cat examples/review-bot/clamped.steer.yaml
+# clamped.steer.yaml — one push and one guardrail, as the Cockpit exports it
+version: 1
+backend: { kind: prompt }
+pack: dcbb729c68637cb20dfcea93c26787ad6da436fc16be48e1329f5949c5e0b84b
+metric: euclid
+order: [caution, terse]
+locks: []
+terms:
+  - { op: add, axis: terse, coeff: +6t }
+  - { op: clamp, axis: caution, lo: -1.5, hi: 1.5 }
+```
+
+That file is the program the grammar example above compiled: `steer` printed
+`4b868413b99a…` and `check` reads the same id from the file. The budget is the
+0.75σ push only — 0.81 is 0.75 × `terse`'s σ of 1.08 — because a clamp bounds
+the axis instead of pushing it:
+
+```console
+$ gimbal check examples/review-bot/clamped.steer.yaml --pack examples/review-bot/pack.json --mean-norm 1
+file        examples/review-bot/clamped.steer.yaml
+program     4b868413b99a…
+terms       2
+metric      euclid
+order       caution -> terse
+locks       (none)
+budget      0.810 of 1.500 (54%)
+RESULT      pass
+```
+
+`prompt` states the band in words and names the term it cannot carry as text, so
+the rendered prompt is not mistaken for the whole program:
+
+```console
+$ gimbal prompt examples/review-bot/clamped.steer.yaml --pack examples/review-bot/pack.json
+[[gimbal controls
+pack: toy-review-2b (synthetic; no model was run) L14
+units: sigma
+- terse: +0.75, moderate
+- caution: stay between -1.5 and 1.5
+]]
+
+not expressible as text: clamp(caution)
+```
+
 ## Exit codes
 
 | Code | Meaning |

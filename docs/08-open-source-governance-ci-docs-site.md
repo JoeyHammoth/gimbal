@@ -332,9 +332,9 @@ cron sat on `main` from 01:28 to 01:48 UTC. Four fire windows passed,
 `gh run list --workflow live-check.yml --event schedule` stayed empty, and the
 workflow API reported `state: active`, so no `schedule` event arrived. The daily
 cron was restored in #83 (merged 01:48 UTC), and its first fire, 05:43 UTC on
-2026-12-07, also produced no run (checked at 07:10 UTC and again at 11:23 UTC,
-5h40m after the fire), so the miss is not confined to the temporary cron. At
-both times the repository-wide `gh run list --event schedule` was empty, while
+2026-12-07, also produced no run (checked at 07:10, 11:23 and 12:12 UTC, 6h29m
+after the fire), so the miss is not confined to the temporary cron. At those
+times the repository-wide `gh run list --event schedule` was empty, while
 five workflows declare a cron and three were due that morning: `codeql` (04:23,
 file added 2026-12-04), `live site` (05:43) and `stale` (07:11, file added
 2026-12-04).

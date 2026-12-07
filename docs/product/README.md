@@ -113,7 +113,7 @@ Rules for pages here:
   Orthogonalize must match the orthogonalized pack and report its own budget;
   and the Orthogonalize note's numbers must equal `gimbal axes ortho`'s in both
   modes, while κ and the closest pair must equal `gimbal axes check`'s for both
-  the demo and the orthogonalized pack, and the coverage line must equal `gimbal prompt`'s "not expressible as text" list. A clamp is a term a prompt cannot carry, so the panel has a **clamp caution** control: with it on, the coverage line reads `1 not expressible: clamp(caution)`, and the export check compares that form with the CLI too, rather than the page ever showing only "all terms expressible". A **clamp band** slider sets the half-width (±0.5σ to ±2.5σ, default ±1.5σ); the export check moves it to ±2σ, requires the downloaded file to carry that band and `gimbal check --json`'s program id to equal the panel's, and fails if no export carried an inexpressible term at all. The panel's Node tests pin the same wording for a clamp and a rotation through the function the page uses. Each export's budget verdict is compared
+  the demo and the orthogonalized pack, and the coverage line must equal `gimbal prompt`'s "not expressible as text" list. A clamp is a term a prompt cannot carry, so the panel has a **bound axis** select and a **clamp ⟨axis⟩** switch: with the guardrail on, the coverage line reads `1 not expressible: clamp(sycophancy)` for the axis the reader chose, and the export check compares that form with the CLI too, rather than the page ever showing only "all terms expressible". The select offers the pack's own axes, and the check picks `sycophancy`, then moves the guardrail to `warm` while it is on and requires the coverage line, the Applied readout and the program id to follow. A **clamp band** slider sets the half-width (±0.5σ to ±2.5σ, default ±1.5σ); the export check moves it to ±2σ, requires the downloaded file to carry that axis and band and `gimbal check --json`'s program id to equal the panel's, and fails if no export carried an inexpressible term at all. The panel's Node tests pin the same wording for a clamp and a rotation through the function the page uses. Each export's budget verdict is compared
   with `gimbal check`'s `RESULT` line, not only its numbers — a fourth export
   with every coefficient at its maximum is the failing case — and the heat
   map's outline count must agree with `gimbal axes check`'s warning. No page may print literal Markdown backticks in prose. Add
@@ -131,7 +131,7 @@ Rules for pages here:
   schedule trigger itself is not yet verified here. A temporary five-minute
   cron on `main` produced no run in twenty minutes, the daily cron restored in
   #83 produced none at its first fire, 05:43 UTC on 2026-12-07 (checked at
-  07:10 UTC and again at 11:23 UTC, 5h40m later), and at both times
+  07:10, 11:23 and 12:12 UTC, 6h29m later), and at those times
   `gh run list --event schedule` was empty for the whole repository — five
   workflows declare a cron and three were due that morning: `codeql` 04:23,
   `live site` 05:43, `stale` 07:11. So the daily run
