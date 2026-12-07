@@ -58,7 +58,11 @@ Rules for pages here:
   scrolled to show the link's start, and the rule lives in
   `scripts/focus-visibility.mjs` with its own tests. Each page also plants a
   link inside a 200px scroller and the same link without one, so the pass does
-  not depend on a page happening to contain such a link; then it activates that
+  not depend on a page happening to contain such a link. Every docs table is
+  also measured at 400% text in a 320px layout: scrolled to its end, its last
+  cell must arrive inside the table's box, and every link in a cell must arrive
+  whole, so a table that stretches instead of scrolling cannot hide its
+  right-hand column. Then it activates that
   skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA

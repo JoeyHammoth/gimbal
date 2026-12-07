@@ -8,7 +8,9 @@
  * and every internal link resolving. It doubles every font size at 1280px,
  * 1024px and 390px, and at 320px with a desktop viewport so the layout stays a
  * phone's width, and requires no horizontal overflow at either text size;
- * every page is also checked at 400% text in a 320px layout.
+ * every page is also checked at 400% text in a 320px layout, where every docs
+ * table must still hand a reader its last cell and every link in a cell through
+ * its own scroller.
  * It also tabs through every page (a skip link first, a visible ring on every
  * stop, no trap) and repeats that at 400% text in a 320px layout (every stop on
  * screen, no sideways scroll, and the Cockpit's slider still moves and keeps
@@ -75,7 +77,7 @@ import {
   resolveVar,
 } from "./colour.mjs";
 import { FILTER_SOURCE } from "./filter-model.mjs";
-import { focusVisibility } from "./focus-visibility.mjs";
+import { endReachable, focusVisibility, insideScroller } from "./focus-visibility.mjs";
 
 if (typeof WebSocket === "undefined" && process.env.GIMBAL_SITE_CHECK_REEXEC !== "1") {
   const child = spawnSync(
@@ -365,6 +367,7 @@ const ZOOM = [
   "  }",
   "  return {",
   "    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,",
+  "    measured: nodes.length,",
   "    offenders: offenders.slice(0, 5),",
   "    spills: spills.slice(0, 4),",
   "  };",
@@ -520,6 +523,36 @@ const FOCUS_SCROLLER_PROBE = [
   "  };",
   "  box.remove();",
   "  return { probe, parked, focused };",
+  "})()",
+].join("\n");
+
+// Each docs table scrolls on its own. Moving every one to its end must bring
+// the last cell inside, and every link in a cell must arrive whole, or a
+// narrow reader has content the scroller cannot hand them.
+const TABLE_REACH = [
+  "(() => {",
+  "  const rectOf = (node) => {",
+  "    const rect = node.getBoundingClientRect();",
+  "    return { left: Math.round(rect.left), right: Math.round(rect.right) };",
+  "  };",
+  "  return [...document.querySelectorAll('.content table')].map((table) => {",
+  "    const area = table.getBoundingClientRect();",
+  "    const box = { left: Math.round(area.left), right: Math.round(area.right) };",
+  "    const max = Math.round(table.scrollWidth - table.clientWidth);",
+  "    const cells = [...table.querySelectorAll('th, td')];",
+  "    const last = cells.length === 0 ? null : cells[cells.length - 1];",
+  "    table.scrollLeft = 0;",
+  "    const lastAtStart = last === null ? null : rectOf(last);",
+  "    table.scrollLeft = max;",
+  "    const lastAtEnd = last === null ? null : rectOf(last);",
+  "    const links = [...table.querySelectorAll('a[href]')].map((link) => {",
+  "      link.scrollIntoView({ block: 'nearest', inline: 'nearest' });",
+  "      const rect = rectOf(link);",
+  "      return { text: (link.textContent || '').trim().slice(0, 30), left: rect.left, right: rect.right };",
+  "    });",
+  "    table.scrollLeft = 0;",
+  "    return { box, max, cells: cells.length, lastAtStart, lastAtEnd, links };",
+  "  });",
   "})()",
 ].join("\n");
 
@@ -1215,6 +1248,10 @@ async function contrastReport(
     const problems = [];
     if (result.prefers !== scheme) {
       problems.push(`the browser did not apply prefers-color-scheme: ${scheme}`);
+    }
+    // A page with no text would otherwise pass every ratio by measuring none.
+    if (result.samples === 0) {
+      problems.push(`no text colour on ${route} was measured, so no ratio is known`);
     }
     if (requireScheme && !result.scheme.includes(scheme)) {
       problems.push(`the page does not declare a ${scheme} color-scheme (got "${result.scheme}")`);
@@ -1928,6 +1965,10 @@ async function zoomReport(route, { factor = 2 } = {}) {
 
   const problems = [];
   if (width !== 320) problems.push(`the layout viewport is ${width}px, not 320px`);
+  // Without an element whose size was doubled, "no overflow" proves nothing.
+  if (!(zoom.measured > 0)) {
+    problems.push(`no box measured on ${route} at ${factor * 100}% text, so no overflow is known`);
+  }
   if (zoom.overflow > 1) {
     problems.push(
       `horizontal overflow of ${zoom.overflow}px at ${factor * 100}% text` +
@@ -1938,6 +1979,77 @@ async function zoomReport(route, { factor = 2 } = {}) {
   return {
     problems,
     note: `no overflow at ${factor * 100}% text in a 320px layout`,
+  };
+}
+
+/**
+ * At 400% text in a 320px layout, every docs table must still hand a reader its
+ * whole content through its own scroller: the last cell has to arrive inside
+ * the table's box at the end of its scroll, and every link in a cell has to
+ * arrive whole. A table that stretches instead of scrolling, or a cell wider
+ * than the scroll can reveal, leaves text nobody can read.
+ */
+async function tableReachReport(route) {
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 320,
+    height: 568,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  devtools.reset();
+  await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
+  await waitForLoad(devtools);
+  await delay(300);
+  for (let step = 0; step < 2; step += 1) {
+    await devtools.evaluate(ZOOM);
+    await delay(150);
+  }
+  const tables = await devtools.evaluate(TABLE_REACH);
+
+  const problems = [];
+  if (tables.length === 0) problems.push(`${route} has no docs table to measure at 400% text`);
+  let links = 0;
+  let room = 0;
+  for (const [index, table] of tables.entries()) {
+    room = Math.max(room, table.max);
+    const scroller = { ...table.box, viewport: 320, scrollable: true };
+    if (table.lastAtEnd === null) {
+      problems.push(`${route}: table ${index + 1} has no cell to reach`);
+      continue;
+    }
+    // A cell can be wider than the table shows, so only its right edge has to
+    // arrive; a cell that never moves on a table with scroll room cannot be
+    // reached at all.
+    if (!endReachable({ right: table.lastAtEnd.right, scroller })) {
+      problems.push(
+        `${route}: the last cell of table ${index + 1} never arrives; its right edge ` +
+          `stops at ${table.lastAtEnd.right} of ${scroller.right} ` +
+          `(${table.max}px of scroll room)`,
+      );
+    } else if (table.max > 1 && table.lastAtEnd.left === table.lastAtStart.left) {
+      problems.push(
+        `${route}: table ${index + 1} has ${table.max}px of scroll room but its last cell ` +
+          "does not move, so the table cannot scroll",
+      );
+    }
+    for (const link of table.links) {
+      links += 1;
+      if (!insideScroller({ ...link, scroller })) {
+        problems.push(
+          `${route}: the link "${link.text}" in table ${index + 1} cannot be scrolled into view ` +
+            `(${link.left}..${link.right} inside ${scroller.left}..${scroller.right})`,
+        );
+      }
+    }
+  }
+  if (route === "/cli/" && links === 0) {
+    problems.push("/cli/ has no link in a table, so the link rule measures nothing");
+  }
+  return {
+    problems,
+    note:
+      `${tables.length} table(s), ${links} link(s) in a table, ${room}px of scroll room at 400% text; ` +
+      "the last cell and every link arrive whole",
   };
 }
 
@@ -2802,6 +2914,11 @@ try {
   for (const route of PAGES) {
     await pass(`${route} at 400% text in a 320px layout`, () =>
       zoomReport(route, { factor: 4 }));
+  }
+  // Only these two pages carry docs tables; running the pass on a page without
+  // one would be a check that measures nothing.
+  for (const route of ["/cli/", "/cockpit/"]) {
+    await pass(`${route} tables at 400% text in a 320px layout`, () => tableReachReport(route));
   }
   await pass("/app/ program block", panelWrapReport);
   for (const route of PAGES) {

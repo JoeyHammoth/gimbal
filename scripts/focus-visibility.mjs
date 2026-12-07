@@ -44,3 +44,28 @@ export function focusVisibility(stop) {
   }
   return { visible: true, reason: "clipped by its scroller" };
 }
+
+/**
+ * Whether an element's box can sit wholly inside its scroller's visible box.
+ * `focusVisibility` asks whether the part of a focused element on screen is
+ * enough to use it; this asks the stronger question a reachability check needs:
+ * after the scroller is moved as far as it goes, is the whole element inside?
+ * A cell or link that never fully arrives is content a narrow reader cannot
+ * read, even though the scroller exists.
+ */
+export function insideScroller({ left, right, scroller }) {
+  if (scroller === null || scroller === undefined) return false;
+  return left >= scroller.left - ALLOWANCE && right <= scroller.right + ALLOWANCE;
+}
+
+/**
+ * Whether scrolling a container to its end brings an element's right edge
+ * inside its visible box. The last cell of a wide table can be wider than the
+ * 276px a phone shows, so the whole cell may never sit inside; what must happen
+ * is that its right edge — the part the scroll hides — arrives, so no column is
+ * stranded past the reachable end.
+ */
+export function endReachable({ right, scroller }) {
+  if (scroller === null || scroller === undefined) return false;
+  return right <= scroller.right + ALLOWANCE;
+}
