@@ -54,10 +54,13 @@ jobs:
         run: pnpm test
 
       # The filter model's parser and arithmetic are embedded in the browser
-      # check; these tests exercise the same module without a browser, so a
-      # bad angle unit or a wrong matrix fails in seconds.
-      - name: Filter model tests
-        run: node --test scripts/filter-model.test.mjs
+      # check, and the visited pass leans on the colour helpers; these tests
+      # exercise the same modules without a browser, so a bad angle unit, a
+      # wrong matrix or a mis-parsed hex colour fails in seconds.
+      - name: Site check unit tests
+        run: |
+          node --test scripts/filter-model.test.mjs
+          node --test scripts/colour.test.mjs
 
       # The watchdog decides whether a silent cron gets reported, so a fault in
       # its arithmetic would either alarm on every merge or never alarm at all.

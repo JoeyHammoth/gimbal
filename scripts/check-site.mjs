@@ -20,8 +20,8 @@
  * with the `filter` a control declares applied to its text first, and in both
  * schemes under `prefers-contrast: more` at 400% text in both narrow widths, and
  * checks the colour the stylesheet gives a visited prose link against the
- * backgrounds that link is painted on (a script is only shown the unvisited
- * colour); the Cockpit
+ * backgrounds that link is painted on, at normal and at 400% text in both
+ * narrow widths (a script is only shown the unvisited colour); the Cockpit
  * must declare both in `color-scheme`, and emulates `prefers-reduced-motion` on
  * every page after planting a transition and an animation on `#main` (both must
  * stop, and no element may keep either). On the Cockpit it taps a lock
@@ -64,6 +64,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateSync } from "node:zlib";
 
+import { parseTone, readableRatio, resolveVar } from "./colour.mjs";
 import { FILTER_SOURCE } from "./filter-model.mjs";
 
 if (typeof WebSocket === "undefined" && process.env.GIMBAL_SITE_CHECK_REEXEC !== "1") {
@@ -1212,57 +1213,6 @@ const VISITED = `(() => {
   };
 })()`;
 
-/** `#rgb`, `#rrggbb` or `rgb()`/`rgba()`, as a colour the ratio can use. */
-function parseTone(value) {
-  const text = String(value).trim();
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
-  if (hex !== null) {
-    const digits =
-      hex[1].length === 3 ? hex[1].split("").map((digit) => digit + digit).join("") : hex[1];
-    return {
-      r: parseInt(digits.slice(0, 2), 16),
-      g: parseInt(digits.slice(2, 4), 16),
-      b: parseInt(digits.slice(4, 6), 16),
-      a: 1,
-    };
-  }
-  const match = /^rgba?\(([^)]+)\)$/.exec(text);
-  if (match === null) return null;
-  const parts = match[1].split(/[, /]+/).filter((part) => part !== "").map(Number);
-  if (parts.length < 3 || parts.slice(0, 3).some((part) => !Number.isFinite(part))) return null;
-  return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
-}
-
-/** WCAG AA contrast ratio between two opaque-ish colours. */
-function readableRatio(one, other) {
-  const channel = (value) => {
-    const ratio = value / 255;
-    return ratio <= 0.04045 ? ratio / 12.92 : Math.pow((ratio + 0.055) / 1.055, 2.4);
-  };
-  const luminance = (colour) =>
-    0.2126 * channel(colour.r) + 0.7152 * channel(colour.g) + 0.0722 * channel(colour.b);
-  const a = luminance(one);
-  const b = luminance(other);
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-}
-
-/** Follow a `var(--token)` chain to the value the palette gives it. */
-function resolveVar(value, tokens) {
-  let text = String(value).trim();
-  for (let depth = 0; depth < 5; depth += 1) {
-    const match = /^var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)$/.exec(text);
-    if (match === null) break;
-    const replacement = tokens[match[1]];
-    if (replacement === undefined || replacement === "") {
-      if (match[2] === undefined) return null;
-      text = match[2].trim();
-    } else {
-      text = replacement;
-    }
-  }
-  return text;
-}
-
 /**
  * A visited link is the one state of a link the ordinary contrast pass cannot
  * measure, because the browser reports the unvisited colour to script for
@@ -1271,10 +1221,17 @@ function resolveVar(value, tokens) {
  * declares no such rule is deliberate: the user-agent default cannot be
  * measured here, and this site would rather name that gap than pass without it.
  */
-async function visitedReport(route, { scheme = "dark", contrast = false } = {}) {
+async function visitedReport(
+  route,
+  { scheme = "dark", contrast = false, factor = 1, width = 320 } = {},
+) {
+  const viewport =
+    factor > 1
+      ? { width, height: width === 390 ? 844 : 568 }
+      : { width: 1280, height: 900 };
   await devtools.send("Emulation.setDeviceMetricsOverride", {
-    width: 1280,
-    height: 900,
+    width: viewport.width,
+    height: viewport.height,
     deviceScaleFactor: 1,
     mobile: false,
   });
@@ -1286,6 +1243,10 @@ async function visitedReport(route, { scheme = "dark", contrast = false } = {}) 
     await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
     await waitForLoad(devtools);
     await delay(300);
+    for (let step = 0; step < factor / 2; step += 1) {
+      await devtools.evaluate(CONTRAST_ZOOM);
+      await delay(150);
+    }
     const before = await devtools.evaluate(VISITED);
     if (contrast) {
       await devtools.send("Emulation.setEmulatedMedia", {
@@ -1354,6 +1315,7 @@ async function visitedReport(route, { scheme = "dark", contrast = false } = {}) 
       note:
         `${matched} visited link(s) from ${colourRules.length} rule(s), ` +
         `measured on ${measured} background(s) in ${scheme} mode` +
+        `${factor > 1 ? ` at ${factor * 100}% text in a ${width}px layout` : ""}` +
         `${contrast ? " under prefers-contrast: more" : ""}, ` +
         (worst === 99 ? "nothing to measure" : `worst ${Math.round(worst * 100) / 100}:1`),
     };
@@ -2677,6 +2639,10 @@ try {
       await pass(`${route} ${scheme} visited links`, () => visitedReport(route, { scheme }));
       await pass(`${route} ${scheme} visited links under prefers-contrast: more`, () =>
         visitedReport(route, { scheme, contrast: true }));
+      for (const width of [320, 390]) {
+        await pass(`${route} ${scheme} visited links at 400% text in a ${width}px layout`, () =>
+          visitedReport(route, { scheme, factor: 4, width }));
+      }
     }
   }
   await pass("/app/ touch", touchReport);
