@@ -46,12 +46,31 @@ export function focusVisibility(stop) {
 }
 
 /**
+ * Whether a link inside a scroller can be read end to end: the scroller brings
+ * its start to the left edge, and later its end to the right edge. A two-word
+ * link at 400% text can be wider than the 276px a phone shows, so no single
+ * scroll position shows it whole; demanding one would fail a page that is
+ * correct. `start` and `end` are the link's box after `scrollIntoView` aligns
+ * that edge, so a scroller that cannot move leaves both edges where they were
+ * and this returns false.
+ */
+export function linkReachable({ start, end, scroller }) {
+  if (scroller === null || scroller === undefined) return false;
+  const inside = (value, low, high) => value >= low - ALLOWANCE && value <= high + ALLOWANCE;
+  return (
+    inside(start.left, scroller.left, scroller.right) &&
+    inside(end.right, scroller.left, scroller.right)
+  );
+}
+
+/**
  * Whether an element's box can sit wholly inside its scroller's visible box.
  * `focusVisibility` asks whether the part of a focused element on screen is
  * enough to use it; this asks the stronger question a reachability check needs:
  * after the scroller is moved as far as it goes, is the whole element inside?
- * A cell or link that never fully arrives is content a narrow reader cannot
- * read, even though the scroller exists.
+ * A cell that never fully arrives is content a narrow reader cannot read, even
+ * though the scroller exists. A link wider than the scroller's box can only
+ * satisfy `linkReachable` below, which is why both exist.
  */
 export function insideScroller({ left, right, scroller }) {
   if (scroller === null || scroller === undefined) return false;

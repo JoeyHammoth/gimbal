@@ -60,9 +60,13 @@ Rules for pages here:
   link inside a 200px scroller and the same link without one, so the pass does
   not depend on a page happening to contain such a link. Every docs table is
   also measured at 400% text in a 320px layout: scrolled to its end, its last
-  cell must arrive inside the table's box, and every link in a cell must arrive
-  whole, so a table that stretches instead of scrolling cannot hide its
-  right-hand column. Then it activates that
+  cell's right edge must arrive inside the table's box, and every link in a cell
+  must be readable end to end — its start and its end each brought into view,
+  because at 400% text a link can be wider than the phone — so a table that
+  stretches instead of scrolling cannot hide its right-hand column; a cell wider than a phone only has to bring its right
+  edge inside, since no layout can show the whole of it. Each page that runs
+  the pass must have at least one link in a table, because a page with none
+  would exercise the link rule nowhere. Then it activates that
   skip link,
   which must move focus into `#main`. It measures every text colour against its
   painted background in both light and dark mode, and fails under WCAG AA
@@ -109,8 +113,12 @@ Rules for pages here:
   `force_fail: true` to watch that alert
   work, since no one wants a real outage to be the first test of it. The
   schedule trigger itself is not yet verified here: a temporary five-minute
-  cron on `main` produced no run in twenty minutes, so the daily run and its
-  failure alert stay untested until a scheduled run appears. A
+  cron on `main` produced no run in twenty minutes, and the daily cron restored
+  in #83 produced none at its first fire, 05:43 UTC on 2026-12-07 (checked at
+  07:10 UTC), so the daily run and its failure alert stay untested until a
+  scheduled run appears. The watchdog's 36-hour allowance starts at the
+  workflow's creation (2026-12-06T10:48 UTC), so it cannot flag that miss
+  before 22:48 UTC. A
   `schedule watchdog` workflow runs on every push to `main` and on demand,
   asks GitHub when the last scheduled `live site` run was, and files its own
   issue when that is older than 36 hours — or when the schedule has never

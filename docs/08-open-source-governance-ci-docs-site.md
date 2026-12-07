@@ -330,11 +330,16 @@ until they run.
 **Scheduled delivery is unverified.** On 2026-12-07 a temporary `*/5 * * * *`
 cron sat on `main` from 01:28 to 01:48 UTC. Four fire windows passed,
 `gh run list --workflow live-check.yml --event schedule` stayed empty, and the
-workflow API reported `state: active`, so no `schedule` event arrived. The first
-daily 05:43 UTC fire was still hours away when that attempt ended, and the
-`failure() && schedule` alert step needs a failing scheduled run. Do not cite
-the daily check or its alert as working until a scheduled run appears in the
-run list; the watchdog can only report silence once it is itself triggered.
+workflow API reported `state: active`, so no `schedule` event arrived. The daily
+cron was restored in #83 (merged 01:48 UTC), and its first fire, 05:43 UTC on
+2026-12-07, also produced no run (checked at 07:10 UTC), so the miss is not
+confined to the temporary cron. The workflow's creation date is
+2026-12-06T10:48 UTC, so the watchdog's 36-hour allowance does not call that
+missing before 22:48 UTC; GitHub may delay a schedule, and one past fire is not
+yet proof the trigger is dead. The `failure() && schedule` alert step needs a
+failing scheduled run. Do not cite the daily check or its alert as working
+until a scheduled run appears in the run list; the watchdog can only report
+silence once it is itself triggered.
 
 **Planned, not present.** These are designs, not workflows: `laws.yml` (Bend,
 after the [stability gate](05-formal-verification-bend2.md#9-stability-gate-for-adopting-bend-in-ci)),

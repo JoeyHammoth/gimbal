@@ -77,7 +77,12 @@ import {
   resolveVar,
 } from "./colour.mjs";
 import { FILTER_SOURCE } from "./filter-model.mjs";
-import { endReachable, focusVisibility, insideScroller } from "./focus-visibility.mjs";
+import {
+  endReachable,
+  focusVisibility,
+  insideScroller,
+  linkReachable,
+} from "./focus-visibility.mjs";
 
 if (typeof WebSocket === "undefined" && process.env.GIMBAL_SITE_CHECK_REEXEC !== "1") {
   const child = spawnSync(
@@ -527,8 +532,8 @@ const FOCUS_SCROLLER_PROBE = [
 ].join("\n");
 
 // Each docs table scrolls on its own. Moving every one to its end must bring
-// the last cell inside, and every link in a cell must arrive whole, or a
-// narrow reader has content the scroller cannot hand them.
+// the last cell's right edge inside, and every link in a cell must be readable
+// end to end, or a narrow reader has content the scroller cannot hand them.
 const TABLE_REACH = [
   "(() => {",
   "  const rectOf = (node) => {",
@@ -546,9 +551,11 @@ const TABLE_REACH = [
   "    table.scrollLeft = max;",
   "    const lastAtEnd = last === null ? null : rectOf(last);",
   "    const links = [...table.querySelectorAll('a[href]')].map((link) => {",
-  "      link.scrollIntoView({ block: 'nearest', inline: 'nearest' });",
-  "      const rect = rectOf(link);",
-  "      return { text: (link.textContent || '').trim().slice(0, 30), left: rect.left, right: rect.right };",
+  "      link.scrollIntoView({ block: 'nearest', inline: 'start' });",
+  "      const start = rectOf(link);",
+  "      link.scrollIntoView({ block: 'nearest', inline: 'end' });",
+  "      const end = rectOf(link);",
+  "      return { text: (link.textContent || '').trim().slice(0, 30), start, end };",
   "    });",
   "    table.scrollLeft = 0;",
   "    return { box, max, cells: cells.length, lastAtStart, lastAtEnd, links };",
@@ -1984,10 +1991,14 @@ async function zoomReport(route, { factor = 2 } = {}) {
 
 /**
  * At 400% text in a 320px layout, every docs table must still hand a reader its
- * whole content through its own scroller: the last cell has to arrive inside
- * the table's box at the end of its scroll, and every link in a cell has to
- * arrive whole. A table that stretches instead of scrolling, or a cell wider
- * than the scroll can reveal, leaves text nobody can read.
+ * content through its own scroller: the last cell's right edge has to arrive
+ * inside the table's box at the end of its scroll, and every link in a cell has
+ * to be readable end to end. A table that stretches instead of scrolling, or a
+ * cell whose right edge never arrives, leaves text nobody can read. The last
+ * cell is allowed to be wider than a phone; requiring the whole cell would fail
+ * a table no layout could fix. A link has the same problem at 400% text, so when
+ * it does not arrive whole its start and its end are each brought into view and
+ * both must land.
  */
 async function tableReachReport(route) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
@@ -2034,22 +2045,26 @@ async function tableReachReport(route) {
     }
     for (const link of table.links) {
       links += 1;
-      if (!insideScroller({ ...link, scroller })) {
+      const whole = insideScroller({ ...link.end, scroller });
+      if (!whole && !linkReachable({ start: link.start, end: link.end, scroller })) {
         problems.push(
-          `${route}: the link "${link.text}" in table ${index + 1} cannot be scrolled into view ` +
-            `(${link.left}..${link.right} inside ${scroller.left}..${scroller.right})`,
+          `${route}: the link "${link.text}" in table ${index + 1} cannot be read end to end ` +
+            `(start ${link.start.left}..${link.start.right}, end ${link.end.left}..${link.end.right} ` +
+            `inside ${scroller.left}..${scroller.right})`,
         );
       }
     }
   }
-  if (route === "/cli/" && links === 0) {
-    problems.push("/cli/ has no link in a table, so the link rule measures nothing");
+  // A page with no link in a table would pass the link half of this rule by
+  // measuring none, so each page that runs the pass has to plant one.
+  if (links === 0) {
+    problems.push(`${route} has no link in a table, so the link rule measures nothing`);
   }
   return {
     problems,
     note:
       `${tables.length} table(s), ${links} link(s) in a table, ${room}px of scroll room at 400% text; ` +
-      "the last cell and every link arrive whole",
+      "the last cell's right edge arrives and every link is readable end to end",
   };
 }
 
@@ -2812,7 +2827,14 @@ try {
     await response.arrayBuffer();
     if (!response.ok) broken.push(`${response.status} ${href}`);
   }
-  if (broken.length === 0) {
+  // Resolving no link proves nothing: a probe that stopped collecting them
+  // would otherwise report a green pass over an empty set.
+  if (links.size === 0) {
+    failures += 1;
+    console.error(
+      "not ok - internal links resolve\n  no internal link was collected from any page, so none was resolved",
+    );
+  } else if (broken.length === 0) {
     console.log(`ok - ${links.size} internal links resolve`);
   } else {
     failures += 1;
