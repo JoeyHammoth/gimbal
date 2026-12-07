@@ -390,6 +390,36 @@ h3 {
   min-width: 4rem;
 }
 
+/* Which axis the guardrail bounds: a setting, not an action, so it sits with
+   the band rather than with the buttons. */
+.clamp-axis {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+}
+.axis-select {
+  font: inherit;
+  /* A native select is ~22px tall at this size; every target here must be 24. */
+  min-height: 24px;
+  /* A native select sizes to its longest option, which at 400% text can be
+     wider than a phone; the box is capped and the text inside it clips. */
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.15rem 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--well);
+  color: var(--ink);
+}
+.axis-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .button {
   font: inherit;
   font-size: 0.82rem;

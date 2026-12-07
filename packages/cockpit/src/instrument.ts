@@ -61,8 +61,8 @@ export function demoPack(): AxisPack {
   };
 }
 
-/** The axis the panel's guardrail bounds. */
-export const CLAMP_AXIS = "caution";
+/** The axis the guardrail bounds until the reader picks another. */
+export const DEFAULT_CLAMP_AXIS = "caution";
 /** Default half-width of the clamp band in σ; the reader can change it. */
 export const DEFAULT_CLAMP_RANGE = 1.5;
 
@@ -71,8 +71,8 @@ export interface PanelState {
   readonly coefficients: ReadonlyMap<string, number>;
   readonly locks: ReadonlySet<string>;
   readonly order: readonly string[];
-  /** Whether the demo's guardrail term is in the program. */
-  readonly clampCaution?: boolean;
+  /** The axis the guardrail bounds; null or absent means no guardrail. */
+  readonly clampAxis?: string | null;
   /** Half-width of the guardrail band in σ; the reader sets this. */
   readonly clampRange?: number;
 }
@@ -95,9 +95,10 @@ export function programFromPanel(state: PanelState): Program {
   // A guardrail, not a push: it bounds what the coefficients may reach, so the
   // budget (which counts pushes) leaves it out. A prompt cannot carry it, which
   // is why the panel's coverage line has to be able to say so.
-  if (state.clampCaution === true) {
+  const clampAxis = state.clampAxis ?? null;
+  if (clampAxis !== null) {
     const range = state.clampRange ?? DEFAULT_CLAMP_RANGE;
-    terms.push(term({ op: "clamp", axis: CLAMP_AXIS, lo: -range, hi: range }));
+    terms.push(term({ op: "clamp", axis: clampAxis, lo: -range, hi: range }));
   }
 
   // Canonicalize drops a lock whose axis is not ordered, which would silently
@@ -105,7 +106,7 @@ export function programFromPanel(state: PanelState): Program {
   const order = [...state.order];
   for (const id of state.locks) if (!order.includes(id)) order.push(id);
   // The clamp names an axis too, so the file's order names it as well.
-  if (state.clampCaution === true && !order.includes(CLAMP_AXIS)) order.push(CLAMP_AXIS);
+  if (clampAxis !== null && !order.includes(clampAxis)) order.push(clampAxis);
 
   return canonicalize({
     v: 1,

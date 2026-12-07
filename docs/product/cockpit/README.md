@@ -53,7 +53,8 @@ interfere. The response matrix, which measures interference, is a CLI command.
 | Lock (🔒/🔓) | Pins the axis so orthogonalization never modifies it. `caution` starts locked. |
 | **Orthogonalize** | Runs the selected mode with the current order and locks, then shows κ before → after and the collateral each axis loses. The result stays in the note line until the next change. |
 | **modified-gs / lowdin** | Switches the orthogonalization mode; the button label is the current mode. |
-| **clamp caution** | Adds a guardrail term that keeps `caution` inside the band below. It bounds the axis rather than pushing it, so the budget leaves it out; a prompt cannot carry it, which is what the coverage readout reports. |
+| **bound axis** | Chooses the axis the guardrail bounds, from the pack's own axes. Picking one while the guardrail is on moves it there; the switch below is labelled with the axis it would bound. |
+| **clamp ⟨axis⟩** | Adds a guardrail term that keeps the chosen axis inside the band below. It bounds the axis rather than pushing it, so the budget leaves it out; a prompt cannot carry it, which is what the coverage readout reports. |
 | **clamp band** | Sets that band's half-width, from ±0.5σ to ±2.5σ in 0.5σ steps (default ±1.5σ). The value is shown beside the slider, and the exported clamp term and the Applied readout carry the band the reader set. |
 | **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
 | **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts; the [CLI reference](../cli/README.md) shows that check. |
@@ -76,16 +77,16 @@ only a colour.
   bar's number and fill are checked against `gimbal check --mean-norm 1` at each
   export, so the panel cannot show a second, plausible arithmetic.
 - **Text coverage** counts the terms a prompt cannot carry: a `clamp` or a
-  `rot`, which a text instruction has no way to express. Press **clamp caution**
-  and the line reads `1 not expressible: clamp(caution)`; the export check
-  compares that form with `gimbal prompt` on the downloaded file, so both forms
-  are checked against the CLI instead of one agreeing with itself. The panel's
-  tests pin the wording for a clamp and a rotation through the same function
-  the page uses. That export runs with a non-default band (±2σ), requires the
-  file to carry it and `gimbal check --json`'s program id to equal the panel's,
-  and the check fails if no downloaded file carried an inexpressible term at
-  all — otherwise it could pass while only ever comparing the empty form with
-  itself.
+  `rot`, which a text instruction has no way to express. With the guardrail on,
+  the line reads `1 not expressible: clamp(warm)` for the axis the reader bound;
+  the export check compares that form with `gimbal prompt` on the downloaded
+  file, so both forms are checked against the CLI instead of one agreeing with
+  itself. The panel's tests pin the wording for a clamp and a rotation through
+  the same function the page uses. That export runs with a non-default band
+  (±2σ) on an axis other than the default, requires the file to carry both and
+  `gimbal check --json`'s program id to equal the panel's, and the check fails
+  if no downloaded file carried an inexpressible term at all — otherwise it
+  could pass while only ever comparing the empty form with itself.
 - **Collateral** after orthogonalization is the fraction of an axis removed to
   make the set orthonormal. A locked axis reports 1.000 and is not modified.
 

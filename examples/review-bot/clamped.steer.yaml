@@ -1,0 +1,10 @@
+# clamped.steer.yaml — one push and one guardrail, as the Cockpit exports it
+version: 1
+backend: { kind: prompt }
+pack: dcbb729c68637cb20dfcea93c26787ad6da436fc16be48e1329f5949c5e0b84b
+metric: euclid
+order: [caution, terse]
+locks: []
+terms:
+  - { op: add, axis: terse, coeff: +6t }
+  - { op: clamp, axis: caution, lo: -1.5, hi: 1.5 }

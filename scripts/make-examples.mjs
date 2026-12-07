@@ -9,13 +9,17 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  canonicalize,
+  emptySteerFile,
   packHash,
   packToJson,
   parseSteerFile,
   programFromSteerFile,
   programId,
   runRecordToJson,
+  serializeSteerFile,
   sha256Hex,
+  term,
 } from "../packages/core/dist/src/index.js";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -141,6 +145,35 @@ verify: { laws: laws/review.bend, tests: ["pnpm test"], freeze_spec: true }
 `;
 await writeFile(path.join(outDir, "review-bot.steer.yaml"), steer, "utf8");
 
+// The shape the Cockpit's Export writes for a program with a guardrail: one
+// push and one clamp, its bounds in σ. Committed so the CLI reference can run
+// `check` and `prompt` on a real exported file instead of quoting one.
+const clampedProgram = canonicalize({
+  v: 1,
+  pack: resolved.hash,
+  order: ["caution", "terse"],
+  locks: [],
+  terms: [
+    term({ op: "add", axis: "terse", c: 0.75 }),
+    term({ op: "clamp", axis: "caution", lo: -1.5, hi: 1.5 }),
+  ],
+  metric: "euclid",
+});
+const clampedFile = {
+  ...emptySteerFile(resolved.hash),
+  terms: clampedProgram.terms,
+  order: clampedProgram.order,
+  locks: clampedProgram.locks,
+  metric: clampedProgram.metric,
+  targets: null,
+  verify: null,
+};
+await writeFile(
+  path.join(outDir, "clamped.steer.yaml"),
+  `# clamped.steer.yaml — one push and one guardrail, as the Cockpit exports it\n${serializeSteerFile(clampedFile)}`,
+  "utf8",
+);
+
 // One synthetic Run Record, so `gimbal run show` and the schema have a fixture.
 // Its id, model and revision say synthetic; no model produced it.
 const program = programFromSteerFile(parseSteerFile(steer));
@@ -175,5 +208,5 @@ await writeFile(
 );
 
 console.log(
-  `examples: wrote ${path.relative(root, outDir)}/{pack.json,observations.json,review-bot.steer.yaml,run.synthetic.json}`,
+  `examples: wrote ${path.relative(root, outDir)}/{pack.json,observations.json,review-bot.steer.yaml,clamped.steer.yaml,run.synthetic.json}`,
 );

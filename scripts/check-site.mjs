@@ -3034,6 +3034,29 @@ async function exportReport() {
     // and the CLI must carry that band, not the default.
     await clickAt("#load-repo");
     await delay(200);
+    // The guardrail bounds one axis and the reader picks which; a control fixed
+    // on `caution` would export a term nobody asked for.
+    const chosen = await devtools.evaluate(`(() => {
+      const select = document.getElementById('clamp-axis');
+      select.value = 'sycophancy';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return {
+        value: select.value,
+        label: document.getElementById('clamp').textContent.trim(),
+        pressed: document.getElementById('clamp').getAttribute('aria-pressed'),
+      };
+    })()`);
+    if (chosen.value !== "sycophancy" || chosen.label !== "clamp sycophancy") {
+      problems.push(
+        `picking sycophancy left the select on \"${chosen.value}\" and the button reading ` +
+          `\"${chosen.label}\"`,
+      );
+    }
+    if (chosen.pressed !== "false") {
+      problems.push(
+        `picking an axis switched the guardrail on by itself (aria-pressed=\"${chosen.pressed}\")`,
+      );
+    }
     const clampHit = await clickAt("#clamp");
     await delay(200);
     const clamped = await devtools.evaluate(`(() => ({
@@ -3043,8 +3066,38 @@ async function exportReport() {
     if (clampHit !== "clamp" || clamped.pressed !== "true") {
       problems.push(`the clamp click hit \"${clampHit}\" and left aria-pressed=\"${clamped.pressed}\"`);
     }
-    if (!clamped.coverage.startsWith("1 not expressible: clamp(")) {
-      problems.push(`with the clamp on the coverage line reads \"${clamped.coverage}\"`);
+    if (clamped.coverage !== "1 not expressible: clamp(sycophancy)") {
+      problems.push(
+        `with the guardrail on sycophancy the coverage line reads \"${clamped.coverage}\"`,
+      );
+    }
+    // The select stays live while the guardrail is on: moving it must move the
+    // term, not leave the axis the reader first picked in the file.
+    const moved = await devtools.evaluate(`(() => {
+      const select = document.getElementById('clamp-axis');
+      const before = document.getElementById('program-id').dataset.programId;
+      select.value = 'warm';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return {
+        coverage: document.getElementById('coverage').textContent.trim(),
+        applied: document.getElementById('result').textContent.trim(),
+        label: document.getElementById('clamp').textContent.trim(),
+        before,
+        after: document.getElementById('program-id').dataset.programId,
+      };
+    })()`);
+    if (
+      moved.coverage !== "1 not expressible: clamp(warm)" ||
+      !moved.applied.includes("clamp(warm, ") ||
+      moved.label !== "clamp warm"
+    ) {
+      problems.push(
+        `moving the guardrail to warm left \"${moved.coverage}\", \"${moved.applied}\" and ` +
+          `\"${moved.label}\"`,
+      );
+    }
+    if (moved.after === moved.before) {
+      problems.push("moving the guardrail to another axis did not change the program id");
     }
     // A control that only relabelled itself would pass everything above, so the
     // reader moves the band and the export below has to carry it.
@@ -3073,12 +3126,23 @@ async function exportReport() {
 
     // The file is the program: it must hold the band the reader set, in σ.
     const fourthYaml = await readFile(fourth, "utf8");
-    const clampLine = /op: clamp[^}]*lo: (-?[\d.]+),[^}]*hi: ([\d.]+)/.exec(fourthYaml);
-    if (clampLine === null || Number(clampLine[1]) !== -2 || Number(clampLine[2]) !== 2) {
+    const clampLine = /op: clamp, axis: (\w+)[^}]*lo: (-?[\d.]+),[^}]*hi: ([\d.]+)/.exec(
+      fourthYaml,
+    );
+    if (
+      clampLine === null ||
+      clampLine[1] !== "warm" ||
+      Number(clampLine[2]) !== -2 ||
+      Number(clampLine[3]) !== 2
+    ) {
       problems.push(
         `the downloaded clamp is ` +
-          `${clampLine === null ? "absent" : `${clampLine[1]}..${clampLine[2]}σ`}, ` +
-          "not the ±2σ band the reader set",
+          `${
+            clampLine === null
+              ? "absent"
+              : `${clampLine[1]} ${clampLine[2]}..${clampLine[3]}σ`
+          }, ` +
+          "not the ±2σ guardrail the reader set on warm",
       );
     }
     // `gimbal check --json` names the program the file holds; the program id
@@ -3111,8 +3175,8 @@ async function exportReport() {
     }
     // The Applied readout is the same program in words; a clamp there must name
     // the axis, or the terms column would hide the guardrail.
-    if (!applied.includes("clamp(caution, ")) {
-      problems.push(`the panel's applied terms read \"${applied}\" with no clamp term`);
+    if (!applied.includes("clamp(warm, ")) {
+      problems.push(`the panel's applied terms read \"${applied}\" with no clamp on warm`);
     }
 
     // Reset must take the band back with the rest of the panel, not leave the
@@ -3123,15 +3187,20 @@ async function exportReport() {
       band: document.getElementById('clamp-range').value,
       pressed: document.getElementById('clamp').getAttribute('aria-pressed'),
       coverage: document.getElementById('coverage').textContent.trim(),
+      axis: document.getElementById('clamp-axis').value,
+      label: document.getElementById('clamp').textContent.trim(),
     }))()`);
     if (
       afterReset.band !== "1.5" ||
       afterReset.pressed !== "false" ||
-      afterReset.coverage !== "all terms expressible"
+      afterReset.coverage !== "all terms expressible" ||
+      afterReset.axis !== "caution" ||
+      afterReset.label !== "clamp caution"
     ) {
       problems.push(
-        `reset left the clamp band at ${afterReset.band}, aria-pressed=\"${afterReset.pressed}\" ` +
-          `and \"${afterReset.coverage}\"`,
+        `reset left the clamp band at ${afterReset.band}, aria-pressed=\"${afterReset.pressed}\", ` +
+          `axis ${afterReset.axis} labelled \"${afterReset.label}\" and ` +
+          `\"${afterReset.coverage}\"`,
       );
     }
 
@@ -3150,8 +3219,8 @@ async function exportReport() {
       note:
         `${path.basename(second)} matches both packs and budgets, the budget bar, the verdict and ` +
         "the kappa and closest-pair readouts match the CLI, the heat map's outlines agree with its " +
-        "warning, the note numbers match it in both modes, and the reader's clamp band reaches " +
-        "the exported file and the program id the CLI reports",
+        "warning, the note numbers match it in both modes, and the reader's clamp axis and band " +
+        "reach the exported file and the program id the CLI reports",
     };
   } finally {
     await rm(downloadDir, { recursive: true, force: true }).catch(() => {});
