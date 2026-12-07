@@ -700,11 +700,23 @@ const CONTRAST = `(() => {
     node.tagName.toLowerCase() + '.' + (typeof node.className === 'string' ? node.className : '');
   // Walk up to the first opaque paint, then composite back down, so a partly
   // transparent ancestor contributes its real colour rather than being skipped.
+  // A gradient or shadow is not a single colour: every colour it declares is a
+  // candidate background for this text, and the worst of them has to pass. A
+  // picture is a different problem, so it is still reported rather than guessed.
   const backgroundOf = (node, ownChain) => {
     const layers = [];
+    const declared = [];
     for (let current = node; current !== null; current = current.parentElement) {
       const style = getComputedStyle(current);
-      if (style.backgroundImage !== 'none') return null;
+      if (style.backgroundImage.includes('url(')) return null;
+      if (style.backgroundImage !== 'none') {
+        for (const match of style.backgroundImage.matchAll(/rgba?\\([^)]*\\)/g)) {
+          let colour = parse(match[0]);
+          if (colour === null) continue;
+          if (current === node && ownChain.length > 0) colour = filtered(colour, ownChain);
+          declared.push(colour);
+        }
+      }
       let colour = parse(style.backgroundColor);
       if (colour === null || colour.a === 0) continue;
       // The element's own background is painted inside its own filter; an
@@ -715,13 +727,18 @@ const CONTRAST = `(() => {
     }
     let base = { r: 255, g: 255, b: 255, a: 1 };
     for (let index = layers.length - 1; index >= 0; index -= 1) base = blend(layers[index], base);
-    return base;
+    return [base].concat(declared.map((colour) => (colour.a >= 1 ? colour : blend(colour, base))));
   };
   const seen = new Set();
   const failures = [];
   const dimmedFailures = [];
   const signature = [];
   const unmodelled = [];
+  // Every text element the page shows is either measured or skipped for a
+  // counted reason. Without the count, a probe that quietly skipped a category
+  // would report a smaller number and still pass.
+  const skipped = { skipLink: 0, invisible: 0, emptyBox: 0, unmodelled: 0, unreadable: 0 };
+  let considered = 0;
   let samples = 0;
   let worst = 99;
   let dimmed = 0;
@@ -731,27 +748,40 @@ const CONTRAST = `(() => {
     if (node === null || node === document.body || seen.has(node)) continue;
     if (walker.currentNode.textContent.trim() === '') continue;
     seen.add(node);
-    if (node.closest('.skip') !== null) continue;
+    considered += 1;
+    if (node.closest('.skip') !== null) {
+      skipped.skipLink += 1;
+      continue;
+    }
     const style = getComputedStyle(node);
-    if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') continue;
+    if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') {
+      skipped.invisible += 1;
+      continue;
+    }
     const rect = node.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) continue;
+    if (rect.width === 0 || rect.height === 0) {
+      skipped.emptyBox += 1;
+      continue;
+    }
     const own = filtersOf(style.filter);
     const chain = own === null ? null : chainOf(node);
     if (own === null || chain === null) {
       unmodelled.push(nameOf(node));
+      skipped.unmodelled += 1;
       continue;
     }
-    const background = backgroundOf(node, own);
+    const backgrounds = backgroundOf(node, own);
     const foreground = parse(style.color);
-    if (background === null || foreground === null || foreground.a === 0) continue;
+    if (backgrounds === null || foreground === null || foreground.a === 0) {
+      skipped.unreadable += 1;
+      continue;
+    }
     const painted = chain.length === 0 ? foreground : filtered(foreground, chain);
     signature.push(
-      style.color + '|' + Math.round(background.r) + ',' + Math.round(background.g) +
-      ',' + Math.round(background.b),
+      style.color + '|' + Math.round(backgrounds[0].r) + ',' + Math.round(backgrounds[0].g) +
+      ',' + Math.round(backgrounds[0].b),
     );
     if (chain.length > 0) dimmed += 1;
-    const text = painted.a < 1 ? blend(painted, background) : painted;
     // Enlarged text is "large" for WCAG, which relaxes the ratio to 3:1; judge
     // the colour by the size it was authored at, so zoom cannot turn a failure
     // into a pass.
@@ -761,7 +791,11 @@ const CONTRAST = `(() => {
     const weight = Number(style.fontWeight);
     const large = size >= 24 || (size >= 18.66 && weight >= 700);
     const required = large ? 3 : 4.5;
-    const ratio = ratioOf(text, background);
+    let ratio = 99;
+    for (const background of backgrounds) {
+      const text = painted.a < 1 ? blend(painted, background) : painted;
+      ratio = Math.min(ratio, ratioOf(text, background));
+    }
     samples += 1;
     worst = Math.min(worst, ratio);
     if (ratio + 0.005 < required) {
@@ -833,6 +867,8 @@ const CONTRAST = `(() => {
     prefers: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
     scheme: getComputedStyle(document.documentElement).colorScheme,
     contrastMore: matchMedia('(prefers-contrast: more)').matches,
+    considered,
+    skipped,
     samples,
     worst: Math.round(worst * 100) / 100,
     dimmed,
@@ -1288,6 +1324,25 @@ async function contrastReport(
     if (result.samples === 0) {
       problems.push(`no text colour on ${route} was measured, so no ratio is known`);
     }
+    // Every text element is measured or skipped for a counted reason; if the
+    // two lists do not cover the page, the pass measured less than it reports.
+    const accounted = Object.values(result.skipped).reduce((sum, count) => sum + count, 0);
+    if (result.samples + accounted !== result.considered) {
+      problems.push(
+        `${route}: ${result.samples} measured and ${accounted} skipped do not add up to the ` +
+          `${result.considered} text element(s) the page shows`,
+      );
+    }
+    // Only a text element nobody could see may go unmeasured: the skip link
+    // parked off screen, a hidden one, a zero-size one. A readable element the
+    // probe gave up on is the gap this check exists to close.
+    if (result.skipped.unreadable > 0 || result.skipped.unmodelled > 0) {
+      problems.push(
+        `${route}: ${result.skipped.unreadable + result.skipped.unmodelled} visible text element(s) ` +
+          `left unmeasured (${result.skipped.unreadable} over a background it cannot compute, ` +
+          `${result.skipped.unmodelled} under a filter the model cannot read)`,
+      );
+    }
     if (requireScheme && !result.scheme.includes(scheme)) {
       problems.push(`the page does not declare a ${scheme} color-scheme (got "${result.scheme}")`);
     }
@@ -1300,9 +1355,9 @@ async function contrastReport(
     return {
       problems,
       note:
-        `${result.samples} text colours checked in ${scheme} mode` +
-        `${factor > 1 ? ` at ${factor * 100}% text in a ${viewport.width}px layout` : ""}, ` +
-        `worst ${result.worst}:1`,
+        `${result.samples} of ${result.considered} text colours checked in ${scheme} mode` +
+        `${factor > 1 ? ` at ${factor * 100}% text in a ${viewport.width}px layout` : ""}` +
+        `, worst ${result.worst}:1`,
     };
   } finally {
     await devtools.send("Emulation.setEmulatedMedia", { features: [] });
@@ -2569,7 +2624,10 @@ async function exportReport() {
     };
 
     // The budget needs `--mean-norm`; its line is only printed without --json.
-    const assertBudget = (file, packFile, label) => {
+    // The panel's bar is checked against that line, not against its own second
+    // formula: a well-formed number that disagrees with the CLI is the bug a
+    // format check cannot see.
+    const assertBudget = async (file, packFile, label) => {
       const run = spawnSync(
         process.execPath,
         [cli, "check", file, "--pack", packFile, "--mean-norm", "1"],
@@ -2581,9 +2639,25 @@ async function exportReport() {
           `gimbal check with --mean-norm (${label}) exited ${run.status}: ${text.trim().slice(0, 200)}`,
         );
       }
-      const line = /^budget\s+(.+)$/m.exec(text)?.[1] ?? "";
-      if (!/^\d+\.\d{3} of \d+\.\d{3} \(\d+%\)$/.test(line)) {
+      const match = /^budget\s+(\d+\.\d{3}) of (\d+\.\d{3}) \((\d+)%\)$/m.exec(text);
+      if (match === null) {
+        const line = /^budget\s+(.+)$/m.exec(text)?.[1] ?? "";
         problems.push(`gimbal check did not measure the budget (${label}, line \"${line}\")`);
+        return;
+      }
+      const [, worst, cap, percent] = match;
+      const shown = await devtools.evaluate(`(() => ({
+        text: document.getElementById('budget-text').textContent,
+        width: parseFloat(document.getElementById('budget-bar').style.width),
+      }))()`);
+      const expected = `${Number(worst).toFixed(2)} / ${Number(cap).toFixed(2)}`;
+      if (shown.text !== expected) {
+        problems.push(`the budget bar reads \"${shown.text}\", the CLI measured \"${expected}\" (${label})`);
+      }
+      // The fill clamps at 100%; the percentage does not.
+      const filled = Math.min(100, Number(percent));
+      if (!(Math.abs(shown.width - filled) <= 1)) {
+        problems.push(`the budget bar is ${shown.width}% full, the CLI measured ${percent}% (${label})`);
       }
     };
 
@@ -2661,7 +2735,7 @@ async function exportReport() {
     }
     if (panelId.length !== 64) problems.push(`the panel shows no full program id ("${panelId}")`);
 
-    assertBudget(first, demoPack, "against the demo pack");
+    await assertBudget(first, demoPack, "against the demo pack");
 
     // 2. Reset re-locks and disables Export; orthogonalize then changes the pack.
     // The next export must still be a valid program, naming the new pack.
@@ -2705,7 +2779,7 @@ async function exportReport() {
     }
     const orthoPack = await orthogonalizedPackFile(downloadDir);
     assertPass(second, "after orthogonalize", ["--pack", orthoPack]);
-    assertBudget(second, orthoPack, "after orthogonalize");
+    await assertBudget(second, orthoPack, "after orthogonalize");
     const secondYaml = await readFile(second, "utf8");
     if (packOf(secondYaml) === packOf(firstYaml)) {
       problems.push("orthogonalize did not change the pack the export names");
@@ -2727,7 +2801,9 @@ async function exportReport() {
 
     return {
       problems,
-      note: `${path.basename(second)} matches both packs and budgets; note numbers match the CLI in both modes`,
+      note:
+        `${path.basename(second)} matches both packs and budgets, the budget bar matches the CLI's ` +
+        "measurement, and the note numbers match the CLI in both modes",
     };
   } finally {
     await rm(downloadDir, { recursive: true, force: true }).catch(() => {});
