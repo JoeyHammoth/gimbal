@@ -64,6 +64,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateSync } from "node:zlib";
 
+import { FILTER_SOURCE } from "./filter-model.mjs";
+
 if (typeof WebSocket === "undefined" && process.env.GIMBAL_SITE_CHECK_REEXEC !== "1") {
   const child = spawnSync(
     process.execPath,
@@ -546,131 +548,10 @@ const CONTRAST = `(() => {
     const b = luminance(other);
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   };
-  const clamp = (value) => Math.min(255, Math.max(0, value));
-  // A filter dims a control without touching its computed colour (the Cockpit's
-  // unlocked lock is grayscale(1) opacity(0.75)), so measured without it the
-  // text would look fully opaque. Only the functions modelled below are
-  // accepted; any other function is named for the caller instead of guessed at.
-  const ANGLE = (raw) => {
-    const match = /^(-?(?:[0-9]+|[0-9]*\\.[0-9]+))(deg|grad|rad|turn)?$/.exec(raw);
-    if (match === null) return null;
-    const value = Number(match[1]);
-    if (match[2] === 'grad') return value * 0.9;
-    if (match[2] === 'rad') return (value * 180) / Math.PI;
-    if (match[2] === 'turn') return value * 360;
-    return value;
-  };
-  const filtersOf = (value) => {
-    if (value === '' || value === 'none') return [];
-    const chain = [];
-    for (const match of value.matchAll(/([a-z-]+)\\(([^)]*)\\)/g)) {
-      if (
-        [
-          'grayscale', 'opacity', 'brightness', 'contrast', 'saturate', 'sepia',
-          'hue-rotate', 'invert',
-        ].indexOf(match[1]) === -1
-      ) {
-        return null;
-      }
-      const raw = match[2].trim();
-      // hue-rotate takes an angle; the others take a number or a percentage. An
-      // angle in a unit this cannot read fails as unmodelled, not as zero.
-      if (match[1] === 'hue-rotate') {
-        const angle = ANGLE(raw);
-        if (angle === null) return null;
-        chain.push({ name: match[1], amount: angle });
-        continue;
-      }
-      const amount = parseFloat(raw) / (raw.indexOf('%') === -1 ? 1 : 100);
-      chain.push({ name: match[1], amount: Number.isFinite(amount) ? amount : 1 });
-    }
-    return chain;
-  };
-  // These matrix functions are defined on the sRGB values a computed colour
-  // already is, so no linear-light conversion is needed. A matrix is clamped
-  // after each function, as the browser clamps each step of a filter chain.
-  const matrix = (colour, m) => ({
-    r: clamp(m[0] * colour.r + m[1] * colour.g + m[2] * colour.b),
-    g: clamp(m[3] * colour.r + m[4] * colour.g + m[5] * colour.b),
-    b: clamp(m[6] * colour.r + m[7] * colour.g + m[8] * colour.b),
-    a: colour.a,
-  });
-  // sepia(amount) interpolates between doing nothing and the full matrix.
-  const lerp = (amount, m) =>
-    m.map((value, index) =>
-      (index === 0 || index === 4 || index === 8 ? 1 : 0) * (1 - amount) + value * amount,
-    );
-  const SEPIA = [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131];
-  // saturate is its own interpolation: 0 is grayscale, 1 is the identity.
-  const saturateMatrix = (amount) => [
-    0.213 + 0.787 * amount, 0.715 - 0.715 * amount, 0.072 - 0.072 * amount,
-    0.213 - 0.213 * amount, 0.715 + 0.285 * amount, 0.072 - 0.072 * amount,
-    0.213 - 0.213 * amount, 0.715 - 0.715 * amount, 0.072 + 0.928 * amount,
-  ];
-  // hue-rotate rotates the colour cube around its grey axis; the angle is in
-  // degrees, converted from whatever unit the filter was written in.
-  const hueMatrix = (degrees) => {
-    const radians = (degrees * Math.PI) / 180;
-    const cos = Math.cos(radians);
-    const sin = Math.sin(radians);
-    return [
-      0.213 + cos * 0.787 - sin * 0.213,
-      0.715 - cos * 0.715 - sin * 0.715,
-      0.072 - cos * 0.072 + sin * 0.928,
-      0.213 - cos * 0.213 + sin * 0.143,
-      0.715 + cos * 0.285 + sin * 0.140,
-      0.072 - cos * 0.072 - sin * 0.283,
-      0.213 - cos * 0.213 - sin * 0.787,
-      0.715 - cos * 0.715 + sin * 0.715,
-      0.072 + cos * 0.928 + sin * 0.072,
-    ];
-  };
-  const filtered = (colour, chain) => {
-    let result = { r: colour.r, g: colour.g, b: colour.b, a: colour.a };
-    for (const filter of chain) {
-      if (filter.name === 'grayscale') {
-        const grey = 0.2126 * result.r + 0.7152 * result.g + 0.0722 * result.b;
-        result = {
-          r: result.r + (grey - result.r) * filter.amount,
-          g: result.g + (grey - result.g) * filter.amount,
-          b: result.b + (grey - result.b) * filter.amount,
-          a: result.a,
-        };
-      } else if (filter.name === 'saturate') {
-        result = matrix(result, saturateMatrix(filter.amount));
-      } else if (filter.name === 'sepia') {
-        result = matrix(result, lerp(filter.amount, SEPIA));
-      } else if (filter.name === 'hue-rotate') {
-        result = matrix(result, hueMatrix(filter.amount));
-      } else if (filter.name === 'invert') {
-        // Each channel moves toward its inverse: 0 leaves it, 1 inverts it.
-        result = {
-          r: clamp(result.r + (255 - result.r * 2) * filter.amount),
-          g: clamp(result.g + (255 - result.g * 2) * filter.amount),
-          b: clamp(result.b + (255 - result.b * 2) * filter.amount),
-          a: result.a,
-        };
-      } else if (filter.name === 'contrast') {
-        // (channel - 0.5) * amount + 0.5, on a 0..1 channel.
-        result = {
-          r: clamp(((result.r / 255 - 0.5) * filter.amount + 0.5) * 255),
-          g: clamp(((result.g / 255 - 0.5) * filter.amount + 0.5) * 255),
-          b: clamp(((result.b / 255 - 0.5) * filter.amount + 0.5) * 255),
-          a: result.a,
-        };
-      } else if (filter.name === 'opacity') {
-        result = { r: result.r, g: result.g, b: result.b, a: result.a * filter.amount };
-      } else {
-        result = {
-          r: clamp(result.r * filter.amount),
-          g: clamp(result.g * filter.amount),
-          b: clamp(result.b * filter.amount),
-          a: result.a,
-        };
-      }
-    }
-    return result;
-  };
+  // The filter model (parser and arithmetic) lives in a module the Node tests
+  // exercise; the same source is embedded here, so the model measuring the page
+  // is the one under test rather than a hand-written copy.
+  ${FILTER_SOURCE}
   // An ancestor's filter paints after its descendant's, so walk up and prepend.
   const chainOf = (node) => {
     const chain = [];
@@ -1327,6 +1208,7 @@ const VISITED = `(() => {
     rules,
     tokens,
     proseLinks: document.querySelectorAll('.content a[href]').length,
+    contrastMore: matchMedia('(prefers-contrast: more)').matches,
   };
 })()`;
 
@@ -1389,7 +1271,7 @@ function resolveVar(value, tokens) {
  * declares no such rule is deliberate: the user-agent default cannot be
  * measured here, and this site would rather name that gap than pass without it.
  */
-async function visitedReport(route, { scheme = "dark" } = {}) {
+async function visitedReport(route, { scheme = "dark", contrast = false } = {}) {
   await devtools.send("Emulation.setDeviceMetricsOverride", {
     width: 1280,
     height: 900,
@@ -1404,9 +1286,30 @@ async function visitedReport(route, { scheme = "dark" } = {}) {
     await devtools.send("Page.navigate", { url: `${siteBase}${route}` });
     await waitForLoad(devtools);
     await delay(300);
+    const before = await devtools.evaluate(VISITED);
+    if (contrast) {
+      await devtools.send("Emulation.setEmulatedMedia", {
+        features: [
+          { name: "prefers-color-scheme", value: scheme },
+          { name: "prefers-contrast", value: "more" },
+        ],
+      });
+      await delay(150);
+    }
     const result = await devtools.evaluate(VISITED);
 
     const problems = [];
+    if (contrast) {
+      if (!result.contrastMore) {
+        problems.push("the browser did not apply prefers-contrast: more");
+      }
+      if (result.tokens["--visited"] === before.tokens["--visited"]) {
+        problems.push(
+          "the palette does not change --visited under prefers-contrast: more, " +
+            "so this check measures the ordinary palette twice",
+        );
+      }
+    }
     if (result.proseLinks === 0) problems.push("no prose link on the page to visit");
     const colourRules = result.rules.filter((rule) => rule.colour !== "");
     if (colourRules.length === 0) {
@@ -1450,7 +1353,8 @@ async function visitedReport(route, { scheme = "dark" } = {}) {
       problems: problems.slice(0, 5),
       note:
         `${matched} visited link(s) from ${colourRules.length} rule(s), ` +
-        `measured on ${measured} background(s) in ${scheme} mode, ` +
+        `measured on ${measured} background(s) in ${scheme} mode` +
+        `${contrast ? " under prefers-contrast: more" : ""}, ` +
         (worst === 99 ? "nothing to measure" : `worst ${Math.round(worst * 100) / 100}:1`),
     };
   } finally {
@@ -2771,6 +2675,8 @@ try {
   for (const route of ["/cli/", "/cockpit/"]) {
     for (const scheme of ["light", "dark"]) {
       await pass(`${route} ${scheme} visited links`, () => visitedReport(route, { scheme }));
+      await pass(`${route} ${scheme} visited links under prefers-contrast: more`, () =>
+        visitedReport(route, { scheme, contrast: true }));
     }
   }
   await pass("/app/ touch", touchReport);

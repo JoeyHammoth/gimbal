@@ -101,7 +101,8 @@ only a colour.
   swatches the browser paints itself (grayscale, opacity, brightness, contrast,
   saturate, sepia, hue-rotate, invert), a visited-link pass that reads the
   `:visited` colour from the stylesheet and measures it on the backgrounds prose
-  links are painted on, a touch tap and drag on the controls, reduced
+  links are painted on, in both schemes and under `prefers-contrast: more`,
+  a touch tap and drag on the controls, reduced
   motion on every page (a planted transition and animation must stop, and the
   panel's own animation has to be named and stop too), forced colours on their
   own and at 400% text, a keyboard-only
