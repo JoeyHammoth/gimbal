@@ -155,10 +155,13 @@ an RFC and a migration note.
   `gimbal axes check` warns, and requires the note to carry that warning's text.
 - The schedule evidence is recorded repository-wide: five workflows declare a
   cron, three were due on 2026-12-07, and no `schedule` event has ever appeared
-  (`docs/08` §9.2). The watchdog now covers every one of them: `check-schedule
-  --all` discovers the crons, gives each that schedule's own longest gap plus
-  twelve hours, and fails when any has no recent run (with tests for the cron
-  arithmetic and the discovery).
+  (`docs/08` §9.2). A re-read at 11:23 UTC, 5h40m after the daily `live site`
+  fire, found the repository-wide run list still empty while the workflow API
+  reported `state: active`; the watchdog's creation-date allowance keeps that
+  workflow green until 22:48 UTC. The watchdog now covers every one of them:
+  `check-schedule --all` discovers the crons, gives each that schedule's own
+  longest gap plus twelve hours, and fails when any has no recent run (with
+  tests for the cron arithmetic and the discovery).
 - A deployed site carries `build.json` with the commit it was built from, and
   `check-site --url` stops before measuring anything when that commit is not
   the checkout: a deploy that has not finished reads as a stale build, not as
@@ -171,7 +174,13 @@ an RFC and a migration note.
   prompt cannot carry, so the export check reaches `1 not expressible:
   clamp(caution)` instead of only ever seeing "all terms expressible"; the
   panel's tests pin the same wording for a clamp and a rotation. The CLI page
-  now shows `steer --prompt` printing that list too.
+  now shows `steer --prompt` printing that list too. A **clamp band** slider
+  sets the guardrail's half-width (±0.5σ to ±2.5σ, default ±1.5σ); the export
+  check sets it to ±2σ, requires the downloaded file's clamp to carry that band
+  and `gimbal check --json`'s program id to equal the panel's, and
+  fails when no exported file carries an inexpressible term at all — without
+  that, the non-zero coverage form could stop being reached and every compared
+  export would agree on the empty one.
 - `check-schedule` reports a workflow GitHub has switched off as `DISABLED`
   instead of judging it by its runs: a workflow disabled by hand or for
   inactivity will not fire again, so a recent run is history, not evidence, and

@@ -61,9 +61,10 @@ export function demoPack(): AxisPack {
   };
 }
 
-/** The axis the panel's guardrail bounds, and how far, in sigma units. */
+/** The axis the panel's guardrail bounds. */
 export const CLAMP_AXIS = "caution";
-export const CLAMP_RANGE = 1.5;
+/** Default half-width of the clamp band in σ; the reader can change it. */
+export const DEFAULT_CLAMP_RANGE = 1.5;
 
 export interface PanelState {
   readonly pack: AxisPack;
@@ -72,6 +73,8 @@ export interface PanelState {
   readonly order: readonly string[];
   /** Whether the demo's guardrail term is in the program. */
   readonly clampCaution?: boolean;
+  /** Half-width of the guardrail band in σ; the reader sets this. */
+  readonly clampRange?: number;
 }
 
 /** Compile the panel's sliders into a canonical program. */
@@ -93,7 +96,8 @@ export function programFromPanel(state: PanelState): Program {
   // budget (which counts pushes) leaves it out. A prompt cannot carry it, which
   // is why the panel's coverage line has to be able to say so.
   if (state.clampCaution === true) {
-    terms.push(term({ op: "clamp", axis: CLAMP_AXIS, lo: -CLAMP_RANGE, hi: CLAMP_RANGE }));
+    const range = state.clampRange ?? DEFAULT_CLAMP_RANGE;
+    terms.push(term({ op: "clamp", axis: CLAMP_AXIS, lo: -range, hi: range }));
   }
 
   // Canonicalize drops a lock whose axis is not ordered, which would silently

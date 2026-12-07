@@ -134,6 +134,40 @@ test("the clamp control adds a guardrail the coverage line must report", () => {
   );
 });
 
+test("the rail's clamp band reaches the term without changing the coverage wording", () => {
+  const pack = demoPack();
+  const state = {
+    pack,
+    coefficients: new Map([["terse", 0.75]]),
+    locks: new Set(["caution"]),
+    order: [],
+    clampCaution: true,
+  };
+  // The default band is ±1.5σ, which the term stores as 12 ticks per side.
+  const standardClamp = programFromPanel(state).terms.find((entry) => entry.op === "clamp");
+  if (standardClamp?.op !== "clamp") throw new Error("the default clamp term is missing");
+  assert.equal(standardClamp.lo, -12);
+  assert.equal(standardClamp.hi, 12);
+
+  // A reader-set band is a different program; the guardrail still bounds rather
+  // than pushes, so the budget counts only the add.
+  const wide = programFromPanel({ ...state, clampRange: 2 });
+  const wideClamp = wide.terms.find((entry) => entry.op === "clamp");
+  if (wideClamp?.op !== "clamp") throw new Error("the reader-set clamp term is missing");
+  assert.equal(wideClamp.lo, -16);
+  assert.equal(wideClamp.hi, 16);
+  assert.notEqual(programId(wide), programId(programFromPanel(state)));
+  assert.ok(
+    Math.abs(budgetOf(wide, pack, { meanNorm: 1, maxBudgetFrac: 1.5 }).worst - 0.75) < 1e-12,
+  );
+  // The coverage line names the axis, not how far it is bounded, so the wording
+  // a reader relies on does not depend on the band.
+  assert.equal(
+    coverageLine(renderPrompt(wide, pack).inexpressible),
+    "1 not expressible: clamp(caution)",
+  );
+});
+
 test("the panel's numbers agree with the core's budget and prompt render", () => {
   const pack = demoPack();
   const program = programFromPanel({

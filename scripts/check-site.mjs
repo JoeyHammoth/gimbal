@@ -2742,6 +2742,9 @@ async function exportReport() {
     // prints the same list for the same file, so the two must agree word for
     // word -- a panel that says "all terms expressible" over a term the CLI
     // drops is telling the user their prompt carries something it does not.
+    // The count of exports that carried such a term is checked at the end: a
+    // run whose downloads were all `add` terms compares the empty form only.
+    let inexpressibleExports = 0;
     const assertCoverage = async (file, packFile, label) => {
       const run = spawnSync(process.execPath, [cli, "prompt", file, "--pack", packFile], {
         encoding: "utf8",
@@ -2755,6 +2758,7 @@ async function exportReport() {
         return;
       }
       const line = /^not expressible as text: (.+)$/m.exec(run.stdout);
+      if (line !== null) inexpressibleExports += 1;
       const expected =
         line === null
           ? "all terms expressible"
@@ -3026,6 +3030,8 @@ async function exportReport() {
     // one, so steps 1 to 4 could only ever compare "all terms expressible" with
     // itself. The guardrail control reaches the other branch, and the coverage
     // line is compared with `gimbal prompt` on the file that carries it too.
+    // Its band is the reader's, so this export sets a non-default one: the file
+    // and the CLI must carry that band, not the default.
     await clickAt("#load-repo");
     await delay(200);
     const clampHit = await clickAt("#clamp");
@@ -3040,8 +3046,20 @@ async function exportReport() {
     if (!clamped.coverage.startsWith("1 not expressible: clamp(")) {
       problems.push(`with the clamp on the coverage line reads \"${clamped.coverage}\"`);
     }
+    // A control that only relabelled itself would pass everything above, so the
+    // reader moves the band and the export below has to carry it.
+    const band = await devtools.evaluate(`(() => {
+      const input = document.getElementById('clamp-range');
+      input.value = '2';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return { value: input.value, label: document.getElementById('clamp-range-value').textContent };
+    })()`);
+    if (band.value !== "2" || band.label !== "2.0") {
+      problems.push(`setting the clamp band to 2 left value=\"${band.value}\" and label=\"${band.label}\"`);
+    }
     await clickAt('[data-focus="slider:terse"]', 0.75);
     await delay(200);
+    const applied = await devtools.evaluate("document.getElementById('result').textContent");
     await rm(third, { force: true });
     await clickAt("#export");
     const fourth = await nextDownload();
@@ -3053,12 +3071,87 @@ async function exportReport() {
     await assertBudget(fourth, demoPack, "with a clamp");
     await assertCoverage(fourth, demoPack, "with a clamp");
 
+    // The file is the program: it must hold the band the reader set, in σ.
+    const fourthYaml = await readFile(fourth, "utf8");
+    const clampLine = /op: clamp[^}]*lo: (-?[\d.]+),[^}]*hi: ([\d.]+)/.exec(fourthYaml);
+    if (clampLine === null || Number(clampLine[1]) !== -2 || Number(clampLine[2]) !== 2) {
+      problems.push(
+        `the downloaded clamp is ` +
+          `${clampLine === null ? "absent" : `${clampLine[1]}..${clampLine[2]}σ`}, ` +
+          "not the ±2σ band the reader set",
+      );
+    }
+    // `gimbal check --json` names the program the file holds; the program id
+    // covers the clamp's exact bounds, so the file's id must be the id the
+    // panel compiled -- no second tick arithmetic here.
+    const cliJson = spawnSync(
+      process.execPath,
+      [cli, "check", fourth, "--pack", demoPack, "--json"],
+      { encoding: "utf8" },
+    );
+    let cliProgram = null;
+    try {
+      cliProgram = JSON.parse(cliJson.stdout);
+    } catch {
+      cliProgram = null;
+    }
+    const clampPanelId = await devtools.evaluate(
+      "document.getElementById('program-id').dataset.programId ?? ''",
+    );
+    if (cliProgram === null) {
+      problems.push(
+        `gimbal check --json did not report the clamp export: ` +
+          `${`${cliJson.stdout}${cliJson.stderr}`.trim().slice(0, 160)}`,
+      );
+    } else if (cliProgram.programId !== clampPanelId) {
+      problems.push(
+        `the clamp file's program id ${String(cliProgram.programId).slice(0, 12)}… does not ` +
+          `match the panel's ${clampPanelId.slice(0, 12)}…`,
+      );
+    }
+    // The Applied readout is the same program in words; a clamp there must name
+    // the axis, or the terms column would hide the guardrail.
+    if (!applied.includes("clamp(caution, ")) {
+      problems.push(`the panel's applied terms read \"${applied}\" with no clamp term`);
+    }
+
+    // Reset must take the band back with the rest of the panel, not leave the
+    // last reader's setting behind.
+    await clickAt("#load-repo");
+    await delay(200);
+    const afterReset = await devtools.evaluate(`(() => ({
+      band: document.getElementById('clamp-range').value,
+      pressed: document.getElementById('clamp').getAttribute('aria-pressed'),
+      coverage: document.getElementById('coverage').textContent.trim(),
+    }))()`);
+    if (
+      afterReset.band !== "1.5" ||
+      afterReset.pressed !== "false" ||
+      afterReset.coverage !== "all terms expressible"
+    ) {
+      problems.push(
+        `reset left the clamp band at ${afterReset.band}, aria-pressed=\"${afterReset.pressed}\" ` +
+          `and \"${afterReset.coverage}\"`,
+      );
+    }
+
+    // Every export above is allowed to have no inexpressible term; without this
+    // the step that reaches the non-zero form could be dropped and the coverage
+    // check would keep passing on the empty form alone.
+    if (inexpressibleExports === 0) {
+      problems.push(
+        "no exported file carried a term a prompt cannot express, so the coverage check " +
+          'compared only "all terms expressible"',
+      );
+    }
+
     return {
       problems,
       note:
         `${path.basename(second)} matches both packs and budgets, the budget bar, the verdict and ` +
         "the kappa and closest-pair readouts match the CLI, the heat map's outlines agree with its " +
-        "warning, and the note numbers match it in both modes",
+        "warning, the note numbers match it in both modes, and the reader's clamp band reaches " +
+        "the exported file and the program id the CLI reports",
     };
   } finally {
     await rm(downloadDir, { recursive: true, force: true }).catch(() => {});

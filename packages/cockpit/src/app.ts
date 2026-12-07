@@ -19,6 +19,8 @@ import {
   type AxisPack,
 } from "@gimbal/core";
 import {
+  CLAMP_AXIS,
+  DEFAULT_CLAMP_RANGE,
   coverageLine,
   demoPack,
   describeTerms,
@@ -34,6 +36,7 @@ interface State extends PanelState {
   orthoMode: "modified-gs" | "lowdin";
   prompt: string;
   clampCaution: boolean;
+  clampRange: number;
 }
 
 function element<T extends HTMLElement>(id: string): T {
@@ -49,6 +52,7 @@ const state: State = {
   order: [],
   orthoMode: "modified-gs",
   clampCaution: false,
+  clampRange: DEFAULT_CLAMP_RANGE,
   prompt:
     "Review this diff for race conditions. Be terse, but do not skip the correctness caveats.",
 };
@@ -69,6 +73,8 @@ const elements = {
   note: element<HTMLElement>("note"),
   export: element<HTMLButtonElement>("export"),
   clamp: element<HTMLButtonElement>("clamp"),
+  clampRange: element<HTMLInputElement>("clamp-range"),
+  clampRangeValue: element<HTMLElement>("clamp-range-value"),
 };
 
 function renderAxes(): void {
@@ -205,6 +211,9 @@ function render(): void {
   // Refuse the export instead of writing a file the CLI cannot read.
   elements.export.disabled = program.terms.length === 0;
   elements.clamp.setAttribute("aria-pressed", state.clampCaution ? "true" : "false");
+  elements.clamp.title = `Keep ${CLAMP_AXIS} inside ±${state.clampRange.toFixed(1)}σ; a prompt cannot express this`;
+  elements.clampRange.value = String(state.clampRange);
+  elements.clampRangeValue.textContent = state.clampRange.toFixed(1);
   const budget = budgetOf(program, state.pack, { meanNorm: 1, maxBudgetFrac: 1.5 });
   const used = Math.min(1, budget.fracUsed ?? 0);
   elements.budgetBar.style.width = `${(used * 100).toFixed(1)}%`;
@@ -305,12 +314,18 @@ function bindControls(): void {
     render();
   });
 
+  elements.clampRange.addEventListener("input", () => {
+    state.clampRange = Number(elements.clampRange.value);
+    render();
+  });
+
   element<HTMLButtonElement>("load-repo").addEventListener("click", () => {
     state.pack = demoPack();
     state.coefficients.clear();
     state.order = [];
     state.locks = new Set(["caution"]);
     state.clampCaution = false;
+    state.clampRange = DEFAULT_CLAMP_RANGE;
     render();
     elements.note.textContent = "demo pack reloaded";
   });
