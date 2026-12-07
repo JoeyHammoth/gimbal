@@ -333,7 +333,13 @@ cron sat on `main` from 01:28 to 01:48 UTC. Four fire windows passed,
 workflow API reported `state: active`, so no `schedule` event arrived. The daily
 cron was restored in #83 (merged 01:48 UTC), and its first fire, 05:43 UTC on
 2026-12-07, also produced no run (checked at 07:10 UTC), so the miss is not
-confined to the temporary cron. The workflow's creation date is
+confined to the temporary cron. At 08:52 UTC the repository-wide
+`gh run list --event schedule` was still empty, while five workflows declare a
+cron and three were due that morning: `codeql` (04:23, file added
+2026-12-04), `live site` (05:43) and `stale` (07:11, file added 2026-12-04).
+No `schedule` event has ever been seen in this repository, so the silence is
+not a `live-check.yml` bug; it is either delivery for the repository as a whole
+or GitHub's documented delay for schedules. The workflow's creation date is
 2026-12-06T10:48 UTC, so the watchdog's 36-hour allowance does not call that
 missing before 22:48 UTC; GitHub may delay a schedule, and one past fire is not
 yet proof the trigger is dead. The `failure() && schedule` alert step needs a

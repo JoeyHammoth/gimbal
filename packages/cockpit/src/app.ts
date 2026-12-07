@@ -14,6 +14,7 @@ import {
   programId,
   renderPrompt,
   serializeSteerFile,
+  DEFAULT_MIN_ANGLE_DEG,
   DELTA_DIVISOR,
   type AxisPack,
 } from "@gimbal/core";
@@ -157,6 +158,7 @@ function renderHeatmap(report: ReturnType<typeof gramReport>): void {
   const size = Math.min(canvas.width, canvas.height);
   const cell = size / count;
 
+  let hot = 0;
   for (let i = 0; i < count; i += 1) {
     for (let j = 0; j < count; j += 1) {
       const cosine = report.cosine[i]![j]!;
@@ -166,12 +168,18 @@ function renderHeatmap(report: ReturnType<typeof gramReport>): void {
         i === j ? 0.35 : 0.2 + magnitude * 0.8
       })`;
       context.fillRect(j * cell, i * cell, cell - 1, cell - 1);
-      if (i !== j && magnitude > 0.85) {
+      // The outline marks the pairs the CLI's angle policy calls close, not a
+      // private 0.85 cosine, so the picture and `gimbal axes check` agree.
+      const angleDeg = (Math.acos(magnitude) * 180) / Math.PI;
+      if (i !== j && angleDeg < DEFAULT_MIN_ANGLE_DEG) {
+        hot += 1;
         context.strokeStyle = "rgba(255, 120, 90, 0.9)";
         context.strokeRect(j * cell + 0.5, i * cell + 0.5, cell - 2, cell - 2);
       }
     }
   }
+  // Counted in the DOM so the site check can compare it without reading pixels.
+  elements.heatmap.dataset.hotPairs = String(hot);
 }
 
 function render(): void {

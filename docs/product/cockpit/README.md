@@ -33,9 +33,17 @@ wiring.
 | **Inspector** | κ for the pack, the closest pair's angle, text coverage, the Gram matrix as a heat map, and the applied terms. |
 | **Budget bar** | Worst-case norm against the cap, coloured by whether the program is over. |
 
-The heat map draws cosines between axes. A red outline marks a pair above 0.85:
-that is a geometric warning, not evidence that the behaviours interfere. The
-response matrix, which measures interference, is a CLI command.
+The bar's text, fill, colour and the note's "over budget" line are all compared
+with `gimbal check --mean-norm 1`, including the verdict: the check exports once
+with every coefficient at its maximum, where the CLI fails the budget, and
+requires the panel to say so too.
+
+The heat map draws cosines between axes. A red outline marks a pair closer than
+the CLI's 20° angle threshold (`DEFAULT_MIN_ANGLE_DEG`), the same rule
+`gimbal axes check` warns on, so the picture and the report cannot disagree about
+which pairs are close; the site check compares the outline count with the CLI's
+warning. That is a geometric warning, not evidence that the behaviours
+interfere. The response matrix, which measures interference, is a CLI command.
 
 ## Controls
 
