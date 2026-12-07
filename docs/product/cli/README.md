@@ -4,6 +4,17 @@ The CLI compiles steering programs, checks Axis Packs, estimates the response
 matrix from observations, and verifies Run Records. It reads files and writes
 stdout, so a CI job can branch on its exit code.
 
+The CLI and the [Cockpit](../cockpit/README.md) read the same packs and
+programs: one is a shell over files, the other a panel over the same files.
+
+| [CLI](#commands) | Cockpit panel |
+|---|---|
+| Compiles and checks steering programs | Draws the same programs as live controls |
+| JSON output for pipelines | Export and clipboard for one program |
+
+> The [Cockpit](../cockpit/README.md) is the graphical projection of the same
+> programs; this page covers the commands and the files they read.
+
 **Status:** version `0.1.0`, run from a checkout. There is no npm release, no
 model backend and no network access in any command: the CLI computes over files
 you give it. The example pack in the repository is synthetic, so its numbers are

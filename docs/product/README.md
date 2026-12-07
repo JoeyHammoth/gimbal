@@ -66,7 +66,8 @@ Rules for pages here:
   arithmetic live in `scripts/filter-model.mjs` and have their own Node tests);
   a visited prose link's colour is read from the stylesheet, because the browser
   reports only the unvisited colour to script, and measured against every
-  background the link is painted on, in both schemes, at 400% text in a 320px
+  background the link is painted on (the page, a quote and a table head where
+  they occur), in both schemes, at 400% text in a 320px
   and a 390px layout, and again under `prefers-contrast: more` at normal and
   400% text; a visited rule must also differ from the ordinary link colour, so
   the state stays visible;

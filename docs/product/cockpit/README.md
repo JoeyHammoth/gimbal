@@ -101,7 +101,7 @@ only a colour.
   swatches the browser paints itself (grayscale, opacity, brightness, contrast,
   saturate, sepia, hue-rotate, invert), a visited-link pass that reads the
   `:visited` colour from the stylesheet and measures it on the backgrounds prose
-  links are painted on, in both schemes, at 400% text in both widths, and under
+  links are painted on (page, quote and table head where those links occur), in both schemes, at 400% text in both widths, and under
   `prefers-contrast: more` at normal and 400% text, and requires it to differ
   from the ordinary link colour,
   a touch tap and drag on the controls, reduced
