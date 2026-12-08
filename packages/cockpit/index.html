@@ -120,6 +120,29 @@
           Pins compare the compiled programs term by term, in exact ticks. This is not a
           comparison of model output: no backend is connected.
         </p>
+        <h3>Targets</h3>
+        <p class="hint">
+          Type a target coefficient per axis. The bar measures the exact tick gap to the
+          program; no response matrix is loaded, so it does not solve for readout targets.
+        </p>
+        <div id="targets" class="targets"></div>
+        <p id="target-report" class="target-report" data-differing="0" data-residual="0" aria-live="polite">target met · residual 0 ticks</p>
+        <button id="apply-targets" type="button" class="button ghost">apply targets</button>
+        <h3>Sweep strip</h3>
+        <canvas id="sweep" class="sweep" width="260" height="90"></canvas>
+        <p
+          id="sweep-report"
+          class="sweep-report"
+          data-front="0"
+          data-saturation=""
+          data-cliff=""
+          data-marker="0.00"
+          aria-live="polite"
+        >—</p>
+        <p class="hint">
+          Nine synthetic dose points, not a measurement: no model was run. The marker is the
+          largest coefficient on screen, so the strip moves with the sliders.
+        </p>
         <h3>Run drawer</h3>
         <p class="hint">
           Paste a Run Record and open it. The drawer checks its program id and pack hash against

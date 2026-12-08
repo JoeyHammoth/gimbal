@@ -21,6 +21,18 @@ export {
 } from "./signature.js";
 
 export {
+  SIGSTORE_BUNDLE_MEDIA_TYPE,
+  SIGSTORE_KEY_DETAILS,
+  base64Encode,
+  base64Decode,
+  sigstoreBundle,
+  parseSigstoreBundle,
+  verifySigstoreStatement,
+  type SigstoreBundle,
+  type SigstoreStatement,
+} from "./sigstore.js";
+
+export {
   comparePrograms,
   comparisonLabels,
   formatComparison,
@@ -31,6 +43,7 @@ export {
 export {
   parseBenchConfig,
   planBench,
+  benchProgram,
   benchCoverage,
   formatBenchPlan,
   formatBenchCoverage,

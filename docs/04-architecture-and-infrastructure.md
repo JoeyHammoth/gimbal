@@ -187,8 +187,19 @@ a command rather than a default on every read, because the repository's
 synthetic pack has no release key. `gimbal axes check --signature` reports the
 same envelope — and, with `--public-key`, the fingerprint and crypto check —
 beside the Gram report; with no bundle named it does not look, so its status says
-nothing about signatures either way. The multi-file directory tree above, a
-manifest, a published release key and a sigstore/cosign bundle remain planned.
+nothing about signatures either way.
+
+A public release key for the 0.x line is published at
+`keys/gimbal-release.pub.pem` with its fingerprint in `keys/README.md`, and
+`gimbal key inspect` reads a key back to compare. `pack sign --sigstore` also
+writes the same statement in Sigstore's bundle envelope
+(`application/vnd.dev.sigstore.bundle+json;version=0.3`, a `SHA2_256` digest and
+a standard-base64 Ed25519 signature, with a key *hint* rather than the key), and
+`pack verify --sigstore` checks the digest, the hint against the supplied key and
+the signature. No pack in this repository is signed with the release key, and
+`cosign` has never been run against a bundle: the shape is written and verified
+here, and cross-tool compatibility is unverified. The multi-file directory tree
+above and a manifest remain planned.
 
 ## 7. Backends in detail
 

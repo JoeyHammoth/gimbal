@@ -32,7 +32,7 @@ wiring.
 |---|---|
 | **Axes rail** | One row per axis: coefficient in σ, its layer, whether σ is calibrated. The slider spans −2σ to +2σ in 1/8σ steps. |
 | **Program** | The compiled program as text, and the prompt the steered request would carry. The text is the file; the controls are a view of it. |
-| **Inspector** | κ for the pack, the closest pair's angle, text coverage, the verifier lane, the Gram matrix as a heat map, the applied terms, the A/B/n compare lane, and the run drawer. |
+| **Inspector** | κ for the pack, the closest pair's angle, text coverage, the verifier lane, the Gram matrix as a heat map, the applied terms, the A/B/n compare lane, the targets bar, the sweep strip, and the run drawer. |
 | **Budget bar** | Worst-case norm against the cap, coloured by whether the program is over. |
 
 The bar's text, fill, colour and the note's "over budget" line are all compared
@@ -59,6 +59,8 @@ interfere. The response matrix, which measures interference, is a CLI command.
 | **clamp ⟨axis⟩** | Adds a guardrail term that keeps the chosen axis inside the band below. It bounds the axis rather than pushing it, so the budget leaves it out; a prompt cannot carry it, which is what the coverage readout reports. |
 | **clamp band** | Sets that band's half-width, from ±0.5σ to ±2.5σ in 0.5σ steps (default ±1.5σ). The value is shown beside the slider, and the exported clamp term and the Applied readout carry the band the reader set. |
 | **pin program** | Snapshots the compiled program as A, B, …; the live program is `now`. Later slider, lock and clamp changes show as exact tick differences per axis. Reset clears the pins, and orthogonalizing clears them because the pack changes. |
+| **target field** | One number per axis, in σ and in 1/8σ steps. The line below measures the exact tick gap between the program and the target, and names the axes that differ. |
+| **apply targets** | Sets each slider to its target (a zero target clears that axis), then the line reads `target met · residual 0 ticks`. |
 | **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
 | **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts; the [CLI reference](../cli/README.md) shows that check. |
 | **copy** | Copies the full program id. The bar shows all 64 characters; the same value is in `data-program-id`. |
@@ -105,8 +107,9 @@ only a colour.
   JSON is refused before a row is drawn, and moving a slider re-checks the open
   record rather than leaving a stale pass. Reset closes the drawer, because it
   changes the pack.
-- **Collateral** after orthogonalization is the fraction of an axis removed to
-  make the set orthonormal. A locked axis reports 1.000 and is not modified.
+- **Targets** are coefficients, not readouts. The line shows the exact signed tick gap per axis and the summed absolute residual; it is zero only when every tick matches. The panel loads no response matrix, so it does not solve for readout targets the way `gimbal solve` does with measured observations — saying otherwise would turn a synthetic demo into a behavioural result.
+- **Sweep strip** plots nine synthetic dose points: realization rising to a peak near 1σ and falling while fluency drops past a cliff. The front count, saturation strength and fluency cliff are computed by the core's `sweepReport`; the site check compares them with `gimbal sweep` on the committed `examples/cockpit/sweep.json`, so the strip cannot show a second arithmetic. The vertical marker is the largest coefficient on screen. The points are an illustration, not a measurement: no model was run, and the line says so.
+- **Collateral** after orthogonalization is the fraction of an axis removed to make the set orthonormal. A locked axis reports 1.000 and is not modified.
 
 ## Limits worth knowing
 
@@ -135,6 +138,8 @@ only a colour.
 - **The compare lane compares files.** It shows that two compiled programs ask
   for different interventions, not that a model responds differently; there is
   no backend output to compare. The lane's hint says so.
+- **The targets bar has no response matrix.** It compares coefficients in ticks; it does not solve for readout targets and does not claim the model would move. `gimbal solve` is the command that does that, from observations you supply.
+- **The sweep strip is synthetic.** Its nine points are committed as an illustration of the trade-off's shape, and the line beside the canvas says no model was run. It is not evidence about fluency and does not become evidence by being drawn.
 - **The run drawer checks identifiers, not output.** It confirms that a record
   names the program and pack on screen and summarises the recorded output by
   length. It never re-runs a model, and a verified record is not a judgement

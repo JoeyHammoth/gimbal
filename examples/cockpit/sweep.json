@@ -1,0 +1,14 @@
+{
+  "note": "Synthetic dose points for the Cockpit's sweep strip. No model was run; these illustrate the trade-off's shape, and the CLI reports them as recorded measurements of nothing but the file.",
+  "points": [
+    { "strength": -2.0, "realization": 0.10, "fluency": 0.99 },
+    { "strength": -1.5, "realization": 0.20, "fluency": 0.98 },
+    { "strength": -1.0, "realization": 0.30, "fluency": 0.97 },
+    { "strength": -0.5, "realization": 0.45, "fluency": 0.95 },
+    { "strength": 0.0, "realization": 0.60, "fluency": 0.92 },
+    { "strength": 0.5, "realization": 0.72, "fluency": 0.85 },
+    { "strength": 1.0, "realization": 0.75, "fluency": 0.60 },
+    { "strength": 1.5, "realization": 0.70, "fluency": 0.30 },
+    { "strength": 2.0, "realization": 0.60, "fluency": 0.15 }
+  ]
+}

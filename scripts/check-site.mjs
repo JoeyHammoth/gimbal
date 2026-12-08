@@ -42,7 +42,10 @@
  * accessible name), emulates `forced-colors: active` on every page (essential
  * content stays rendered, docs table cells keep their borders, and the panel's
  * lock state stays readable as text), alone and at 400% text in a 320px layout,
- * and downloads the exported `.steer.yaml`:
+ * checks the targets bar's exact tick gap and that applying it meets the target,
+ * and compares the sweep strip's front, saturation and cliff with `gimbal
+ * sweep` on the committed synthetic points while the marker follows the
+ * largest coefficient, and downloads the exported `.steer.yaml`:
  * once to compare its
  * full program id and pack hash with the demo pack via `gimbal check --pack` and
  * to measure its budget with `--mean-norm`, then again after reset and
@@ -3022,7 +3025,93 @@ async function exportReport() {
       problems.push(`the compare difference does not name terse, A and now: \"${compared.diff}\"`);
     }
 
-    // 1c. The run drawer must check a pasted Run Record against the program on
+    // 1c. Targets and the sweep strip. A typed target must show the exact tick
+    // gap and applying it must meet the target; the strip's front, saturation
+    // and cliff must equal `gimbal sweep` on the committed synthetic points,
+    // and its marker must follow the largest coefficient.
+    const targetState = () =>
+      devtools.evaluate(`(() => {
+        const report = document.getElementById('target-report');
+        return {
+          differing: report.dataset.differing,
+          residual: Number(report.dataset.residual),
+          text: report.textContent.trim(),
+        };
+      })()`);
+    const setTarget = async (axis, value) => {
+      await devtools.evaluate(`(() => {
+        const input = document.querySelector('[data-target="${axis}"]');
+        input.value = ${JSON.stringify(String(value))};
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await delay(150);
+    };
+    await setTarget("terse", 1);
+    const targeted = await targetState();
+    if (targeted.differing !== "1" || !(targeted.residual > 0) || !/\bterse\b/.test(targeted.text)) {
+      problems.push(`the targets bar reports ${JSON.stringify(targeted)} after typing terse=1`);
+    }
+    const applyHit = await clickAt("#apply-targets");
+    await delay(200);
+    if (applyHit !== "apply-targets") problems.push(`the apply-targets click hit \"${applyHit}\"`);
+    const met = await targetState();
+    if (met.differing !== "0" || met.residual !== 0 || !/target met/.test(met.text)) {
+      problems.push(`applying the target left ${JSON.stringify(met)}`);
+    }
+
+    const sweepState = () =>
+      devtools.evaluate(`(() => {
+        const report = document.getElementById('sweep-report');
+        return {
+          front: report.dataset.front,
+          saturation: report.dataset.saturation,
+          cliff: report.dataset.cliff,
+          marker: report.dataset.marker,
+          text: report.textContent.trim(),
+        };
+      })()`);
+    const sweepRun = spawnSync(
+      process.execPath,
+      [cli, "sweep", path.join(root, "examples", "cockpit", "sweep.json"), "--json"],
+      { encoding: "utf8" },
+    );
+    if (sweepRun.status !== 0) {
+      problems.push(`gimbal sweep on the panel's points exited ${sweepRun.status}`);
+    } else {
+      const expected = JSON.parse(sweepRun.stdout);
+      const want = {
+        front: String(expected.front.length),
+        saturation: expected.saturation === null ? "" : expected.saturation.toFixed(2),
+        cliff: expected.fluencyCliff === null ? "" : expected.fluencyCliff.toFixed(2),
+      };
+      const shown = await sweepState();
+      for (const key of ["front", "saturation", "cliff"]) {
+        if (shown[key] !== want[key]) {
+          problems.push(`the sweep strip's ${key} is \"${shown[key]}\", the CLI says \"${want[key]}\"`);
+        }
+      }
+      if (!/no model was run/.test(shown.text)) {
+        problems.push("the sweep strip does not label its points as synthetic");
+      }
+      if (shown.marker !== "1.00") {
+        problems.push(`the sweep marker is ${shown.marker} with terse at 1.0σ`);
+      }
+    }
+    await clickAt('[data-focus="slider:terse"]', 0.875);
+    await delay(200);
+    const movedSweep = await sweepState();
+    // A click lands on the slider's own value, not on an assumed one: compare
+    // the marker with what the control says, and require that it moved.
+    const movedTo = await devtools.evaluate(
+      `Number(document.querySelector('[data-focus="slider:terse"]').value)`,
+    );
+    if (movedSweep.marker !== movedTo.toFixed(2) || movedSweep.marker === "1.00") {
+      problems.push(
+        `the sweep marker stayed at ${movedSweep.marker} while terse reads ${movedTo}`,
+      );
+    }
+
+    // 1d. The run drawer must check a pasted Run Record against the program on
     // screen, not echo it back. A matching record verifies; one naming another
     // program is a mismatch with a problem line; malformed JSON is refused
     // before any row is drawn; clear closes it.
@@ -3129,6 +3218,9 @@ async function exportReport() {
       pinned: document.getElementById('compare').dataset.pinned,
       hint: document.querySelector('#compare .compare-empty') !== null,
       record: document.getElementById('record-report').dataset.state,
+      targetResidual: Number(document.getElementById('target-report').dataset.residual),
+      targetText: document.getElementById('target-report').textContent.trim(),
+      sweepMarker: document.getElementById('sweep-report').dataset.marker,
     }))()`);
     if (reset.result !== "no steering" || reset.value !== 0) {
       problems.push(`reset left \"${reset.result}\" with terse at ${reset.value}`);
@@ -3139,6 +3231,12 @@ async function exportReport() {
     }
     if (reset.record !== "closed") {
       problems.push(`reset left the run drawer in state \"${reset.record}\"`);
+    }
+    if (reset.targetResidual !== 0 || !/target met/.test(reset.targetText)) {
+      problems.push(`reset left the targets bar at residual ${reset.targetResidual}: \"${reset.targetText}\"`);
+    }
+    if (reset.sweepMarker !== "0.00") {
+      problems.push(`reset left the sweep marker at ${reset.sweepMarker}`);
     }
 
     const orthoHit = await clickAt("#ortho");
@@ -3407,9 +3505,11 @@ async function exportReport() {
         "the kappa and closest-pair readouts match the CLI, the heat map's outlines agree with its " +
         "warning, the verifier lane runs the program laws and leaves the backend unknown, " +
         "the note numbers match it in both modes, the compare lane pins A and diffs the live " +
-        "program by exact ticks, the run drawer verifies a pasted Run Record and refuses another " +
-        "program's, and the reader's clamp axis and band " +
-        "reach the exported file and the program id the CLI reports",
+        "program by exact ticks, the targets bar measures its exact tick gap and applying it meets " +
+        "the target, the sweep strip's front, saturation and cliff equal `gimbal sweep` and its " +
+        "marker follows the largest coefficient, the run drawer verifies a pasted Run Record and " +
+        "refuses another program's, and the reader's clamp axis and band reach the exported file " +
+        "and the program id the CLI reports",
     };
   } finally {
     await rm(downloadDir, { recursive: true, force: true }).catch(() => {});

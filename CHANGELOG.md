@@ -10,6 +10,39 @@ an RFC and a migration note.
 
 ### Added
 
+- A published release key and a Sigstore-shaped signature bundle. `keys/` ships
+  the 0.x public key with its fingerprint in `keys/README.md`, and `gimbal key
+  inspect` reads a key back so a reader can compare the two. `pack sign
+  --sigstore` writes the same statement in Sigstore's bundle envelope (media
+  type `application/vnd.dev.sigstore.bundle+json;version=0.3`, a `SHA2_256`
+  digest, a standard-base64 Ed25519 signature, and a key hint rather than the
+  key), and `pack verify --sigstore --public-key` checks the digest, the hint
+  and the signature. No pack in the repository is signed with the release key,
+  the private half is not here, and `cosign` has not been run against a bundle,
+  so cross-tool compatibility is unverified; the docs say all three.
+- `gimbal bench --execute --runner "cmd" --pack <pack> --out <dir>` runs every
+  sigma cell through a runner command, with the cell, the compiled program and
+  the pack on its stdin, and requires the Run Record it returns to name that
+  program, pack, bench and cell before writing `<cellId>.json`. `benchProgram`
+  compiles one `add` on the cell's axis at its coefficient and layer, on the
+  pack its condition's orthogonalization produces; a raw-units cell or one that
+  names no axis is refused rather than guessed at. The shipped reference runner
+  is `examples/review-bot/bench-runner.mjs`: it applies the program to a
+  synthetic activation and every record says no model was run.
+  `scripts/check-bench.mjs` executes a sigma plan end-to-end, then checks the
+  same directory with `--runs`, and requires the committed raw-units plan to
+  refuse those cells without writing a record.
+- The Cockpit has a targets bar and a sweep strip. The targets bar types a
+  coefficient per axis and reports the exact signed tick gap to the compiled
+  program, with the axes that differ and the summed residual; **apply targets**
+  sets the sliders and the line reads `target met · residual 0 ticks`. It is a
+  coefficient target, not a solved readout: no response matrix is loaded, and
+  the panel says so. The sweep strip plots nine synthetic dose points and
+  reports the front count, saturation strength and fluency cliff from the
+  core's `sweepReport`, with a marker at the largest coefficient on screen; the
+  site check compares those numbers with `gimbal sweep` on the committed
+  `examples/cockpit/sweep.json` and requires the line to say no model was run.
+  Reset clears the targets and puts the marker back at zero.
 - `gimbal compare <a.steer.yaml> <b.steer.yaml> …` compiles each file by the same
   path `check` uses and prints one column per program of exact signed tick
   totals, with non-`add` terms named as operations rather than folded into a

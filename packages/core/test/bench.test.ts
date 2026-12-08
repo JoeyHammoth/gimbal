@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   benchCoverage,
+  benchProgram,
+  packHash,
   parseBenchConfig,
   planBench,
+  type AxisPack,
   type BenchConfig,
   type RunRecord,
 } from "../src/index.js";
@@ -45,6 +48,24 @@ function yamlShape(source: BenchConfig): Record<string, unknown> {
   };
 }
 
+function samplePack(): AxisPack {
+  const axis = (id: string, values: number[]): AxisPack["axes"][number] => ({
+    id,
+    label: id,
+    layer: 14,
+    direction: Float64Array.from(values),
+    sigma: 1,
+  });
+  return {
+    format: "gimbal-1",
+    id: "bench/synthetic",
+    model: "toy (synthetic)",
+    layer: 14,
+    license: "Apache-2.0 (synthetic)",
+    axes: [axis("caution", [0.9, 0.1, 0]), axis("terse", [1, 0, 0])],
+  };
+}
+
 function record(runId: string, params: Record<string, string | number | boolean>): RunRecord {
   return {
     runId,
@@ -62,6 +83,42 @@ function record(runId: string, params: Record<string, string | number | boolean>
     client: { version: "0.1.0" },
   };
 }
+
+test("a cell becomes one add on the axis it names, or is refused", () => {
+  const pack = samplePack();
+  const plan = planBench(
+    config({
+      conditions: [
+        { name: "sigma", units: "sigma", ortho: "none", axis: "terse" },
+        { name: "gs", units: "sigma", ortho: "gs", order: ["caution"], axis: "terse" },
+      ],
+      grid: { coeffSigma: [1], layers: [14] },
+      seedSet: [1],
+    }),
+  );
+  assert.equal(plan.cells[0]!.axis, "terse");
+  const plain = benchProgram(pack, plan.cells[0]!);
+  assert.equal(plain.pack, packHash(pack));
+  assert.equal(plain.terms.length, 1);
+  assert.equal(plain.terms[0]!.op, "add");
+  assert.equal(plain.terms[0]!.axis, "terse");
+  assert.equal(plain.terms[0]!.c, 8);
+  assert.deepEqual(plain.terms[0]!.layers, { from: 14, to: 14 });
+
+  // Orthogonalizing changes the pack the program is compiled against, so the
+  // record cites the pack that was actually applied.
+  const orthogonal = benchProgram(pack, plan.cells[1]!);
+  assert.notEqual(orthogonal.pack, plain.pack);
+
+  assert.throws(
+    () => benchProgram(pack, { ...plan.cells[0]!, axis: undefined }),
+    /names no axis/,
+  );
+  assert.throws(
+    () => benchProgram(pack, { ...plan.cells[0]!, units: "raw" }),
+    /raw units/,
+  );
+});
 
 test("a plan is the exact cartesian product, addressed and deterministic", () => {
   const source = config();
