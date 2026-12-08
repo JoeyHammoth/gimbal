@@ -45,11 +45,15 @@ import {
   signaturePayload,
   signaturePolicyReport,
   packSignatureBinding,
+  type SignatureBinding,
+  type SignaturePolicyReport,
   parseBenchConfig,
   planBench,
   benchCoverage,
   formatBenchPlan,
   formatBenchCoverage,
+  comparePrograms,
+  formatComparison,
   diffRunRecords,
   type PackSignature,
   formatRunDiff,
@@ -171,7 +175,8 @@ COMMANDS
   init [dir]                      Scaffold .steer.yaml
         [--force]
   axes check <pack.json>          Gram matrix, kappa, principal angles
-        [--min-angle 20] [--max-kappa 10] [--json]
+        [--min-angle 20] [--max-kappa 10]
+        [--signature pack.sig.json] [--public-key key.pem] [--json]
   axes ortho <pack.json>          Orthogonalize with locks (pure preview)
         [--order a,b] [--lock a] [--mode gs|modified-gs|lowdin]
         [--out orthogonalized.json|.safetensors] [--json]
@@ -199,6 +204,8 @@ COMMANDS
         [--prompt "text"] [--json]
   sweep <points.json>             Dose–response summary and Pareto front
         [--cliff 0.5] [--json]
+  compare <a> <b> [<c>…]           Compare compiled programs by exact ticks
+        [--json]
   pack sign <pack>                Sign a pack with an Ed25519 key
         --key <key.pem> [--key-id name] [--out pack.sig.json]
   pack verify <pack>              Check a pack's signature against a key
@@ -247,6 +254,34 @@ async function commandAxesCheck(args: Args): Promise<number> {
   const uncalibrated = reports.filter((report) => !report.calibrated).map((report) => report.id);
   const overKappa = gram.kappa > maxKappa;
 
+  // A signature is checked only when one is named. A pack with no bundle is not
+  // reported as unsigned here: `axes check` did not look, and silence must not
+  // read as a verdict. `--public-key` alone cannot verify anything, because the
+  // bundle is what carries the statement.
+  const signatureFile = flag(args, "signature");
+  const publicKeyFile = flag(args, "public-key");
+  if (publicKeyFile !== undefined && signatureFile === undefined) {
+    throw new UsageError("axes check needs --signature <bundle.json> to use --public-key");
+  }
+  const signatureReport =
+    signatureFile === undefined
+      ? null
+      : await inspectSignature(pack, signatureFile, publicKeyFile);
+  const signatureOk = signatureReport === null || signatureReport.problems.length === 0;
+  const signatureVerified =
+    signatureReport !== null &&
+    signatureReport.binding.ok &&
+    signatureReport.keyMatches === true &&
+    signatureReport.signatureValid === true;
+  const signatureState =
+    signatureReport === null
+      ? null
+      : signatureVerified
+        ? "verified"
+        : signatureReport.problems.length > 0
+          ? "failed"
+          : "binding-only";
+
   if (has(args, "json")) {
     out(
       JSON.stringify(
@@ -260,17 +295,41 @@ async function commandAxesCheck(args: Args): Promise<number> {
           minAngleDeg: gram.minAngleDeg,
           warning: gram.warning,
           uncalibrated,
-          pass: !overKappa && gram.warning === null,
+          signature:
+            signatureReport === null
+              ? null
+              : {
+                  state: signatureState,
+                  ok: signatureOk,
+                  keyId: signatureReport.signature.keyId,
+                  keyFingerprint: signatureReport.signature.keyFingerprint,
+                  keyMatches: signatureReport.keyMatches,
+                  signatureValid: signatureReport.signatureValid,
+                  problems: signatureReport.problems,
+                },
+          pass: !overKappa && gram.warning === null && signatureOk,
         },
         null,
         2,
       ),
     );
-    return overKappa || gram.warning !== null ? EXIT.conformance : EXIT.ok;
+    return overKappa || gram.warning !== null || !signatureOk ? EXIT.conformance : EXIT.ok;
   }
 
   out(`pack        ${pack.id}  (${pack.model} L${pack.layer})`);
   out(`hash        sha256:${packHash(pack).slice(0, 12)}…`);
+  if (signatureReport !== null) {
+    const note =
+      signatureState === "verified"
+        ? "verified"
+        : signatureState === "failed"
+          ? "FAILED"
+          : "binding ok · not verified (no --public-key)";
+    out(
+      `signature   ${signatureReport.signature.algorithm} · key ${signatureReport.signature.keyId} · ${note}`,
+    );
+    for (const problem of signatureReport.problems) out(`problem     ${problem}`);
+  }
   out(`axes        ${reports.length} (${reports.length - uncalibrated.length} calibrated)`);
   out(`kappa       ${fixed(gram.kappa)}   closest pair ${fixed(gram.minAngleDeg, 1)}°`);
   out(`policy      max kappa ${fixed(maxKappa, 1)} · min angle ${fixed(numberFlag(args, "min-angle", 20), 0)}°`);
@@ -278,8 +337,8 @@ async function commandAxesCheck(args: Args): Promise<number> {
   if (uncalibrated.length > 0) {
     out(`uncalibrated ${uncalibrated.join(", ")} — σ-units are not comparable there`);
   }
-  out(`RESULT      ${overKappa || gram.warning !== null ? "fail" : "pass"}`);
-  return overKappa || gram.warning !== null ? EXIT.conformance : EXIT.ok;
+  out(`RESULT      ${overKappa || gram.warning !== null || !signatureOk ? "fail" : "pass"}`);
+  return overKappa || gram.warning !== null || !signatureOk ? EXIT.conformance : EXIT.ok;
 }
 
 async function commandAxesOrtho(args: Args): Promise<number> {
@@ -873,9 +932,95 @@ async function commandSweep(args: Args): Promise<number> {
   return EXIT.ok;
 }
 
+/**
+ * Compare two or more compiled programs. The files are the programs: each is
+ * parsed and canonicalized by the same path `check` uses, so the table cannot
+ * describe something the rest of the tool would not accept.
+ */
+async function commandCompare(args: Args): Promise<number> {
+  const files = args.positionals.slice(1);
+  if (files.length < 2) {
+    throw new UsageError("compare needs at least two .steer.yaml files");
+  }
+  const programs: Program[] = [];
+  for (const file of files) {
+    programs.push(programFromSteerFile(parseSteerFile(await readText(file))));
+  }
+  const comparison = comparePrograms(programs);
+  out(has(args, "json") ? JSON.stringify(comparison, null, 2) : formatComparison(comparison));
+  // A difference is the answer, not a failure: comparing is not a check.
+  return EXIT.ok;
+}
+
 function keyFingerprint(publicKey: ReturnType<typeof createPublicKey>): string {
   const der = publicKey.export({ type: "spki", format: "der" }) as Buffer;
   return `sha256:${createHash("sha256").update(der).digest("hex")}`;
+}
+
+interface SignatureInspection {
+  readonly signature: PackSignature;
+  readonly policy: SignaturePolicyReport;
+  readonly binding: SignatureBinding;
+  readonly keyMatches: boolean | null;
+  readonly signatureValid: boolean | null;
+  readonly problems: readonly string[];
+}
+
+/**
+ * Read a bundle, bind it to the pack, and verify the key and signature when a
+ * public key is supplied. Without a key the envelope is still checked — a
+ * bundle for another pack never passes — but authenticity is `null`, not true.
+ */
+async function inspectSignature(
+  pack: AxisPack,
+  signatureFile: string,
+  keyFile: string | undefined,
+  options: { readonly allowUnsigned?: boolean } = {},
+): Promise<SignatureInspection> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readText(signatureFile));
+  } catch {
+    throw new UsageError(`"${signatureFile}" is not JSON`);
+  }
+  const signature = parsePackSignature(parsed);
+  const policy = signaturePolicyReport(signature, pack, options);
+  const binding = packSignatureBinding(signature, pack);
+  const problems = [...policy.problems];
+
+  let keyMatches: boolean | null = null;
+  let signatureValid: boolean | null = null;
+  if (keyFile !== undefined) {
+    let publicKey: ReturnType<typeof createPublicKey>;
+    try {
+      publicKey = createPublicKey(await readText(keyFile));
+    } catch {
+      throw new UsageError(`"${keyFile}" is not a readable public key`);
+    }
+    if (publicKey.asymmetricKeyType !== "ed25519") {
+      throw new UsageError(`"${keyFile}" is not an Ed25519 key`);
+    }
+    const fingerprint = keyFingerprint(publicKey);
+    keyMatches = fingerprint === signature.keyFingerprint;
+    try {
+      signatureValid = verifyBytes(
+        null,
+        Buffer.from(signaturePayload(pack), "utf8"),
+        publicKey,
+        Buffer.from(signature.signature, "base64url"),
+      );
+    } catch {
+      signatureValid = false;
+    }
+    if (!keyMatches) {
+      problems.push(
+        `bundle names key ${signature.keyFingerprint.slice(0, 22)}…, the supplied key is ${fingerprint.slice(0, 22)}…`,
+      );
+    }
+    if (!signatureValid) problems.push("signature does not verify against the supplied key");
+  }
+
+  return { signature, policy, binding, keyMatches, signatureValid, problems };
 }
 
 async function commandPackSign(args: Args): Promise<number> {
@@ -952,54 +1097,15 @@ async function commandPackVerify(args: Args): Promise<number> {
     return policy.ok ? EXIT.ok : EXIT.conformance;
   }
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await readText(signatureFile));
-  } catch {
-    throw new UsageError(`"${signatureFile}" is not JSON`);
-  }
-  const signature = parsePackSignature(parsed);
-  const policy = signaturePolicyReport(signature, pack, { allowUnsigned });
-  const binding = packSignatureBinding(signature, pack);
-
   const keyFile = flag(args, "public-key");
   if (keyFile === undefined) {
     throw new UsageError(
       "pack verify needs --public-key <public-key.pem>; a bundle does not carry the key it claims",
     );
   }
-  let publicKey: ReturnType<typeof createPublicKey>;
-  try {
-    publicKey = createPublicKey(await readText(keyFile));
-  } catch {
-    throw new UsageError(`"${keyFile}" is not a readable public key`);
-  }
-  if (publicKey.asymmetricKeyType !== "ed25519") {
-    throw new UsageError(`"${keyFile}" is not an Ed25519 key`);
-  }
-
-  const fingerprint = keyFingerprint(publicKey);
-  const keyMatches = fingerprint === signature.keyFingerprint;
-  let signatureValid = false;
-  try {
-    signatureValid = verifyBytes(
-      null,
-      Buffer.from(signaturePayload(pack), "utf8"),
-      publicKey,
-      Buffer.from(signature.signature, "base64url"),
-    );
-  } catch {
-    signatureValid = false;
-  }
-
-  const problems = [...policy.problems];
-  if (!keyMatches) {
-    problems.push(
-      `bundle names key ${signature.keyFingerprint.slice(0, 22)}…, the supplied key is ${fingerprint.slice(0, 22)}…`,
-    );
-  }
-  if (!signatureValid) problems.push("signature does not verify against the supplied key");
-  const ok = policy.ok && keyMatches && signatureValid;
+  const inspection = await inspectSignature(pack, signatureFile, keyFile, { allowUnsigned });
+  const { signature, policy, binding, keyMatches, signatureValid, problems } = inspection;
+  const ok = policy.ok && keyMatches === true && signatureValid === true;
 
   if (has(args, "json")) {
     out(
@@ -1022,7 +1128,7 @@ async function commandPackVerify(args: Args): Promise<number> {
     out(`pack        sha256:${binding.packHash.slice(0, 12)}…`);
     out(`signature   ed25519 · key ${signature.keyId}`);
     out(`binding     ${binding.ok ? "ok" : "MISMATCH"}`);
-    out(`key         ${keyMatches ? "ok" : "MISMATCH"}  ${fingerprint.slice(0, 22)}…`);
+    out(`key         ${keyMatches ? "ok" : "MISMATCH"}  ${signature.keyFingerprint.slice(0, 22)}…`);
     out(`crypto      ${signatureValid ? "valid" : "INVALID"}`);
     for (const problem of problems) out(`problem     ${problem}`);
     out(`RESULT      ${ok ? "pass" : "fail"}`);
@@ -1141,6 +1247,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         return await commandPrompt(args);
       case "sweep":
         return await commandSweep(args);
+      case "compare":
+        return await commandCompare(args);
       case "pack":
         if (subcommand === "sign") return await commandPackSign(args);
         if (subcommand === "verify") return await commandPackVerify(args);

@@ -58,7 +58,7 @@ fails on a stale table and on any console example below whose output differs.
 | Command | What it does | Options |
 |---|---|---|
 | `init [dir]` | Scaffold .steer.yaml | `[--force]` |
-| `axes check <pack.json>` | Gram matrix, kappa, principal angles | `[--min-angle 20] [--max-kappa 10] [--json]` |
+| `axes check <pack.json>` | Gram matrix, kappa, principal angles | `[--min-angle 20] [--max-kappa 10] [--signature pack.sig.json] [--public-key key.pem] [--json]` |
 | `axes ortho <pack.json>` | Orthogonalize with locks (pure preview) | `[--order a,b] [--lock a] [--mode gs\|modified-gs\|lowdin] [--out orthogonalized.json\|.safetensors] [--json]` |
 | `axes source <source.json>` | Record a source's provenance into a pack | `[--id name] [--out pack.json] [--json]` |
 | `steer "<grammar>"` | Compile a steering program | `[--pack pack.json] [--prompt "text"] [--json]` |
@@ -71,6 +71,7 @@ fails on a stale table and on any console example below whose output differs.
 | `run diff <a.json> <b.json>` | Compare two Run Records and their metrics | `[--json]` |
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
+| `compare <a> <b> [<c>…]` | Compare compiled programs by exact ticks | `[--json]` |
 | `pack sign <pack>` | Sign a pack with an Ed25519 key | `--key <key.pem> [--key-id name] [--out pack.sig.json]` |
 | `pack verify <pack>` | Check a pack's signature against a key | `--public-key <key.pem> [--signature pack.sig.json] [--allow-unsigned] [--json]` |
 | `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json]` |
@@ -153,6 +154,29 @@ residual    0.000
 control     max 1.204 of 4.000 allowed
 RESULT      reachable
 ```
+
+## Comparing programs
+
+`compare` compiles each file by the same path `check` uses and prints one column
+per program of exact signed tick totals. A clamp, ablation or rotation is named
+as an operation on its axis, so a guardrail is never shown as a zero coefficient:
+
+```console
+$ gimbal compare examples/review-bot/review-bot.steer.yaml examples/review-bot/clamped.steer.yaml
+pack        sha256:dcbb729c6863…
+programs    A fd77069141e0…  B 4b868413b99a…
+axis        A             B
+caution     +2t           +0t clamp(-12t..12t)
+formal      -2t           +0t
+terse       +6t           +6t
+RESULT      differ on caution, formal
+```
+
+One tick is a difference, and nothing is rounded to σ for display. Two programs
+compiled against different packs are refused with exit 4 rather than compared,
+because σ has no common meaning across packs. A difference is the answer, not a
+failure, so the command exits 0; `--json` returns the same comparison as data.
+The table is a comparison of programs, not of model output: no model is run.
 
 ## Grammar
 
@@ -338,6 +362,13 @@ the synthetic example pack is unsigned, and `pack verify` says that instead of
 inventing trust. `--json` reports `state`, `keyMatches`, `signatureValid` and the
 problems.
 
+`gimbal axes check <pack> --signature <bundle.json>` reports the same envelope
+beside the Gram report, and adding `--public-key` also checks the fingerprint and
+the signature. Without a key the line reads `binding ok · not verified`, and a
+supplied bundle that does not bind or verify exits 3. With no `--signature` the
+command does not look at signatures at all, so its result is about geometry
+alone; it never calls an unsigned pack verified.
+
 ## Planning a bench
 
 `bench <config.yaml>` reads the pre-registration shape: `id`, `seed_set`,
@@ -375,8 +406,8 @@ $ echo $?
 ## JSON output
 
 `axes check`, `axes ortho`, `axes source`, `steer`, `matrix`, `solve`, `check`,
-`run show`, `run verify`, `run diff`, `run replay`, `sweep`, `pack verify` and
-`bench` accept `--json`.
+`run show`, `run verify`, `run diff`, `run replay`, `sweep`, `compare`, `pack
+verify` and `bench` accept `--json`.
 The exit code is unchanged: a failing check still exits 3, so a pipeline can use
 the JSON for the report and the status for the gate.
 

@@ -18,7 +18,9 @@ import {
   demoPack,
   describeTerms,
   panelVerifierReports,
+  parseRecordText,
   programFromPanel,
+  recordDrawer,
 } from "../src/instrument.js";
 
 test("the demo pack is deterministic and carries a real gimbal lock", () => {
@@ -330,4 +332,96 @@ test("orthogonalizing the panel's pack reduces the lock and reports the cost", (
   assert.ok(warm.removedFraction > 0.2, "warm must lose a large share, visibly");
   assert.ok(result.reports.every((entry) => entry.collateral <= 1 && entry.collateral >= 0));
   assert.ok(before.warning !== null);
+});
+
+function recordJson(program: string, pack: string, params: Record<string, string> = {}): string {
+  return JSON.stringify({
+    runId: "run-drawer",
+    ts: "2026-12-08T00:00:00.000Z",
+    programId: program,
+    packHash: pack,
+    backend: { kind: "prompt", model: "toy", revision: "0" },
+    seed: 7,
+    prompt_hash: "prompt-hash",
+    params,
+    output: "a measured response",
+    tokens: { prompt: 10, completion: 4 },
+    timings: { ttft_ms: 12, tps: 40 },
+    readouts: [0.5],
+    client: { version: "0.1.0" },
+  });
+}
+
+test("the run drawer verifies a pasted record against the program on screen", () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.5]]),
+    locks: new Set(),
+    order: ["terse"],
+  });
+  const parsed = parseRecordText(
+    recordJson(programId(program), packHash(pack), { bench: "smoke-001", cell: "abc" }),
+  );
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  const report = recordDrawer(parsed.record, program, pack);
+  assert.equal(report.state, "verified");
+  assert.equal(report.runId, "run-drawer");
+  assert.deepEqual(report.problems, []);
+  assert.equal(report.result, "matches this program and pack");
+  const fields = report.rows.map((row) => `${row.label}=${row.value}`);
+  assert.ok(fields.includes(`program=matches ${programId(program).slice(0, 12)}…`));
+  assert.ok(fields.includes(`pack=matches sha256:${packHash(pack).slice(0, 12)}…`));
+  assert.ok(fields.includes("params=bench=smoke-001, cell=abc"));
+  assert.ok(fields.includes("output=19 characters"));
+});
+
+test("a record for another program is a mismatch, not a result to display", () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.5]]),
+    locks: new Set(),
+    order: ["terse"],
+  });
+  const parsed = parseRecordText(recordJson("0".repeat(64), packHash(pack)));
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  const report = recordDrawer(parsed.record, program, pack);
+  assert.equal(report.state, "mismatch");
+  assert.equal(report.problems.length, 1);
+  assert.match(report.problems[0]!, /does not match the program/);
+  assert.match(report.result, /does not match this program and pack/);
+
+  // A record for another pack fails on the pack, not only on the program.
+  const other = parseRecordText(recordJson(programId(program), "1".repeat(64)));
+  assert.equal(other.ok, true);
+  if (!other.ok) return;
+  const wrongPack = recordDrawer(other.record, program, pack);
+  assert.equal(wrongPack.state, "mismatch");
+  assert.match(wrongPack.problems.join(" "), /does not match the pack/);
+});
+
+test("the drawer refuses a pasted record before it can show a half-filled row", () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map(),
+    locks: new Set(),
+    order: [],
+  });
+  assert.equal(recordDrawer(null, program, pack).state, "closed");
+
+  const empty = parseRecordText("   ");
+  assert.equal(empty.ok, false);
+  if (!empty.ok) assert.match(empty.problem, /paste a Run Record/);
+
+  const notJson = parseRecordText("{");
+  assert.equal(notJson.ok, false);
+  if (!notJson.ok) assert.match(notJson.problem, /^not JSON:/);
+
+  const incomplete = parseRecordText(JSON.stringify({ runId: "x" }));
+  assert.equal(incomplete.ok, false);
+  if (!incomplete.ok) assert.match(incomplete.problem, /^GIMBAL_E_PARSE:/);
 });

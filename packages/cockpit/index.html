@@ -120,6 +120,26 @@
           Pins compare the compiled programs term by term, in exact ticks. This is not a
           comparison of model output: no backend is connected.
         </p>
+        <h3>Run drawer</h3>
+        <p class="hint">
+          Paste a Run Record and open it. The drawer checks its program id and pack hash against
+          the panel, so a record for another program is refused here instead of shown as a
+          result. The recorded output is measured by length, never judged: no backend is
+          connected.
+        </p>
+        <label class="sr-label" for="record">Run Record JSON</label>
+        <textarea
+          id="record"
+          class="record"
+          rows="4"
+          spellcheck="false"
+          placeholder='{"runId": "run-1", "ts": "2026-12-08T00:00:00.000Z", …}'
+        ></textarea>
+        <div class="drawer-actions">
+          <button id="open-record" type="button" class="button ghost">open record</button>
+          <button id="clear-record" type="button" class="button ghost">clear</button>
+        </div>
+        <ul id="record-report" class="record-report" aria-live="polite"></ul>
       </section>
     </main>
 
