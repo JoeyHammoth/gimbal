@@ -184,7 +184,10 @@ recorded and no key inside the bundle. `gimbal pack sign --key` writes it and
 `gimbal pack verify --public-key` checks the binding, the fingerprint and the
 signature; an unsigned pack is refused unless `--allow-unsigned`. The policy is
 a command rather than a default on every read, because the repository's
-synthetic pack has no release key. The multi-file directory tree above, a
+synthetic pack has no release key. `gimbal axes check --signature` reports the
+same envelope — and, with `--public-key`, the fingerprint and crypto check —
+beside the Gram report; with no bundle named it does not look, so its status says
+nothing about signatures either way. The multi-file directory tree above, a
 manifest, a published release key and a sigstore/cosign bundle remain planned.
 
 ## 7. Backends in detail

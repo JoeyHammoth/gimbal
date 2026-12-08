@@ -7,15 +7,19 @@
  */
 import {
   canonicalize,
+  isGimbalError,
   packHash,
+  parseRunRecordJson,
   programLawVerifier,
   runVerifiers,
   term,
+  verifyRunRecord,
   type AxisComparison,
   type Axis,
   type AxisPack,
   type Program,
   type ProgramComparison,
+  type RunRecord,
   type Verifier,
   type VerifierReport,
 } from "@gimbal/core";
@@ -192,6 +196,120 @@ function axisDifference(row: AxisComparison): string {
     .filter((entry): entry is string => entry !== null)
     .join(", ");
   return ops.length === 0 ? values : `${values} (${ops})`;
+}
+
+/**
+ * Parse the text a reader pastes into the run drawer.
+ *
+ * The same parser the CLI uses (`parseRunRecordJson`) reads it, so the drawer
+ * cannot accept a record `gimbal run show` would reject. A refusal names the
+ * coded error instead of showing a half-filled row.
+ */
+export type ParsedRecord =
+  | { readonly ok: true; readonly record: RunRecord }
+  | { readonly ok: false; readonly problem: string };
+
+export function parseRecordText(text: string): ParsedRecord {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) {
+    return { ok: false, problem: "paste a Run Record JSON object first" };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (error) {
+    return {
+      ok: false,
+      problem: `not JSON: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+  try {
+    return { ok: true, record: parseRunRecordJson(parsed) };
+  } catch (error) {
+    return {
+      ok: false,
+      problem: isGimbalError(error) ? `${error.code}: ${error.message}` : String(error),
+    };
+  }
+}
+
+export interface RecordRow {
+  readonly label: string;
+  readonly value: string;
+}
+
+export interface RecordDrawer {
+  readonly state: "closed" | "verified" | "mismatch";
+  readonly runId: string | null;
+  readonly rows: readonly RecordRow[];
+  /** Empty unless the record failed the program or pack check. */
+  readonly problems: readonly string[];
+  readonly result: string;
+}
+
+/**
+ * The run drawer's verdict.
+ *
+ * A record is shown with the checks the CLI's `run verify` makes: its program
+ * id, its pack hash and the pack the program was compiled against. A record for
+ * another program is not a result to display — it is a mismatch, and the drawer
+ * says so. The recorded output is summarised by length only; nothing here
+ * re-runs a model or judges the output.
+ */
+export function recordDrawer(
+  record: RunRecord | null,
+  program: Program,
+  pack: AxisPack,
+): RecordDrawer {
+  if (record === null) {
+    return { state: "closed", runId: null, rows: [], problems: [], result: "no Run Record open" };
+  }
+  const verification = verifyRunRecord(record, program, pack);
+  const params = Object.entries(record.params);
+  return {
+    state: verification.ok ? "verified" : "mismatch",
+    runId: record.runId,
+    rows: [
+      { label: "run", value: record.runId },
+      { label: "when", value: record.ts },
+      {
+        label: "backend",
+        value: `${record.backend.kind} · ${record.backend.model} @ ${record.backend.revision}`,
+      },
+      { label: "seed", value: String(record.seed) },
+      {
+        label: "program",
+        value: `${verification.programId.matches ? "matches" : "does not match"} ${record.programId.slice(0, 12)}…`,
+      },
+      {
+        label: "pack",
+        value: `${verification.packHash.matches ? "matches" : "does not match"} sha256:${record.packHash.slice(0, 12)}…`,
+      },
+      {
+        label: "compiled",
+        value: verification.programPack.matches ? "against this pack" : "against another pack",
+      },
+      {
+        label: "params",
+        value:
+          params.length === 0
+            ? "(none)"
+            : params.map(([key, value]) => `${key}=${value}`).join(", "),
+      },
+      { label: "output", value: `${record.output.length} characters` },
+      {
+        label: "readouts",
+        value:
+          record.readouts.length === 0
+            ? "(none)"
+            : record.readouts.map((value) => value.toFixed(3)).join(", "),
+      },
+    ],
+    problems: verification.problems,
+    result: verification.ok
+      ? "matches this program and pack"
+      : "does not match this program and pack",
+  };
 }
 
 /** One line per applied term, for the "Applied" readout. */

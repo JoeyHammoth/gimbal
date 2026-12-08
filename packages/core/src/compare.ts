@@ -125,3 +125,42 @@ export function comparePrograms(programs: readonly Program[]): ProgramComparison
     same,
   };
 }
+
+/** One column label per program: A, B, … in the order supplied. */
+export function comparisonLabels(comparison: ProgramComparison): string[] {
+  return comparison.programIds.map((_, index) => String.fromCharCode(65 + index));
+}
+
+/**
+ * The comparison as a fixed text table, for the CLI.
+ *
+ * A cell is the exact signed tick total, followed by any non-`add` operations
+ * on that axis. Nothing is rounded and no column is dropped: a clamp on one
+ * program appears as `clamp(…)`, never as an equal coefficient.
+ */
+export function formatComparison(comparison: ProgramComparison): string {
+  const labels = comparisonLabels(comparison);
+  const lines = [
+    `pack        sha256:${comparison.pack.slice(0, 12)}…`,
+    `programs    ${labels
+      .map((label, index) => `${label} ${comparison.programIds[index]!.slice(0, 12)}…`)
+      .join("  ")}`,
+    `axis        ${labels.map((label) => label.padEnd(14)).join("").trimEnd()}`,
+  ];
+  for (const row of comparison.axes) {
+    const cells = row.ticks.map((ticks, index) => {
+      const ops = row.ops[index] ?? [];
+      const body = `${ticks >= 0 ? "+" : ""}${ticks}t${ops.length === 0 ? "" : ` ${ops.join(" ")}`}`;
+      return body.padEnd(14);
+    });
+    lines.push(`${row.axis.padEnd(11)} ${cells.join("").trimEnd()}`);
+  }
+  lines.push(
+    `RESULT      ${
+      comparison.same
+        ? `${labels.join(" and ")} are the same program`
+        : `differ on ${comparison.differing.join(", ")}`
+    }`,
+  );
+  return lines.join("\n");
+}

@@ -17,17 +17,17 @@ not: **no model has been run and no real pack exists.**
   with canonical form and content address, `.steer.yaml` round-tripping, JSON and
   safetensors packs, the norm budget, the response matrix and the decoupler, the
   GSP conformance suite and the verifier seam, pack signature envelopes,
-  program comparison and bench planning. 161 tests.
+  program comparison and bench planning. 162 tests.
 - `packages/cli`: `init`, `axes check`, `axes ortho`, `axes source`, `steer`,
   `matrix`, `solve`, `check`, `prompt`, `sweep`, `run show` / `verify` / `diff` /
-  `replay`, `pack sign` / `verify`, and `bench`, with a test-runner verifier
-  adapter on `run verify` and meaningful exit codes. 31 tests.
+  `replay`, `pack sign` / `verify`, `compare`, and `bench`, with a test-runner
+  verifier adapter on `run verify` and meaningful exit codes. 33 tests.
 - `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
   writer/reader with hash verification, σ calibration, stability bootstrap, and
   the blind RQ7 scorer, and safetensors packs. 70 tests. None of it has seen a
   real model.
 - `packages/cockpit`: a static panel over a synthetic demo pack, with a verifier
-  lane and an A/B/n program compare lane. 15 tests.
+  lane, an A/B/n program compare lane and a run drawer. 18 tests.
 - RQ1: pre-registration, plus a frozen 288-prompt contrast set (12 axes,
   disjoint extraction/evaluation snippets) with a manifest and a reproducible
   generator.
@@ -76,8 +76,8 @@ reported, and one externally contributed pack.
 - Response matrix estimation on a real model, leakage and dead-knob reports.
 - Conformance suite for the wire protocol (built against an in-process
   reference; a real server is still needed); the reference server (alpha).
-- Cockpit A/B/n program compare is built; the run drawer, targets bar and sweep
-  strip are not.
+- Cockpit A/B/n program compare and the run drawer are built; the targets bar
+  and sweep strip are not.
 - First pre-registered experiment (RQ1/RQ3) on orthogonalization and leakage.
 
 Exit: a pre-registered report, published whether or not it supports the thesis.

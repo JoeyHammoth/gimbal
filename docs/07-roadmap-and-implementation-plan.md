@@ -119,9 +119,10 @@ Next by dependency: a real pack (1.1–1.2, needs HF access and a
 in-process reference server and catches 9 of 9 seeded bugs (`pnpm conformance`);
 it has not run against a real server, so it is not evidence about one. 2.7's
 program A/B/n compare lane exists in the Cockpit (it compares compiled programs,
-not model output); the targets bar, run drawer and sweep strip do not. 2.9's
-signature envelope and CLI sign/verify commands exist, with no published release
-key or sigstore bundle. 3.1's seam and a test-runner adapter exist (`gimbal run
+not model output), and the run drawer verifies a pasted Run Record against the
+program on screen; the targets bar and sweep strip do not. 2.9's signature
+envelope and CLI sign/verify commands exist, and `axes check --signature` reports
+one beside the Gram report, with no published release key or sigstore bundle. 3.1's seam and a test-runner adapter exist (`gimbal run
 verify --verifier`), and the Cockpit renders the verdicts; the Dafny, Bend and
 Lean adapters are not built.
 

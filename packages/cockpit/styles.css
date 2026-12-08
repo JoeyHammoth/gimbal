@@ -699,3 +699,75 @@ h3 {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* The run drawer. Fields are label/value pairs that wrap rather than widening
+   the inspector; a refusal and the verdict are plain text, so colour is never
+   the only thing carrying the result. */
+.record {
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.7rem;
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  resize: vertical;
+}
+.record:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.record-report {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.record-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.record-label {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  min-width: 5.2rem;
+}
+
+.record-row code {
+  color: var(--code-ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.record-empty,
+.record-result,
+.record-problem {
+  font-size: 0.8rem;
+  color: var(--ink-dim);
+  overflow-wrap: anywhere;
+}
+
+.record-problem {
+  color: var(--warn);
+}

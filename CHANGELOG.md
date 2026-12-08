@@ -10,6 +10,27 @@ an RFC and a migration note.
 
 ### Added
 
+- `gimbal compare <a.steer.yaml> <b.steer.yaml> …` compiles each file by the same
+  path `check` uses and prints one column per program of exact signed tick
+  totals, with non-`add` terms named as operations rather than folded into a
+  coefficient. One tick is a difference and two packs are refused (exit 4)
+  rather than compared, because σ has no common meaning across packs; a
+  difference is the answer, so the command exits 0. The formatter lives in the
+  core beside `comparePrograms`.
+- The Cockpit has a run drawer. A pasted Run Record is read by the CLI's
+  `parseRunRecordJson` and checked against the program on screen and the panel's
+  pack: a matching record lists its run id, backend, seed, params, output length
+  and readouts with a verified verdict, while another program's record is a
+  mismatch with the problem in words, malformed JSON is refused before a row is
+  drawn, and moving a slider re-checks the open record instead of leaving a
+  stale pass. Reset closes the drawer, because it changes the pack.
+- `gimbal axes check --signature <bundle.json> [--public-key <key.pem>]` reports
+  a pack signature beside the Gram report: `verified` when the envelope binds
+  and the crypto checks out, `binding-only` (and, in text, `not verified`) when
+  no key was supplied, and exit 3 when a supplied bundle does not bind or does
+  not verify. With no `--signature` the command does not look, so its exit
+  status is the geometry's alone. Both commands share one inspection path, so
+  `axes check` and `pack verify` cannot disagree about a bundle.
 - Packs can be signed and verified. `gimbal pack sign <pack> --key key.pem` writes
   a detached `<pack>.sig.json` in `gimbal-signature-1`: an Ed25519 signature over
   the canonical statement `{format, algorithm, packHash, packId}`, plus the pack

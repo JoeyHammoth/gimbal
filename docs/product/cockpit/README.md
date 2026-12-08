@@ -6,8 +6,10 @@ text the program renders to.
 
 **Status:** a demo, not a workbench. It runs the compiled `@gimbal/core` in the
 browser against a synthetic six-axis pack. No model is called, no file is loaded
-from disk, and nothing is saved between visits. The numbers it shows are computed
-exactly; the pack is not a measurement of a real model, and the panel says so.
+from disk, and nothing is saved between visits. A Run Record can be pasted into
+the run drawer, where it is checked against the panel rather than executed. The
+numbers it shows are computed exactly; the pack is not a measurement of a real
+model, and the panel says so.
 
 Open the Cockpit demo from the [site home](../index.html) — or run it locally:
 
@@ -30,7 +32,7 @@ wiring.
 |---|---|
 | **Axes rail** | One row per axis: coefficient in σ, its layer, whether σ is calibrated. The slider spans −2σ to +2σ in 1/8σ steps. |
 | **Program** | The compiled program as text, and the prompt the steered request would carry. The text is the file; the controls are a view of it. |
-| **Inspector** | κ for the pack, the closest pair's angle, text coverage, the verifier lane, the Gram matrix as a heat map, the applied terms, and the A/B/n compare lane. |
+| **Inspector** | κ for the pack, the closest pair's angle, text coverage, the verifier lane, the Gram matrix as a heat map, the applied terms, the A/B/n compare lane, and the run drawer. |
 | **Budget bar** | Worst-case norm against the cap, coloured by whether the program is over. |
 
 The bar's text, fill, colour and the note's "over budget" line are all compared
@@ -95,6 +97,14 @@ only a colour.
   and operation list match, so changing a clamp band or a lock ordering shows up
   even when no slider moved. Pins are cleared when the pack changes, because
   σ-units on two packs have no common meaning.
+- **Run drawer** opens a Run Record pasted as JSON. It is read by the CLI's
+  `parseRunRecordJson`, then checked against the program on screen and the demo
+  pack: a matching record lists its run id, backend, seed, params, output length
+  and readouts, and says `matches this program and pack`. A record naming
+  another program or pack is a mismatch with the problem in words, malformed
+  JSON is refused before a row is drawn, and moving a slider re-checks the open
+  record rather than leaving a stale pass. Reset closes the drawer, because it
+  changes the pack.
 - **Collateral** after orthogonalization is the fraction of an axis removed to
   make the set orthonormal. A locked axis reports 1.000 and is not modified.
 
@@ -125,6 +135,11 @@ only a colour.
 - **The compare lane compares files.** It shows that two compiled programs ask
   for different interventions, not that a model responds differently; there is
   no backend output to compare. The lane's hint says so.
+- **The run drawer checks identifiers, not output.** It confirms that a record
+  names the program and pack on screen and summarises the recorded output by
+  length. It never re-runs a model, and a verified record is not a judgement
+  that the output is good — the site check requires a matching record to verify
+  and another program's record to be refused.
 - **No model and no backend.** "Applied" reports the compiled terms, not a
   generated response. The verifier lane says so: `program-laws` is a real check
   of the compiled program, and `backend-output` is `unknown` because nothing was

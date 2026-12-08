@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   canonicalize,
   comparePrograms,
+  comparisonLabels,
+  formatComparison,
   packHash,
   programId,
   term,
@@ -85,6 +87,26 @@ test("a clamp is compared as an operation, never as a zero coefficient", () => {
   assert.equal(caution.differing, true);
   // A clamp changes the program id even though it adds no coefficient.
   assert.notEqual(comparison.programIds[0], comparison.programIds[1]);
+});
+
+test("the CLI table names every program and never rounds a tick", () => {
+  const source = pack();
+  const a = program(source, [term({ op: "add", axis: "terse", c: 0.5 })]);
+  const b = program(source, [
+    term({ op: "add", axis: "terse", c: 0.625 }),
+    term({ op: "clamp", axis: "caution", lo: -1.5, hi: 1.5 }),
+  ]);
+  const comparison = comparePrograms([a, b]);
+  assert.deepEqual(comparisonLabels(comparison), ["A", "B"]);
+  const lines = formatComparison(comparison).split("\n");
+  assert.equal(lines[0], `pack        sha256:${packHash(source).slice(0, 12)}…`);
+  assert.match(lines[1]!, /^programs {4}A [0-9a-f]{12}… {2}B [0-9a-f]{12}…$/);
+  assert.match(lines[2]!, /^axis {8}A +B$/);
+  assert.match(lines[3]!, /^caution {5}\+0t +\+0t clamp\(-12t\.\.12t\)$/);
+  assert.match(lines[4]!, /^terse {7}\+4t +\+5t$/);
+  assert.equal(lines[5], "RESULT      differ on caution, terse");
+  // The equal case is the same table with an explicit verdict, not a blank.
+  assert.match(formatComparison(comparePrograms([a, a])), /A and B are the same program$/);
 });
 
 test("programs compiled against different packs are refused, not compared", () => {

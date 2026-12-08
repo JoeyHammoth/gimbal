@@ -22,6 +22,8 @@ export {
 
 export {
   comparePrograms,
+  comparisonLabels,
+  formatComparison,
   type AxisComparison,
   type ProgramComparison,
 } from "./compare.js";

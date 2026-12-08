@@ -3022,6 +3022,102 @@ async function exportReport() {
       problems.push(`the compare difference does not name terse, A and now: \"${compared.diff}\"`);
     }
 
+    // 1c. The run drawer must check a pasted Run Record against the program on
+    // screen, not echo it back. A matching record verifies; one naming another
+    // program is a mismatch with a problem line; malformed JSON is refused
+    // before any row is drawn; clear closes it.
+    const drawerState = () =>
+      devtools.evaluate(`(() => {
+        const report = document.getElementById('record-report');
+        return {
+          state: report.dataset.state,
+          runId: report.dataset.runId,
+          problems: Number(report.dataset.problems),
+          rows: Array.from(document.querySelectorAll('#record-report .record-row')).map((row) => row.textContent.trim()),
+          result: document.querySelector('#record-report .record-result')?.textContent.trim() ?? '',
+          hint: document.querySelector('#record-report .record-empty')?.textContent.trim() ?? '',
+        };
+      })()`);
+    const drawerSeed = await devtools.evaluate(`(() => {
+      const report = document.getElementById('record-report');
+      return { programId: report.dataset.programId, packHash: report.dataset.packHash };
+    })()`);
+    const recordFor = (programId) =>
+      JSON.stringify({
+        runId: 'drawer-check',
+        ts: '2026-12-08T00:00:00.000Z',
+        programId,
+        packHash: drawerSeed.packHash,
+        backend: { kind: 'prompt', model: 'demo', revision: '0' },
+        seed: 7,
+        prompt_hash: 'drawer',
+        params: { bench: 'smoke-001', cell: 'cell-1' },
+        output: 'a measured response',
+        tokens: { prompt: 3, completion: 2 },
+        timings: { ttft_ms: 4, tps: 5 },
+        readouts: [0.5],
+        client: { version: '0.1.0' },
+      });
+    const pasteRecord = async (text) => {
+      await devtools.evaluate(`(() => {
+        const record = document.getElementById('record');
+        record.value = ${JSON.stringify(text)};
+        record.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await clickAt('#open-record');
+      await delay(200);
+    };
+    if (!/^[0-9a-f]{64}$/.test(drawerSeed.programId) || !/^[0-9a-f]{64}$/.test(drawerSeed.packHash)) {
+      problems.push(
+        `the run drawer does not carry the panel's program id and pack hash (${JSON.stringify(drawerSeed)})`,
+      );
+    } else {
+      await pasteRecord(recordFor(drawerSeed.programId));
+      const opened = await drawerState();
+      if (opened.state !== "verified" || opened.runId !== "drawer-check" || opened.problems !== 0) {
+        problems.push(
+          `opening a matching Run Record left state \"${opened.state}\" with ${opened.problems} problem(s)`,
+        );
+      }
+      if (opened.result !== "matches this program and pack") {
+        problems.push(`the drawer's verdict reads \"${opened.result}\" for a matching record`);
+      }
+      if (!opened.rows.some((row) => row.includes("bench=smoke-001"))) {
+        problems.push(`the drawer's rows do not carry the record's params: ${JSON.stringify(opened.rows)}`);
+      }
+
+      // Another program's record is refused, with the problem in words.
+      await pasteRecord(recordFor("0".repeat(64)));
+      const mismatched = await drawerState();
+      if (mismatched.state !== "mismatch" || mismatched.problems < 1) {
+        problems.push(
+          `a record for another program left state \"${mismatched.state}\" with ${mismatched.problems} problem(s)`,
+        );
+      }
+      if (!mismatched.result.includes("does not match")) {
+        problems.push(
+          `the drawer's verdict reads \"${mismatched.result}\" for another program's record`,
+        );
+      }
+
+      // Garbage is refused before a row is drawn, and clear closes the drawer.
+      await pasteRecord('{"runId": "x"}');
+      const refused = await drawerState();
+      if (refused.state !== "refused" || refused.problems !== 1 || refused.rows.length !== 0) {
+        problems.push(
+          `a malformed record left state \"${refused.state}\" with ${refused.rows.length} row(s)`,
+        );
+      }
+      await clickAt("#clear-record");
+      await delay(150);
+      const cleared = await drawerState();
+      if (cleared.state !== "closed" || !cleared.hint) {
+        problems.push(`clear left the drawer in state \"${cleared.state}\" with no hint`);
+      }
+      // Leave a record open so reset has to close it with the pack change.
+      await pasteRecord(recordFor(drawerSeed.programId));
+    }
+
     // 2. Reset re-locks and disables Export; orthogonalize then changes the pack.
     // The next export must still be a valid program, naming the new pack.
     await clickAt("#load-repo");
@@ -3032,6 +3128,7 @@ async function exportReport() {
       value: Number(document.querySelector('[data-focus="slider:terse"]').value),
       pinned: document.getElementById('compare').dataset.pinned,
       hint: document.querySelector('#compare .compare-empty') !== null,
+      record: document.getElementById('record-report').dataset.state,
     }))()`);
     if (reset.result !== "no steering" || reset.value !== 0) {
       problems.push(`reset left \"${reset.result}\" with terse at ${reset.value}`);
@@ -3039,6 +3136,9 @@ async function exportReport() {
     if (!reset.disabled) problems.push("Export stays enabled with nothing to export");
     if (reset.pinned !== "0" || !reset.hint) {
       problems.push(`reset left ${reset.pinned} pinned program(s) in the compare lane`);
+    }
+    if (reset.record !== "closed") {
+      problems.push(`reset left the run drawer in state \"${reset.record}\"`);
     }
 
     const orthoHit = await clickAt("#ortho");
@@ -3307,7 +3407,8 @@ async function exportReport() {
         "the kappa and closest-pair readouts match the CLI, the heat map's outlines agree with its " +
         "warning, the verifier lane runs the program laws and leaves the backend unknown, " +
         "the note numbers match it in both modes, the compare lane pins A and diffs the live " +
-        "program by exact ticks, and the reader's clamp axis and band " +
+        "program by exact ticks, the run drawer verifies a pasted Run Record and refuses another " +
+        "program's, and the reader's clamp axis and band " +
         "reach the exported file and the program id the CLI reports",
     };
   } finally {

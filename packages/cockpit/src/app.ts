@@ -19,6 +19,7 @@ import {
   DELTA_DIVISOR,
   type AxisPack,
   type Program,
+  type RunRecord,
 } from "@gimbal/core";
 import {
   DEFAULT_CLAMP_AXIS,
@@ -29,7 +30,9 @@ import {
   demoPack,
   describeTerms,
   panelVerifierReports,
+  parseRecordText,
   programFromPanel,
+  recordDrawer,
   type PanelState,
 } from "./instrument.js";
 
@@ -44,6 +47,10 @@ interface State extends PanelState {
   clampRange: number;
   /** Programs pinned for comparison; the live program is appended as `now`. */
   snapshots: Program[];
+  /** The Run Record opened in the drawer; checked against the live program. */
+  record: RunRecord | null;
+  /** Why a pasted record was refused, or null. */
+  recordProblem: string | null;
 }
 
 function element<T extends HTMLElement>(id: string): T {
@@ -61,6 +68,8 @@ const state: State = {
   clampAxis: null,
   clampRange: DEFAULT_CLAMP_RANGE,
   snapshots: [],
+  record: null,
+  recordProblem: null,
   prompt:
     "Review this diff for race conditions. Be terse, but do not skip the correctness caveats.",
 };
@@ -86,6 +95,8 @@ const elements = {
   clampRangeValue: element<HTMLElement>("clamp-range-value"),
   verifiers: element<HTMLElement>("verifiers"),
   compare: element<HTMLElement>("compare"),
+  record: element<HTMLTextAreaElement>("record"),
+  recordReport: element<HTMLElement>("record-report"),
 };
 
 // A render can finish after a later one started; only the newest verifier result
@@ -287,6 +298,66 @@ function renderCompare(current: Program): void {
   elements.compare.append(diff);
 }
 
+/**
+ * The run drawer: a pasted Run Record, checked live.
+ *
+ * The check runs against the program on screen, so moving a slider after
+ * opening a record turns it into a mismatch instead of leaving a stale pass. It
+ * reports the CLI's three checks (program id, pack hash, program→pack); the
+ * recorded output is only measured by length, never judged.
+ */
+function renderRecord(program: Program): void {
+  const report = recordDrawer(state.record, program, state.pack);
+  const refused = state.recordProblem !== null;
+  const problems = report.problems.length + (refused ? 1 : 0);
+  elements.recordReport.replaceChildren();
+  elements.recordReport.dataset.state = refused ? "refused" : report.state;
+  elements.recordReport.dataset.runId = report.runId ?? "";
+  elements.recordReport.dataset.problems = String(problems);
+  // The two values a pasted record must match are carried here so the site
+  // check can build one instead of guessing the demo pack's address.
+  elements.recordReport.dataset.programId = programId(program);
+  elements.recordReport.dataset.packHash = packHash(state.pack);
+
+  if (state.recordProblem !== null) {
+    const problem = document.createElement("li");
+    problem.className = "record-problem";
+    problem.textContent = state.recordProblem;
+    elements.recordReport.append(problem);
+    return;
+  }
+  if (report.state === "closed") {
+    const hint = document.createElement("li");
+    hint.className = "record-empty";
+    hint.textContent = "no Run Record open";
+    elements.recordReport.append(hint);
+    return;
+  }
+
+  for (const row of report.rows) {
+    const item = document.createElement("li");
+    item.className = "record-row";
+    const label = document.createElement("span");
+    label.className = "record-label";
+    label.textContent = row.label;
+    const value = document.createElement("code");
+    value.textContent = row.value;
+    item.append(label, value);
+    elements.recordReport.append(item);
+  }
+  for (const problem of report.problems) {
+    const item = document.createElement("li");
+    item.className = "record-problem";
+    item.textContent = problem;
+    elements.recordReport.append(item);
+  }
+  const result = document.createElement("li");
+  result.className = "record-result";
+  result.dataset.verdict = report.state;
+  result.textContent = report.result;
+  elements.recordReport.append(result);
+}
+
 function render(): void {
   renderAxes();
   const report = gramReport(state.pack);
@@ -336,6 +407,7 @@ function render(): void {
 
   elements.result.textContent = describeTerms(program);
   renderCompare(program);
+  renderRecord(program);
   void renderVerifiers(program);
 }
 
@@ -446,6 +518,25 @@ function bindControls(): void {
     render();
   });
 
+  element<HTMLButtonElement>("open-record").addEventListener("click", () => {
+    const parsed = parseRecordText(elements.record.value);
+    if (!parsed.ok) {
+      state.record = null;
+      state.recordProblem = `refused: ${parsed.problem}`;
+    } else {
+      state.record = parsed.record;
+      state.recordProblem = null;
+    }
+    render();
+  });
+
+  element<HTMLButtonElement>("clear-record").addEventListener("click", () => {
+    state.record = null;
+    state.recordProblem = null;
+    elements.record.value = "";
+    render();
+  });
+
   element<HTMLButtonElement>("load-repo").addEventListener("click", () => {
     state.pack = demoPack();
     state.coefficients.clear();
@@ -454,6 +545,11 @@ function bindControls(): void {
     state.clampAxis = null;
     state.clampRange = DEFAULT_CLAMP_RANGE;
     state.snapshots = [];
+    // A record names a program and a pack; reset changes the pack, so it goes
+    // with the pins rather than being checked against a panel someone cleared.
+    state.record = null;
+    state.recordProblem = null;
+    elements.record.value = "";
     elements.clampAxis.value = DEFAULT_CLAMP_AXIS;
     render();
     elements.note.textContent = "demo pack reloaded";
