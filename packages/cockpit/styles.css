@@ -652,3 +652,50 @@ h3 {
     animation: none !important;
   }
 }
+
+/* A/B/n program comparison. Each row wraps rather than widening the panel:
+   at 400% text in 320px the terms are the widest thing on the page. */
+.compare {
+  list-style: none;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.compare-program {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+}
+
+.compare-label {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  min-width: 2.6rem;
+}
+
+.compare-terms {
+  color: var(--ink-dim);
+  overflow-wrap: anywhere;
+}
+
+.compare-empty,
+.compare-diff {
+  font-size: 0.8rem;
+  color: var(--ink-dim);
+  overflow-wrap: anywhere;
+}
+
+/* A 12-character id at 400% text is wider than a 320px panel unless the flex
+   item is allowed to shrink and the code itself may break. */
+.compare-program code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

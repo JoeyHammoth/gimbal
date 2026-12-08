@@ -5,7 +5,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "pnpm -r build",
-    "check": "pnpm -r typecheck && pnpm -r test && node scripts/check-conformance.mjs && node --test scripts/filter-model.test.mjs scripts/colour.test.mjs scripts/check-schedule.test.mjs scripts/check-workflow-docs.test.mjs scripts/focus-visibility.test.mjs",
+    "check": "pnpm -r typecheck && pnpm -r test && node scripts/check-conformance.mjs && node scripts/check-bench.mjs && node --test scripts/filter-model.test.mjs scripts/colour.test.mjs scripts/check-schedule.test.mjs scripts/check-workflow-docs.test.mjs scripts/focus-visibility.test.mjs",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "site": "node scripts/build-site.mjs",
@@ -15,6 +15,7 @@
     "colour:test": "node --test scripts/colour.test.mjs",
     "schedule:test": "node --test scripts/check-schedule.test.mjs",
     "conformance": "node scripts/check-conformance.mjs",
+    "bench:smoke": "node scripts/check-bench.mjs",
     "workflows:check": "node scripts/check-workflow-docs.mjs",
     "focus:test": "node --test scripts/focus-visibility.test.mjs",
     "smoke:cockpit": "node scripts/smoke-cockpit.mjs",

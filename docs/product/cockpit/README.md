@@ -30,7 +30,7 @@ wiring.
 |---|---|
 | **Axes rail** | One row per axis: coefficient in σ, its layer, whether σ is calibrated. The slider spans −2σ to +2σ in 1/8σ steps. |
 | **Program** | The compiled program as text, and the prompt the steered request would carry. The text is the file; the controls are a view of it. |
-| **Inspector** | κ for the pack, the closest pair's angle, text coverage, the verifier lane, the Gram matrix as a heat map, and the applied terms. |
+| **Inspector** | κ for the pack, the closest pair's angle, text coverage, the verifier lane, the Gram matrix as a heat map, the applied terms, and the A/B/n compare lane. |
 | **Budget bar** | Worst-case norm against the cap, coloured by whether the program is over. |
 
 The bar's text, fill, colour and the note's "over budget" line are all compared
@@ -56,6 +56,7 @@ interfere. The response matrix, which measures interference, is a CLI command.
 | **bound axis** | Chooses the axis the guardrail bounds, from the pack's own axes. Picking one while the guardrail is on moves it there; the switch below is labelled with the axis it would bound. |
 | **clamp ⟨axis⟩** | Adds a guardrail term that keeps the chosen axis inside the band below. It bounds the axis rather than pushing it, so the budget leaves it out; a prompt cannot carry it, which is what the coverage readout reports. |
 | **clamp band** | Sets that band's half-width, from ±0.5σ to ±2.5σ in 0.5σ steps (default ±1.5σ). The value is shown beside the slider, and the exported clamp term and the Applied readout carry the band the reader set. |
+| **pin program** | Snapshots the compiled program as A, B, …; the live program is `now`. Later slider, lock and clamp changes show as exact tick differences per axis. Reset clears the pins, and orthogonalizing clears them because the pack changes. |
 | **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
 | **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts; the [CLI reference](../cli/README.md) shows that check. |
 | **copy** | Copies the full program id. The bar shows all 64 characters; the same value is in `data-program-id`. |
@@ -87,6 +88,13 @@ only a colour.
   `gimbal check --json`'s program id to equal the panel's, and the check fails
   if no downloaded file carried an inexpressible term at all — otherwise it
   could pass while only ever comparing the empty form with itself.
+- **Compare** is a comparison of programs, not of model output. Each pinned
+  program and `now` is reduced to exact signed tick totals per axis; a clamp,
+  ablation or rotation is listed as an operation rather than folded into a
+  coefficient. Two programs are equal only when their ids and every axis total
+  and operation list match, so changing a clamp band or a lock ordering shows up
+  even when no slider moved. Pins are cleared when the pack changes, because
+  σ-units on two packs have no common meaning.
 - **Collateral** after orthogonalization is the fraction of an axis removed to
   make the set orthonormal. A locked axis reports 1.000 and is not modified.
 
@@ -114,6 +122,9 @@ only a colour.
   `packages/cockpit/src/instrument.ts`.
 - **Orthogonalization is a preview.** It changes the panel's copy; nothing is
   written anywhere except the downloaded `.steer.yaml`.
+- **The compare lane compares files.** It shows that two compiled programs ask
+  for different interventions, not that a model responds differently; there is
+  no backend output to compare. The lane's hint says so.
 - **No model and no backend.** "Applied" reports the compiled terms, not a
   generated response. The verifier lane says so: `program-laws` is a real check
   of the compiled program, and `backend-output` is `unknown` because nothing was

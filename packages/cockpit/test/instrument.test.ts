@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   budgetOf,
   canonicalize,
+  comparePrograms,
   gramReport,
   orthogonalize,
   packHash,
@@ -11,6 +12,8 @@ import {
   term,
 } from "@gimbal/core";
 import {
+  comparisonDiff,
+  comparisonLabel,
   coverageLine,
   demoPack,
   describeTerms,
@@ -202,6 +205,64 @@ test("the guardrail bounds whichever axis the reader picks", () => {
   // Bounding another axis is still a bound, not a push.
   assert.ok(
     Math.abs(budgetOf(program, pack, { meanNorm: 1, maxBudgetFrac: 1.5 }).worst - 0.75) < 1e-12,
+  );
+});
+
+test("the compare lane names exact tick differences and labels pinned programs", () => {
+  const pack = demoPack();
+  const pinned = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.5]]),
+    locks: new Set(),
+    order: ["terse"],
+  });
+  const current = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.75]]),
+    locks: new Set(),
+    order: ["terse"],
+  });
+  assert.equal(comparisonLabel(0, 2), "A");
+  assert.equal(comparisonLabel(1, 2), "now");
+
+  const comparison = comparePrograms([pinned, current]);
+  assert.deepEqual(comparison.differing, ["terse"]);
+  assert.equal(comparisonDiff(comparison), "terse A +4t → now +6t");
+
+  // The same program compares equal and says so, rather than showing a diff
+  // row with two identical columns.
+  const same = comparePrograms([current, current]);
+  assert.equal(same.same, true);
+  assert.match(comparisonDiff(same), /no axis differs/);
+});
+
+// The panel's sliders add no non-add terms, so this wording is only reachable
+// by comparing programs built with the core grammar. A clamp is a bound, and a
+// compare lane that folded it into a coefficient would call two different
+// programs equal on that axis.
+test("the compare lane shows a clamp as an operation, not a coefficient", () => {
+  const pack = demoPack();
+  const plain = canonicalize({
+    v: 1,
+    pack: packHash(pack),
+    order: ["caution"],
+    locks: [],
+    terms: [],
+    metric: "euclid",
+  });
+  const guarded = canonicalize({
+    v: 1,
+    pack: packHash(pack),
+    order: ["caution"],
+    locks: [],
+    terms: [term({ op: "clamp", axis: "caution", lo: -1.5, hi: 1.5 })],
+    metric: "euclid",
+  });
+  const comparison = comparePrograms([plain, guarded]);
+  assert.deepEqual(comparison.differing, ["caution"]);
+  assert.equal(
+    comparisonDiff(comparison),
+    "caution A +0t → now +0t (now clamp(-12t..12t))",
   );
 });
 

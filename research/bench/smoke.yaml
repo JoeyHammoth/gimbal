@@ -1,0 +1,18 @@
+# smoke.yaml — the tiny plan CI builds on every check. It names the committed
+# synthetic pack so a plan can be built without a model, and it deliberately
+# includes a raw-units condition so the plan has to label it. No cell here has a
+# Run Record: this is a plan, not a result.
+id: smoke-001
+seed_set: [7]
+models:
+  - { id: "toy-review-2b (synthetic)", revision: "0000000" }
+backend: prompt
+axes_pack: sha256:dcbb729c68637cb20dfcea93c26787ad6da436fc16be48e1329f5949c5e0b84b
+conditions:
+  - { name: raw, units: raw, ortho: none }
+  - { name: sigma_gs, units: sigma, ortho: gs, order: [caution, terse, formal] }
+grid:
+  coeff_sigma: [-1, 1]
+  layers: [14]
+metrics: [fluency, instruction_following]
+out: research/bench/smoke/

@@ -9,6 +9,43 @@ export { GimbalError, fail, isGimbalError, type GimbalErrorCode } from "./errors
 export { sha256Hex, shortHash } from "./sha256.js";
 
 export {
+  SIGNATURE_FORMAT,
+  SIGNATURE_ALGORITHM,
+  signaturePayload,
+  parsePackSignature,
+  packSignatureBinding,
+  signaturePolicyReport,
+  type PackSignature,
+  type SignatureBinding,
+  type SignaturePolicyReport,
+} from "./signature.js";
+
+export {
+  comparePrograms,
+  type AxisComparison,
+  type ProgramComparison,
+} from "./compare.js";
+
+export {
+  parseBenchConfig,
+  planBench,
+  benchCoverage,
+  formatBenchPlan,
+  formatBenchCoverage,
+  type BenchConfig,
+  type BenchModel,
+  type BenchCondition,
+  type BenchGrid,
+  type BenchUnits,
+  type BenchOrtho,
+  type BenchCell,
+  type BenchCounts,
+  type BenchPlan,
+  type BenchCellCoverage,
+  type BenchCoverage,
+} from "./bench.js";
+
+export {
   vec,
   mat,
   cols,

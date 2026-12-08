@@ -10,6 +10,31 @@ an RFC and a migration note.
 
 ### Added
 
+- Packs can be signed and verified. `gimbal pack sign <pack> --key key.pem` writes
+  a detached `<pack>.sig.json` in `gimbal-signature-1`: an Ed25519 signature over
+  the canonical statement `{format, algorithm, packHash, packId}`, plus the pack
+  address, a key id and the SHA-256 fingerprint of the key's SPKI DER. The core
+  owns the payload and envelope (`signaturePayload`, `parsePackSignature`,
+  `packSignatureBinding`, `signaturePolicyReport`); the CLI owns the crypto,
+  because the core is pure and isomorphic. `gimbal pack verify --public-key
+  key.pem` refuses a bundle for another pack, a different key, a truncated or bad
+  signature, and an unsigned pack unless `--allow-unsigned`. The bundle carries
+  no key on purpose: the fingerprint names one, and verification needs it
+  supplied.
+- The Cockpit has an A/B/n compare lane. **pin program** snapshots the compiled
+  program; later edits are compared against it by exact tick totals per axis,
+  with non-`add` terms listed as operations rather than folded into a zero
+  coefficient. The lane says it compares programs, not model output, and pins are
+  cleared when the pack changes, because σ coefficients across packs have no
+  common unit.
+- `gimbal bench <config.yaml>` builds the run plan from the pre-registered
+  config: models × conditions × seeds × coefficients × layers, each cell
+  content-addressed from the bench id, model revision, condition, seed,
+  coefficient and layer. The plan is not a result and says so. `--runs <dir>`
+  matches Run Records by the `bench` and `cell` params and exits 3 while any cell
+  is missing or duplicated; unrelated records are reported, not counted, and a
+  raw-units condition is labelled. `scripts/check-bench.mjs` checks the committed
+  `research/bench/smoke.yaml` plan as part of `pnpm check`; no model is run.
 - Axis Packs have a binary container as well as JSON. `gimbal-safetensors-1`
   stores one little-endian `F64` row per axis and keeps the `gimbal-1` format,
   id, model, layer, license, per-axis σ and content address in the header; both
