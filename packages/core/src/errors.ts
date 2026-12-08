@@ -15,7 +15,9 @@ export type GimbalErrorCode =
   | "GIMBAL_E_SCOPE"
   | "GIMBAL_E_RESPONSE"
   | "GIMBAL_E_HASH"
-  | "GIMBAL_E_DOMAIN";
+  | "GIMBAL_E_DOMAIN"
+  | "GIMBAL_E_SIGNATURE"
+  | "GIMBAL_E_BENCH";
 
 /** A failure with a stable code, a human explanation and an optional hint. */
 export class GimbalError extends Error {

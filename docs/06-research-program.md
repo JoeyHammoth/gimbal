@@ -155,6 +155,12 @@ judges: [judge-a, judge-b]
 out: research/results/RQ3-001/
 ```
 
+`gimbal bench` v0 implements the planning half: it validates this config, builds
+one content-addressed cell per model × condition × seed × coefficient × layer,
+and checks which cells have a Run Record. It never executes a cell and never
+fills a missing one, so a complete plan is not a result. `research/bench/smoke.yaml`
+is the committed plan CI checks; no model has run it.
+
 ### Iteration rule
 Exploratory findings may motivate a *new* prereg; they may not be reported as confirmatory. Deviations are logged. Failed gates trigger one of: **iterate** (new prereg), **demote** (feature stays in `labs/` with its negative result), **remove** (documented).
 

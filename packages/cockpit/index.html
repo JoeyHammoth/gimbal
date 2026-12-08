@@ -50,6 +50,7 @@
             <select id="clamp-axis" class="axis-select"></select>
           </label>
           <button id="clamp" type="button" class="button ghost" aria-pressed="false" title="Keep caution inside ±1.5σ; a prompt cannot express this">clamp caution</button>
+          <button id="pin" type="button" class="button ghost">pin program</button>
           <button id="load-repo" type="button" class="button ghost">reset</button>
           <label class="clamp-range" for="clamp-range">
             clamp band ±
@@ -113,6 +114,12 @@
         </p>
         <h3>Applied</h3>
         <code id="result" class="result">—</code>
+        <h3>Compare</h3>
+        <ul id="compare" class="compare" aria-live="polite"></ul>
+        <p class="hint">
+          Pins compare the compiled programs term by term, in exact ticks. This is not a
+          comparison of model output: no backend is connected.
+        </p>
       </section>
     </main>
 

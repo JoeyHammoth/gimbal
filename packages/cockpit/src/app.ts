@@ -7,6 +7,7 @@
  */
 import {
   budgetOf,
+  comparePrograms,
   emptySteerFile,
   gramReport,
   orthogonalize,
@@ -17,10 +18,13 @@ import {
   DEFAULT_MIN_ANGLE_DEG,
   DELTA_DIVISOR,
   type AxisPack,
+  type Program,
 } from "@gimbal/core";
 import {
   DEFAULT_CLAMP_AXIS,
   DEFAULT_CLAMP_RANGE,
+  comparisonDiff,
+  comparisonLabel,
   coverageLine,
   demoPack,
   describeTerms,
@@ -38,6 +42,8 @@ interface State extends PanelState {
   prompt: string;
   clampAxis: string | null;
   clampRange: number;
+  /** Programs pinned for comparison; the live program is appended as `now`. */
+  snapshots: Program[];
 }
 
 function element<T extends HTMLElement>(id: string): T {
@@ -54,6 +60,7 @@ const state: State = {
   orthoMode: "modified-gs",
   clampAxis: null,
   clampRange: DEFAULT_CLAMP_RANGE,
+  snapshots: [],
   prompt:
     "Review this diff for race conditions. Be terse, but do not skip the correctness caveats.",
 };
@@ -78,6 +85,7 @@ const elements = {
   clampRange: element<HTMLInputElement>("clamp-range"),
   clampRangeValue: element<HTMLElement>("clamp-range-value"),
   verifiers: element<HTMLElement>("verifiers"),
+  compare: element<HTMLElement>("compare"),
 };
 
 // A render can finish after a later one started; only the newest verifier result
@@ -231,6 +239,54 @@ function renderHeatmap(report: ReturnType<typeof gramReport>): void {
   elements.heatmap.dataset.hotPairs = String(hot);
 }
 
+function appendCompareRow(labelText: string, idText: string, termsText: string): void {
+  const item = document.createElement("li");
+  item.className = "compare-program";
+  const label = document.createElement("span");
+  label.className = "compare-label";
+  label.textContent = labelText;
+  const id = document.createElement("code");
+  id.textContent = idText;
+  const terms = document.createElement("span");
+  terms.className = "compare-terms";
+  terms.textContent = termsText;
+  item.append(label, id, terms);
+  elements.compare.append(item);
+}
+
+function renderCompare(current: Program): void {
+  elements.compare.replaceChildren();
+  elements.compare.dataset.pinned = String(state.snapshots.length);
+  elements.compare.dataset.differing = "0";
+
+  // Nothing to compare against yet: show the live program and the hint, but do
+  // not call comparePrograms with one program — a comparison needs two.
+  if (state.snapshots.length === 0) {
+    appendCompareRow("now", `${programId(current).slice(0, 12)}…`, describeTerms(current));
+    const hint = document.createElement("li");
+    hint.className = "compare-empty";
+    hint.textContent = "pin the current program, change a control, then compare";
+    elements.compare.append(hint);
+    return;
+  }
+
+  const programs = [...state.snapshots, current];
+  const comparison = comparePrograms(programs);
+  programs.forEach((program, index) => {
+    appendCompareRow(
+      comparisonLabel(index, programs.length),
+      `${comparison.programIds[index]!.slice(0, 12)}…`,
+      describeTerms(program),
+    );
+  });
+
+  elements.compare.dataset.differing = String(comparison.differing.length);
+  const diff = document.createElement("li");
+  diff.className = "compare-diff";
+  diff.textContent = comparisonDiff(comparison);
+  elements.compare.append(diff);
+}
+
 function render(): void {
   renderAxes();
   const report = gramReport(state.pack);
@@ -279,6 +335,7 @@ function render(): void {
   elements.note.textContent = notes.join(" · ");
 
   elements.result.textContent = describeTerms(program);
+  renderCompare(program);
   void renderVerifiers(program);
 }
 
@@ -305,6 +362,9 @@ function bindControls(): void {
       mode: state.orthoMode,
     });
     state.pack = result.pack;
+    // Pinned programs name the old pack; a cross-pack table would compare
+    // coefficients with no common unit, so the pins go with the pack.
+    state.snapshots = [];
     // After `render()`: it recomputes the note, and would overwrite this result.
     render();
     elements.note.textContent = `orthogonalized (${state.orthoMode}): kappa ${result.kappaBefore.toFixed(
@@ -376,6 +436,16 @@ function bindControls(): void {
     render();
   });
 
+  element<HTMLButtonElement>("pin").addEventListener("click", () => {
+    const program = programFromPanel(state);
+    if (program.terms.length === 0) {
+      elements.note.textContent = "nothing to pin: move a coefficient first";
+      return;
+    }
+    state.snapshots.push(program);
+    render();
+  });
+
   element<HTMLButtonElement>("load-repo").addEventListener("click", () => {
     state.pack = demoPack();
     state.coefficients.clear();
@@ -383,6 +453,7 @@ function bindControls(): void {
     state.locks = new Set(["caution"]);
     state.clampAxis = null;
     state.clampRange = DEFAULT_CLAMP_RANGE;
+    state.snapshots = [];
     elements.clampAxis.value = DEFAULT_CLAMP_AXIS;
     render();
     elements.note.textContent = "demo pack reloaded";

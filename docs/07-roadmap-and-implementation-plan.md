@@ -106,8 +106,10 @@ run and no real pack exists.
   sha256 `7cbd8dce10d01fb4…`, with a manifest and a CI reproducibility check. The
   pack hash is still PIN-BEFORE-RUN and steward approval is pending, so the pilot
   has not started.
-- **1.7, 1.8, 1.11** are not started. **1.10** has two spike laws; `--verdict`
-  remains unknown without Lean 4.34.
+- **1.7 and 1.11** are not started. **1.8**'s planner and smoke check exist:
+  `gimbal bench` builds the exact cell plan from a config and checks Run Record
+  coverage, but no backend has executed a bench. **1.10** has two spike laws;
+  `--verdict` remains unknown without Lean 4.34.
 
 Next by dependency: a real pack (1.1–1.2, needs HF access and a
 `transformers` upgrade), then RQ1's prompt set and RQ7 (1.12).
@@ -115,9 +117,13 @@ Next by dependency: a real pack (1.1–1.2, needs HF access and a
 **Status (Dec 2026) of the Phase 2 and 3 code that does not need a model:**
 2.1–2.3 exist in the core and CLI. The 2.4 conformance suite runs against an
 in-process reference server and catches 9 of 9 seeded bugs (`pnpm conformance`);
-it has not run against a real server, so it is not evidence about one. 3.1's
-seam and a test-runner adapter exist (`gimbal run verify --verifier`), and the
-Cockpit renders the verdicts; the Dafny, Bend and Lean adapters are not built.
+it has not run against a real server, so it is not evidence about one. 2.7's
+program A/B/n compare lane exists in the Cockpit (it compares compiled programs,
+not model output); the targets bar, run drawer and sweep strip do not. 2.9's
+signature envelope and CLI sign/verify commands exist, with no published release
+key or sigstore bundle. 3.1's seam and a test-runner adapter exist (`gimbal run
+verify --verifier`), and the Cockpit renders the verdicts; the Dafny, Bend and
+Lean adapters are not built.
 
 **Why 1.12 is here and not in Phase 2.** Phase 1 was ordered by dependency — pack, then measurement, then control — which is not the same as ordered by what would falsify the project. RQ7 needs only the pack from 1.1–1.2 and the two backends Phase 0 and Phase 1 already build; the orthogonalizer, the response matrix and the conformance suite are worth building only if the activation arm is not a clear loss against a compiled prompt. Moving the pilot forward costs nothing and buys the decision a phase earlier. It is a reordering, not new scope: the confirmatory RQ7 number still lands in Phase 2 on three models.
 

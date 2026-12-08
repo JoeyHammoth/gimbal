@@ -160,7 +160,7 @@ mypack/
 ├─ gram.json               # Γ per layer, κ, principal-angle stability stats
 ├─ calibration.json        # σ_i per axis/layer, mean ‖h‖ per layer, corpus hash
 ├─ evidence.json           # eval summary: dose–response, leakage, fluency cliff, E-level
-└─ SIGNATURE               # sigstore/cosign bundle (optional but recommended)
+└─ SIGNATURE               # planned: sigstore/cosign bundle (detached form: <pack>.sig.json)
 ```
 
 `manifest.json` fields: `format`, `model{id, revision(commit hash), tokenizer_hash}`, `hook`, `layers`, `dtype`, `axes[{id, name, poles{neg,pos}, sign_rule, method, data_hash}]`, `metric`, `order_hint`, `license` (**must be compatible with the base model's license** — Gemma/Llama terms apply to derived artifacts, verify per model), `created_by`, `created_at`, `parent` (for ports), `behavioral_hash`.
@@ -175,9 +175,17 @@ with one little-endian `F64` row per axis and the metadata (including the
 in the safetensors header. Both readers verify the same address, and the committed
 `examples/review-bot/pack.safetensors` hashes identically to its JSON twin in
 both the TypeScript and Python implementations. `F64` is required — a narrower
-dtype would change the values the address covers. The multi-file directory tree
-above, a manifest, a `SIGNATURE` bundle and the `--allow-unsigned` policy remain
-planned; nothing in the repository signs a pack yet.
+dtype would change the values the address covers.
+
+A pack can already be signed as a detached `<pack>.sig.json`
+(`gimbal-signature-1`): an Ed25519 signature over the canonical statement
+`{format, algorithm, packHash, packId}`, with the signer's key fingerprint
+recorded and no key inside the bundle. `gimbal pack sign --key` writes it and
+`gimbal pack verify --public-key` checks the binding, the fingerprint and the
+signature; an unsigned pack is refused unless `--allow-unsigned`. The policy is
+a command rather than a default on every read, because the repository's
+synthetic pack has no release key. The multi-file directory tree above, a
+manifest, a published release key and a sigstore/cosign bundle remain planned.
 
 ## 7. Backends in detail
 

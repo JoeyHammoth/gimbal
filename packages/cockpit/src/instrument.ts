@@ -11,9 +11,11 @@ import {
   programLawVerifier,
   runVerifiers,
   term,
+  type AxisComparison,
   type Axis,
   type AxisPack,
   type Program,
+  type ProgramComparison,
   type Verifier,
   type VerifierReport,
 } from "@gimbal/core";
@@ -154,6 +156,42 @@ export async function panelVerifierReports(
     }),
   };
   return runVerifiers([programLawVerifier(), backend], { program, pack });
+}
+
+/** The label for one column of a comparison: pinned programs are A, B, …, and
+ * the live program is `now`. */
+export function comparisonLabel(index: number, count: number): string {
+  return index === count - 1 ? "now" : String.fromCharCode(65 + index);
+}
+
+/** One exact difference line; a clamp is named, not shown as a zero coefficient. */
+export function comparisonDiff(comparison: ProgramComparison): string {
+  if (comparison.same) {
+    return "no axis differs: the pinned program and the current one are the same program";
+  }
+  return comparison.differing
+    .map((axis) => {
+      const row = comparison.axes.find((entry) => entry.axis === axis);
+      if (row === undefined) return axis;
+      return `${axis} ${axisDifference(row)}`;
+    })
+    .join(" · ");
+}
+
+function axisDifference(row: AxisComparison): string {
+  const values = row.ticks
+    .map(
+      (ticks, index) =>
+        `${comparisonLabel(index, row.ticks.length)} ${ticks >= 0 ? "+" : ""}${ticks}t`,
+    )
+    .join(" → ");
+  const ops = row.ops
+    .map((list, index) =>
+      list.length === 0 ? null : `${comparisonLabel(index, row.ops.length)} ${list.join("+")}`,
+    )
+    .filter((entry): entry is string => entry !== null)
+    .join(", ");
+  return ops.length === 0 ? values : `${values} (${ops})`;
 }
 
 /** One line per applied term, for the "Applied" readout. */

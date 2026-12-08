@@ -33,9 +33,11 @@ CI runs exactly that in the `lab` job.
 - **No model weights, no downloads, no hidden-state capture in CI.** The capture
   adapter exists so the step has one home; a run needs a pinned HF revision and
   a run record.
-- **No pack signature.** The safetensors container is versioned and hash-checked,
-  but the planned `SIGNATURE` bundle (sigstore/cosign) is not written here. A
-  hash catches an edited vector; it does not prove who wrote it.
+- **No pack signature writer.** Signing and verification live in the CLI
+  (`gimbal pack sign/verify`), where Node supplies Ed25519 and the core defines
+  the signed statement. `gimbal_lab` neither signs nor trusts a signature; a pack
+  it writes must be signed separately before release. A hash catches an edited
+  vector; it does not prove who wrote it.
 - **No model.** Calibration and stability run on synthetic activations; a real
   pack still needs a pinned model and a reference corpus.
 - **No live hosted calls.** The Neuronpedia adapter's request shape is pinned from

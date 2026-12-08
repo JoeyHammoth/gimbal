@@ -71,11 +71,14 @@ fails on a stale table and on any console example below whose output differs.
 | `run diff <a.json> <b.json>` | Compare two Run Records and their metrics | `[--json]` |
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
+| `pack sign <pack>` | Sign a pack with an Ed25519 key | `--key <key.pem> [--key-id name] [--out pack.sig.json]` |
+| `pack verify <pack>` | Check a pack's signature against a key | `--public-key <key.pem> [--signature pack.sig.json] [--allow-unsigned] [--json]` |
+| `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json]` |
 <!-- commands:end -->
 
-Conformance failures exit `3` from `axes check`, `solve`, `check`, `run verify`
-and `run replay`. Any command can exit `4` for a coded `GIMBAL_E_*` error;
-`steer` does when the compiled program is over budget.
+Conformance failures exit `3` from `axes check`, `solve`, `check`, `run verify`,
+`run replay`, `pack verify` and `bench --runs`. Any command can exit `4` for a
+coded `GIMBAL_E_*` error; `steer` does when the compiled program is over budget.
 
 ## A pack that fails, on purpose
 
@@ -318,6 +321,38 @@ The example command is the reader's; nothing in the repository runs a model or
 ships a verifier for one. `--json` adds a `verifiers` list when a command was
 run.
 
+## Signing a pack
+
+`pack sign <pack> --key <private-key.pem>` writes a detached
+`<pack>.sig.json` in `gimbal-signature-1`. The signed statement is canonical
+JSON — `{format, algorithm, packHash, packId}` — so the signature binds both the
+content address and the pack id, and cannot be moved to another pack that
+happens to share vectors. The bundle records the signer's key id and the
+SHA-256 fingerprint of the key's SPKI DER, but not the key itself.
+
+`pack verify <pack> --public-key <public-key.pem>` checks the binding, the
+fingerprint and the Ed25519 signature. A bundle for another pack, a different
+key, a truncated or invalid signature fails with exit 3, and so does an unsigned
+pack unless `--allow-unsigned` is passed. The repository ships no release key:
+the synthetic example pack is unsigned, and `pack verify` says that instead of
+inventing trust. `--json` reports `state`, `keyMatches`, `signatureValid` and the
+problems.
+
+## Planning a bench
+
+`bench <config.yaml>` reads the pre-registration shape: `id`, `seed_set`,
+`models`, `backend`, `axes_pack`, `conditions`, `grid`, `metrics` and an
+optional `out`. It validates the pack address (64 hex; a `sha256:` prefix is
+accepted), then builds one content-addressed cell per model × condition × seed ×
+coefficient × layer and prints the count. **It does not run a model.**
+
+`--runs <dir>` reads Run Records from a directory and exits 3 until every cell
+has exactly one record. Matching is by the `bench` and `cell` params, so a record
+from another experiment is reported as unrelated rather than counted; a missing
+cell stays missing, and a duplicated cell fails. `--out` writes the plan for
+provenance. The committed `research/bench/smoke.yaml` is the plan CI checks, and
+a raw-units condition is labelled as uncalibrated.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -340,7 +375,8 @@ $ echo $?
 ## JSON output
 
 `axes check`, `axes ortho`, `axes source`, `steer`, `matrix`, `solve`, `check`,
-`run show`, `run verify`, `run diff`, `run replay` and `sweep` accept `--json`.
+`run show`, `run verify`, `run diff`, `run replay`, `sweep`, `pack verify` and
+`bench` accept `--json`.
 The exit code is unchanged: a failing check still exits 3, so a pipeline can use
 the JSON for the report and the status for the gate.
 
@@ -353,6 +389,10 @@ the JSON for the report and the status for the gate.
   field.
 - **`run replay` prints inputs; it does not regenerate a response.** It verifies
   that the recorded program, pack, prompt and seed are the ones supplied.
+- **No released signing key.** `pack sign` and `pack verify` exist, but no
+  release key is published and the repository ships no private key.
+- **`gimbal bench` does not execute.** It plans cells and checks which have a
+  Run Record; producing one still needs a backend and a real pack.
 - **No `run record` command exists.** Records are produced by the evaluation
   harness, not the CLI.
 

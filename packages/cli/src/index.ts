@@ -5,9 +5,16 @@
  * branch on. `gimbal` is the stable contract; the Cockpit is a projection of
  * the same files.
  */
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  sign as signBytes,
+  verify as verifyBytes,
+} from "node:crypto";
 import path from "node:path";
 import {
   budgetOf,
@@ -29,11 +36,22 @@ import {
   parseGrammar,
   parseObservationsJson,
   parsePackJson,
+  parsePackSignature,
   parseSteerFile,
+  parseYaml,
   programFromSteerFile,
   programId,
   renderPrompt,
+  signaturePayload,
+  signaturePolicyReport,
+  packSignatureBinding,
+  parseBenchConfig,
+  planBench,
+  benchCoverage,
+  formatBenchPlan,
+  formatBenchCoverage,
   diffRunRecords,
+  type PackSignature,
   formatRunDiff,
   formatRunRecord,
   formatSweep,
@@ -47,6 +65,7 @@ import {
   validatePack,
   scopeText,
   type AxisPack,
+  type RunRecord,
   type OrthoMode,
   type Program,
   type Verifier,
@@ -180,6 +199,13 @@ COMMANDS
         [--prompt "text"] [--json]
   sweep <points.json>             Dose–response summary and Pareto front
         [--cliff 0.5] [--json]
+  pack sign <pack>                Sign a pack with an Ed25519 key
+        --key <key.pem> [--key-id name] [--out pack.sig.json]
+  pack verify <pack>              Check a pack's signature against a key
+        --public-key <key.pem> [--signature pack.sig.json]
+        [--allow-unsigned] [--json]
+  bench <config.yaml>             Plan an experiment from a prereg config
+        [--runs dir] [--out plan.json] [--json]
 
 EXIT CODES
   0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
@@ -847,6 +873,225 @@ async function commandSweep(args: Args): Promise<number> {
   return EXIT.ok;
 }
 
+function keyFingerprint(publicKey: ReturnType<typeof createPublicKey>): string {
+  const der = publicKey.export({ type: "spki", format: "der" }) as Buffer;
+  return `sha256:${createHash("sha256").update(der).digest("hex")}`;
+}
+
+async function commandPackSign(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  const keyFile = flag(args, "key");
+  if (file === undefined) throw new UsageError("pack sign needs a pack");
+  if (keyFile === undefined) throw new UsageError("pack sign needs --key <private-key.pem>");
+
+  const pack = await readPack(file);
+  let privateKey: ReturnType<typeof createPrivateKey>;
+  try {
+    privateKey = createPrivateKey(await readText(keyFile));
+  } catch {
+    throw new UsageError(`"${keyFile}" is not a readable private key`);
+  }
+  if (privateKey.asymmetricKeyType !== "ed25519") {
+    throw new UsageError(`"${keyFile}" is not an Ed25519 key`);
+  }
+
+  const publicKey = createPublicKey(privateKey);
+  const fingerprint = keyFingerprint(publicKey);
+  const bundle: PackSignature = {
+    format: "gimbal-signature-1",
+    algorithm: "ed25519",
+    packHash: packHash(pack),
+    packId: pack.id,
+    keyId: flag(args, "key-id") ?? `sha256:${fingerprint.slice(7, 23)}`,
+    keyFingerprint: fingerprint,
+    signature: signBytes(
+      null,
+      Buffer.from(signaturePayload(pack), "utf8"),
+      privateKey,
+    ).toString("base64url"),
+  };
+  const output = flag(args, "out") ?? `${file}.sig.json`;
+  await writeFile(output, `${JSON.stringify(bundle, null, 2)}\n`, "utf8");
+
+  out(`pack        sha256:${bundle.packHash.slice(0, 12)}… (${bundle.packId})`);
+  out(`key         ${bundle.keyId} · ${bundle.keyFingerprint.slice(0, 22)}…`);
+  out(`signature   ed25519 · ${bundle.signature.length} base64url characters`);
+  out(`wrote       ${output}`);
+  out("note        the bundle carries the key fingerprint, not the key; verify with --public-key");
+  return EXIT.ok;
+}
+
+async function commandPackVerify(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  if (file === undefined) throw new UsageError("pack verify needs a pack");
+  const pack = await readPack(file);
+  const signatureFile = flag(args, "signature") ?? `${file}.sig.json`;
+  const allowUnsigned = has(args, "allow-unsigned");
+
+  if (!existsSync(signatureFile)) {
+    const policy = signaturePolicyReport(null, pack, { allowUnsigned });
+    if (has(args, "json")) {
+      out(
+        JSON.stringify(
+          {
+            state: policy.state,
+            ok: policy.ok,
+            allowUnsigned,
+            problems: policy.problems,
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      out(`pack        sha256:${packHash(pack).slice(0, 12)}…`);
+      out(`signature   none at ${signatureFile}`);
+      for (const problem of policy.problems) out(`problem     ${problem}`);
+      out(`RESULT      ${policy.ok ? "unsigned (allowed)" : "unsigned (refused)"}`);
+    }
+    return policy.ok ? EXIT.ok : EXIT.conformance;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readText(signatureFile));
+  } catch {
+    throw new UsageError(`"${signatureFile}" is not JSON`);
+  }
+  const signature = parsePackSignature(parsed);
+  const policy = signaturePolicyReport(signature, pack, { allowUnsigned });
+  const binding = packSignatureBinding(signature, pack);
+
+  const keyFile = flag(args, "public-key");
+  if (keyFile === undefined) {
+    throw new UsageError(
+      "pack verify needs --public-key <public-key.pem>; a bundle does not carry the key it claims",
+    );
+  }
+  let publicKey: ReturnType<typeof createPublicKey>;
+  try {
+    publicKey = createPublicKey(await readText(keyFile));
+  } catch {
+    throw new UsageError(`"${keyFile}" is not a readable public key`);
+  }
+  if (publicKey.asymmetricKeyType !== "ed25519") {
+    throw new UsageError(`"${keyFile}" is not an Ed25519 key`);
+  }
+
+  const fingerprint = keyFingerprint(publicKey);
+  const keyMatches = fingerprint === signature.keyFingerprint;
+  let signatureValid = false;
+  try {
+    signatureValid = verifyBytes(
+      null,
+      Buffer.from(signaturePayload(pack), "utf8"),
+      publicKey,
+      Buffer.from(signature.signature, "base64url"),
+    );
+  } catch {
+    signatureValid = false;
+  }
+
+  const problems = [...policy.problems];
+  if (!keyMatches) {
+    problems.push(
+      `bundle names key ${signature.keyFingerprint.slice(0, 22)}…, the supplied key is ${fingerprint.slice(0, 22)}…`,
+    );
+  }
+  if (!signatureValid) problems.push("signature does not verify against the supplied key");
+  const ok = policy.ok && keyMatches && signatureValid;
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        {
+          state: policy.state,
+          ok,
+          packHash: binding.packHash,
+          keyId: signature.keyId,
+          keyFingerprint: signature.keyFingerprint,
+          keyMatches,
+          signatureValid,
+          problems,
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    out(`pack        sha256:${binding.packHash.slice(0, 12)}…`);
+    out(`signature   ed25519 · key ${signature.keyId}`);
+    out(`binding     ${binding.ok ? "ok" : "MISMATCH"}`);
+    out(`key         ${keyMatches ? "ok" : "MISMATCH"}  ${fingerprint.slice(0, 22)}…`);
+    out(`crypto      ${signatureValid ? "valid" : "INVALID"}`);
+    for (const problem of problems) out(`problem     ${problem}`);
+    out(`RESULT      ${ok ? "pass" : "fail"}`);
+  }
+  return ok ? EXIT.ok : EXIT.conformance;
+}
+
+async function commandBench(args: Args): Promise<number> {
+  const file = args.positionals[1];
+  if (file === undefined) throw new UsageError("bench needs a config.yaml");
+  const config = parseBenchConfig(parseYaml(await readText(file)));
+  const plan = planBench(config);
+
+  let coverage = null;
+  const runsDir = flag(args, "runs");
+  if (runsDir !== undefined) {
+    let names: string[];
+    try {
+      names = (await readdir(runsDir)).filter((name) => name.endsWith(".json")).sort();
+    } catch {
+      throw new UsageError(`cannot read run directory "${runsDir}"`);
+    }
+    if (names.length === 0) {
+      throw new UsageError(`"${runsDir}" has no .json Run Records`);
+    }
+    const records: RunRecord[] = [];
+    for (const name of names) {
+      const recordFile = path.join(runsDir, name);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(await readText(recordFile));
+      } catch {
+        throw new UsageError(`"${recordFile}" is not JSON`);
+      }
+      try {
+        records.push(parseRunRecordJson(parsed));
+      } catch (error) {
+        throw new UsageError(
+          `"${recordFile}" is not a Run Record: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    coverage = benchCoverage(plan, records);
+  }
+
+  const output = flag(args, "out");
+  if (output !== undefined) {
+    await writeFile(output, `${JSON.stringify(plan, null, 2)}\n`, "utf8");
+  }
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        coverage === null ? plan : { plan, coverage },
+        null,
+        2,
+      ),
+    );
+  } else {
+    out(formatBenchPlan(plan));
+    if (output !== undefined) out(`wrote       ${output}`);
+    if (coverage !== null) {
+      out("");
+      out(formatBenchCoverage(coverage, plan));
+    }
+  }
+  return coverage !== null && !coverage.complete ? EXIT.conformance : EXIT.ok;
+}
+
 async function commandPrompt(args: Args): Promise<number> {
   const file = args.positionals[1];
   if (file === undefined) throw new UsageError("prompt needs a .steer.yaml");
@@ -896,6 +1141,12 @@ export async function main(argv: readonly string[]): Promise<number> {
         return await commandPrompt(args);
       case "sweep":
         return await commandSweep(args);
+      case "pack":
+        if (subcommand === "sign") return await commandPackSign(args);
+        if (subcommand === "verify") return await commandPackVerify(args);
+        throw new UsageError("pack needs a subcommand: sign or verify");
+      case "bench":
+        return await commandBench(args);
       case "run":
         if (subcommand === "show") return await commandRunShow(args);
         if (subcommand === "verify") return await commandRunVerify(args);

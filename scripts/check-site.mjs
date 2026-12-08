@@ -2981,6 +2981,47 @@ async function exportReport() {
     await assertBudget(first, demoPack, "against the demo pack");
     await assertCoverage(first, demoPack, "against the demo pack");
 
+    // 1b. Pin the current program, change one slider, and require the compare
+    // lane to name the axis that moved. The exact tick wording is pinned in the
+    // Cockpit's unit tests; here the live page must show A, now and a diff, and
+    // the reset below must take the pins with it.
+    const compareState = () =>
+      devtools.evaluate(`(() => ({
+        pinned: document.getElementById('compare').dataset.pinned,
+        differing: document.getElementById('compare').dataset.differing,
+        labels: Array.from(document.querySelectorAll('#compare .compare-program .compare-label')).map((node) => node.textContent.trim()),
+        rows: document.querySelectorAll('#compare .compare-program').length,
+        diff: document.querySelector('#compare .compare-diff')?.textContent.trim() ?? '',
+        hint: document.querySelector('#compare .compare-empty')?.textContent.trim() ?? '',
+      }))()`);
+    const pinHit = await clickAt("#pin");
+    await delay(200);
+    if (pinHit !== "pin") problems.push(`the pin click hit \"${pinHit}\"`);
+    const pinned = await compareState();
+    if (pinned.rows !== 2 || pinned.labels.join(",") !== "A,now") {
+      problems.push(
+        `pinning a program shows ${pinned.rows} row(s) labelled \"${pinned.labels.join(",")}\"`,
+      );
+    }
+    if (pinned.pinned !== "1" || pinned.differing !== "0") {
+      problems.push(
+        `after pinning, the lane reports ${pinned.pinned} pin(s) and ${pinned.differing} differing axis(es)`,
+      );
+    }
+    if (!/no axis differs/.test(pinned.diff)) {
+      problems.push(`pinning the current program prints \"${pinned.diff}\" instead of equality`);
+    }
+
+    await clickAt('[data-focus="slider:terse"]', 0.625);
+    await delay(250);
+    const compared = await compareState();
+    if (compared.differing !== "1") {
+      problems.push(`the compare lane reports ${compared.differing} differing axis(es) after a change`);
+    }
+    if (!/\bterse\b/.test(compared.diff) || !/\bA\b/.test(compared.diff) || !/\bnow\b/.test(compared.diff)) {
+      problems.push(`the compare difference does not name terse, A and now: \"${compared.diff}\"`);
+    }
+
     // 2. Reset re-locks and disables Export; orthogonalize then changes the pack.
     // The next export must still be a valid program, naming the new pack.
     await clickAt("#load-repo");
@@ -2989,11 +3030,16 @@ async function exportReport() {
       result: document.getElementById('result').textContent,
       disabled: document.getElementById('export').disabled,
       value: Number(document.querySelector('[data-focus="slider:terse"]').value),
+      pinned: document.getElementById('compare').dataset.pinned,
+      hint: document.querySelector('#compare .compare-empty') !== null,
     }))()`);
     if (reset.result !== "no steering" || reset.value !== 0) {
       problems.push(`reset left \"${reset.result}\" with terse at ${reset.value}`);
     }
     if (!reset.disabled) problems.push("Export stays enabled with nothing to export");
+    if (reset.pinned !== "0" || !reset.hint) {
+      problems.push(`reset left ${reset.pinned} pinned program(s) in the compare lane`);
+    }
 
     const orthoHit = await clickAt("#ortho");
     await delay(300);
@@ -3260,7 +3306,8 @@ async function exportReport() {
         `${path.basename(second)} matches both packs and budgets, the budget bar, the verdict and ` +
         "the kappa and closest-pair readouts match the CLI, the heat map's outlines agree with its " +
         "warning, the verifier lane runs the program laws and leaves the backend unknown, " +
-        "the note numbers match it in both modes, and the reader's clamp axis and band " +
+        "the note numbers match it in both modes, the compare lane pins A and diffs the live " +
+        "program by exact ticks, and the reader's clamp axis and band " +
         "reach the exported file and the program id the CLI reports",
     };
   } finally {

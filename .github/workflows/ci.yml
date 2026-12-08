@@ -52,6 +52,11 @@ jobs:
       - name: GSP conformance catches its seeded bugs
         run: node scripts/check-conformance.mjs
 
+      # A bench plan is arithmetic, not a model run. This catches a broken
+      # cartesian product or a lost raw-units warning without a backend.
+      - name: Bench plan is the exact product
+        run: node scripts/check-bench.mjs
+
       - name: Typecheck
         run: pnpm typecheck
 
