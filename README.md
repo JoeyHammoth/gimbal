@@ -91,12 +91,13 @@ Honest status, December 2026.
 
 | Part | State |
 |---|---|
-| `packages/core` — linalg, Gram/κ, GS/Löwdin with locks, Control IR, `.steer.yaml`, JSON/safetensors packs, pack signature envelopes, budget, response matrix, run records, metrics registry, replay plans, conformance suite, verifier seam, the `AxisSource` seam, sweep/Pareto summaries, program comparison and bench planning | **built**, 162 tests |
-| `packages/cli` — `init`, `axes check`, `axes ortho`, `axes source`, `steer`, `matrix`, `solve`, `check`, `prompt`, `sweep`, `compare`, `run show/verify/diff/replay`, `pack sign/verify`, `bench` | **built**, 33 tests, exit codes 0/2/3/4 |
-| `packages/cockpit` — static panel (axes rail, Gram heatmap, budget, text render, verifier lane, A/B/n compare lane, run drawer) | **built**, 18 tests and a headless-Chrome smoke test; demo pack only |
+| `packages/core` — linalg, Gram/κ, GS/Löwdin with locks, Control IR, `.steer.yaml`, JSON/safetensors packs, pack signature envelopes and Sigstore-shaped bundles, budget, response matrix, run records, metrics registry, replay plans, conformance suite, verifier seam, the `AxisSource` seam, sweep/Pareto summaries, program comparison, bench planning and per-cell programs | **built**, 166 tests |
+| `packages/cli` — `init`, `axes check`, `axes ortho`, `axes source`, `steer`, `matrix`, `solve`, `check`, `prompt`, `sweep`, `compare`, `key inspect`, `run show/verify/diff/replay`, `pack sign/verify`, `bench` (plan, coverage and `--execute`) | **built**, 38 tests, exit codes 0/2/3/4 |
+| `packages/cockpit` — static panel (axes rail, Gram heatmap, budget, text render, verifier lane, A/B/n compare lane, targets bar, sweep strip, run drawer) | **built**, 20 tests and a headless-Chrome smoke test; demo pack and synthetic sweep points only |
 | docs site on GitHub Pages | **built** from `docs/product/`: CLI and Cockpit developer docs plus the Cockpit demo at `/app/`; the project docs below are not published |
 | `python/gimbal_lab` — capture, diffmean/PCA, G7 gauge, JSON and safetensors packs, σ, stability, blind scorer, Neuronpedia adapter, reference-model fluency harness | **built as a scaffold**, 70 tests; the adapter is tested against recorded fixtures only and no reference model has been loaded |
-| reference server; execution of a `gimbal bench` plan against a backend | **not built** (the planner and smoke check exist) |
+| reference server; a real model backend for `gimbal bench` | **not built**. `bench --execute` runs a runner command and verifies its records, but the shipped runner is synthetic |
+| published release key; Sigstore-shaped bundle | **public key only**: `keys/gimbal-release.pub.pem` with its fingerprint. Nothing here is signed with it, and `cosign` has not been run against a bundle |
 | Bend 2 laws, Lean proofs | **not built** (sketches in [05](docs/05-formal-verification-bend2.md)) |
 | Any empirical claim about a real model | **not measured.** No model has been run |
 

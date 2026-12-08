@@ -16,11 +16,15 @@ import {
   comparisonLabel,
   coverageLine,
   demoPack,
+  demoSweep,
   describeTerms,
   panelVerifierReports,
   parseRecordText,
   programFromPanel,
   recordDrawer,
+  sweepStrip,
+  targetProgram,
+  targetReport,
 } from "../src/instrument.js";
 
 test("the demo pack is deterministic and carries a real gimbal lock", () => {
@@ -96,6 +100,57 @@ test("the coverage line says all terms expressible for an all-add program", () =
   });
   assert.deepEqual(renderPrompt(program, pack).inexpressible, []);
   assert.equal(coverageLine(renderPrompt(program, pack).inexpressible), "all terms expressible");
+});
+
+test("the targets bar reports the exact tick gap and when it is met", () => {
+  const pack = demoPack();
+  const current = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.5]]),
+    locks: new Set(),
+    order: ["terse"],
+  });
+  const target = targetProgram(pack, new Map([["terse", 1]]));
+  const report = targetReport(current, target);
+  assert.equal(report.differing, 1);
+  assert.equal(report.rows[0]!.axis, "terse");
+  assert.equal(report.rows[0]!.target, 8);
+  assert.equal(report.rows[0]!.current, 4);
+  assert.equal(report.residualTicks, 4);
+  assert.match(report.text, /1 axis differ/);
+  assert.match(report.text, /terse/);
+  assert.match(report.text, /residual 4 ticks/);
+
+  // Meeting the target is an exact statement, not a tolerance.
+  const met = targetReport(target, targetProgram(pack, new Map([["terse", 1]])));
+  assert.equal(met.differing, 0);
+  assert.equal(met.residualTicks, 0);
+  assert.equal(met.text, "target met · residual 0 ticks");
+
+  // An empty target is the empty program, and a program with a push differs.
+  const empty = targetReport(current, targetProgram(pack, new Map()));
+  assert.equal(empty.differing, 1);
+  assert.equal(empty.residualTicks, 4);
+});
+
+test("the sweep strip counts the front the core computes and labels its data", () => {
+  const points = demoSweep();
+  assert.equal(points.length, 9);
+  assert.ok(points.every((point) => Number.isFinite(point.realization)));
+
+  const strip = sweepStrip(points, 1.5);
+  assert.ok(strip.front.length > 0 && strip.front.length < points.length);
+  assert.equal(strip.report.front.length, strip.front.length);
+  assert.equal(strip.report.saturation, 1);
+  assert.equal(strip.report.fluencyCliff, 1.5);
+  assert.equal(strip.strength, 1.5);
+  assert.equal(strip.front.length, 7);
+  assert.match(strip.text, /^front 7 of 9/);
+  assert.match(strip.text, /saturation 1\.00/);
+  assert.match(strip.text, /fluency cliff 1\.50/);
+  assert.match(strip.text, /marker 1\.50σ/);
+  // The strip must never read as a measurement.
+  assert.match(strip.text, /no model was run/);
 });
 
 // The panel's sliders compile only `add` terms, so the page can never show the

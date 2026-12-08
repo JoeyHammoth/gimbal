@@ -700,6 +700,69 @@ h3 {
   overflow-wrap: anywhere;
 }
 
+/* Targets are typed coefficients. The grid drops to one column at 400% text,
+   and every input may shrink so a phone width is never widened by a field. */
+.targets {
+  display: grid;
+  /* At 400% text a 7em column is wider than a phone, so the minimum is capped
+     by the container; the grid drops to one column instead of widening it. */
+  grid-template-columns: repeat(auto-fit, minmax(min(7em, 100%), 1fr));
+  gap: 0.35rem 0.6rem;
+  margin-bottom: 0.4rem;
+  min-width: 0;
+}
+
+.target-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+}
+
+.target-axis {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.target-input {
+  font: inherit;
+  min-height: 24px;
+  min-width: 0;
+  width: 100%;
+  /* The field shows ~4 characters at this size, inside the smallest column. */
+  max-width: 6rem;
+  padding: 0.1rem 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--well);
+  color: var(--ink);
+}
+.target-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.target-report,
+.sweep-report {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+  overflow-wrap: anywhere;
+}
+
+.sweep {
+  width: 100%;
+  max-width: 260px;
+  height: auto;
+  aspect-ratio: 260 / 90;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--well);
+}
+
 /* The run drawer. Fields are label/value pairs that wrap rather than widening
    the inspector; a refusal and the verdict are plain text, so colour is never
    the only thing carrying the result. */

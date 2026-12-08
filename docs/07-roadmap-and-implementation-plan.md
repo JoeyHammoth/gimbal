@@ -106,9 +106,12 @@ run and no real pack exists.
   sha256 `7cbd8dce10d01fb4…`, with a manifest and a CI reproducibility check. The
   pack hash is still PIN-BEFORE-RUN and steward approval is pending, so the pilot
   has not started.
-- **1.7 and 1.11** are not started. **1.8**'s planner and smoke check exist:
-  `gimbal bench` builds the exact cell plan from a config and checks Run Record
-  coverage, but no backend has executed a bench. **1.10** has two spike laws;
+- **1.7 and 1.11** are not started. **1.8**'s planner, coverage check and
+  execution seam exist: `gimbal bench` builds the exact cell plan from a config,
+  checks Run Record coverage, and `--execute` runs every sigma cell through a
+  runner command, refusing a record that names another program, pack or cell.
+  The shipped runner is a synthetic reference (it applies the compiled program
+  with the core); no model has executed a bench. **1.10** has two spike laws;
   `--verdict` remains unknown without Lean 4.34.
 
 Next by dependency: a real pack (1.1–1.2, needs HF access and a
@@ -118,11 +121,14 @@ Next by dependency: a real pack (1.1–1.2, needs HF access and a
 2.1–2.3 exist in the core and CLI. The 2.4 conformance suite runs against an
 in-process reference server and catches 9 of 9 seeded bugs (`pnpm conformance`);
 it has not run against a real server, so it is not evidence about one. 2.7's
-program A/B/n compare lane exists in the Cockpit (it compares compiled programs,
-not model output), and the run drawer verifies a pasted Run Record against the
-program on screen; the targets bar and sweep strip do not. 2.9's signature
-envelope and CLI sign/verify commands exist, and `axes check --signature` reports
-one beside the Gram report, with no published release key or sigstore bundle. 3.1's seam and a test-runner adapter exist (`gimbal run
+program A/B/n compare lane, run drawer, targets bar and sweep strip exist in the
+Cockpit. The lane and the bar compare compiled programs and coefficients, not
+model output; the strip draws nine synthetic dose points. No response matrix is
+loaded, so the bar does not solve for readout targets. 2.9's signature envelope,
+Sigstore-shaped bundle and CLI sign/verify/inspect commands exist, and `axes
+check --signature` reports one beside the Gram report. A public 0.x release key
+is published in `keys/`; no pack is signed with it, and `cosign` has not been run
+against a bundle. 3.1's seam and a test-runner adapter exist (`gimbal run
 verify --verifier`), and the Cockpit renders the verdicts; the Dafny, Bend and
 Lean adapters are not built.
 

@@ -28,12 +28,17 @@ import {
   comparisonLabel,
   coverageLine,
   demoPack,
+  demoSweep,
   describeTerms,
   panelVerifierReports,
   parseRecordText,
   programFromPanel,
   recordDrawer,
+  sweepStrip,
+  targetProgram,
+  targetReport,
   type PanelState,
+  type SweepStrip,
 } from "./instrument.js";
 
 interface State extends PanelState {
@@ -51,6 +56,8 @@ interface State extends PanelState {
   record: RunRecord | null;
   /** Why a pasted record was refused, or null. */
   recordProblem: string | null;
+  /** Target coefficients typed into the targets bar, in σ. */
+  targets: Map<string, number>;
 }
 
 function element<T extends HTMLElement>(id: string): T {
@@ -70,6 +77,7 @@ const state: State = {
   snapshots: [],
   record: null,
   recordProblem: null,
+  targets: new Map(),
   prompt:
     "Review this diff for race conditions. Be terse, but do not skip the correctness caveats.",
 };
@@ -97,6 +105,10 @@ const elements = {
   compare: element<HTMLElement>("compare"),
   record: element<HTMLTextAreaElement>("record"),
   recordReport: element<HTMLElement>("record-report"),
+  targets: element<HTMLElement>("targets"),
+  targetReport: element<HTMLElement>("target-report"),
+  sweep: element<HTMLCanvasElement>("sweep"),
+  sweepReport: element<HTMLElement>("sweep-report"),
 };
 
 // A render can finish after a later one started; only the newest verifier result
@@ -299,6 +311,80 @@ function renderCompare(current: Program): void {
 }
 
 /**
+ * The targets bar: the exact tick gap between the program and the typed
+ * target. It is a coefficient target, not a solved readout, and the hint below
+ * the strip says why.
+ */
+function renderTargets(program: Program): void {
+  const report = targetReport(program, targetProgram(state.pack, state.targets));
+  elements.targetReport.textContent = report.text;
+  elements.targetReport.dataset.differing = String(report.differing);
+  elements.targetReport.dataset.residual = String(report.residualTicks);
+}
+
+function drawSweep(strip: SweepStrip): void {
+  const canvas = elements.sweep;
+  const context = canvas.getContext("2d");
+  if (context === null) return;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  const style = getComputedStyle(document.documentElement);
+  const accent = style.getPropertyValue("--accent").trim() || "#0b6b52";
+  const dim = style.getPropertyValue("--ink-dim").trim() || "#46574f";
+  const points = strip.report.points;
+  if (points.length === 0) return;
+  const pad = 10;
+  const minX = points[0]!.strength;
+  const maxX = points[points.length - 1]!.strength;
+  const x = (value: number): number =>
+    pad + ((value - minX) / (maxX - minX || 1)) * (canvas.width - 2 * pad);
+  const y = (value: number): number =>
+    canvas.height - pad - value * (canvas.height - 2 * pad);
+  const line = (value: (point: (typeof points)[number]) => number, colour: string): void => {
+    context.strokeStyle = colour;
+    context.lineWidth = 2;
+    context.beginPath();
+    points.forEach((point, index) => {
+      if (index === 0) context.moveTo(x(point.strength), y(value(point)));
+      else context.lineTo(x(point.strength), y(value(point)));
+    });
+    context.stroke();
+  };
+  line((point) => point.fluency, dim);
+  line((point) => point.realization, accent);
+  // Front points are the measured trade-off; the rest are dominated.
+  context.fillStyle = accent;
+  for (const point of strip.front) {
+    context.beginPath();
+    context.arc(x(point.strength), y(point.realization), 3, 0, Math.PI * 2);
+    context.fill();
+  }
+  // The marker is where the largest coefficient on screen lands.
+  context.strokeStyle = accent;
+  context.setLineDash([4, 3]);
+  context.beginPath();
+  context.moveTo(x(strip.strength), pad);
+  context.lineTo(x(strip.strength), canvas.height - pad);
+  context.stroke();
+  context.setLineDash([]);
+}
+
+function renderSweep(): void {
+  // The largest push is what a dose–response strip plots; an untouched panel
+  // sits at zero rather than at the middle of the measured range.
+  let strength = 0;
+  for (const axis of state.pack.axes) {
+    strength = Math.max(strength, Math.abs(state.coefficients.get(axis.id) ?? 0));
+  }
+  const strip = sweepStrip(demoSweep(), strength);
+  drawSweep(strip);
+  elements.sweepReport.textContent = strip.text;
+  elements.sweepReport.dataset.front = String(strip.report.front.length);
+  elements.sweepReport.dataset.saturation = strip.report.saturation?.toFixed(2) ?? "";
+  elements.sweepReport.dataset.cliff = strip.report.fluencyCliff?.toFixed(2) ?? "";
+  elements.sweepReport.dataset.marker = strip.strength.toFixed(2);
+}
+
+/**
  * The run drawer: a pasted Run Record, checked live.
  *
  * The check runs against the program on screen, so moving a slider after
@@ -407,6 +493,8 @@ function render(): void {
 
   elements.result.textContent = describeTerms(program);
   renderCompare(program);
+  renderTargets(program);
+  renderSweep();
   renderRecord(program);
   void renderVerifiers(program);
 }
@@ -508,6 +596,42 @@ function bindControls(): void {
     render();
   });
 
+  // Target inputs are built once, not on every render: rebuilding them would
+  // take focus away mid-line while a reader types a coefficient.
+  for (const axis of state.pack.axes) {
+    const row = document.createElement("label");
+    row.className = "target-row";
+    const name = document.createElement("span");
+    name.className = "target-axis";
+    name.textContent = axis.label;
+    const input = document.createElement("input");
+    input.type = "number";
+    input.className = "target-input";
+    input.min = "-2";
+    input.max = "2";
+    input.step = String(1 / DELTA_DIVISOR);
+    input.value = "0";
+    input.dataset.target = axis.id;
+    input.setAttribute("aria-label", `target ${axis.label} coefficient in sigma units`);
+    input.addEventListener("input", () => {
+      const value = Number(input.value);
+      state.targets.set(axis.id, Number.isFinite(value) ? value : 0);
+      render();
+    });
+    row.append(name, input);
+    elements.targets.append(row);
+  }
+
+  element<HTMLButtonElement>("apply-targets").addEventListener("click", () => {
+    for (const axis of state.pack.axes) {
+      const target = state.targets.get(axis.id) ?? 0;
+      if (target === 0) state.coefficients.delete(axis.id);
+      else state.coefficients.set(axis.id, target);
+      if (target !== 0 && !state.order.includes(axis.id)) state.order.push(axis.id);
+    }
+    render();
+  });
+
   element<HTMLButtonElement>("pin").addEventListener("click", () => {
     const program = programFromPanel(state);
     if (program.terms.length === 0) {
@@ -550,6 +674,10 @@ function bindControls(): void {
     state.record = null;
     state.recordProblem = null;
     elements.record.value = "";
+    state.targets.clear();
+    for (const input of Array.from(elements.targets.querySelectorAll<HTMLInputElement>("[data-target]"))) {
+      input.value = "0";
+    }
     elements.clampAxis.value = DEFAULT_CLAMP_AXIS;
     render();
     elements.note.textContent = "demo pack reloaded";

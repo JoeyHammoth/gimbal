@@ -10,16 +10,21 @@ import {
   isGimbalError,
   packHash,
   parseRunRecordJson,
+  comparePrograms,
   programLawVerifier,
   runVerifiers,
+  sweepReport,
   term,
   verifyRunRecord,
   type AxisComparison,
   type Axis,
   type AxisPack,
+  type DosePoint,
   type Program,
   type ProgramComparison,
   type RunRecord,
+  type SweepPoint,
+  type SweepReport,
   type Verifier,
   type VerifierReport,
 } from "@gimbal/core";
@@ -309,6 +314,125 @@ export function recordDrawer(
     result: verification.ok
       ? "matches this program and pack"
       : "does not match this program and pack",
+  };
+}
+
+/** A program whose only terms are the target coefficients. */
+export function targetProgram(
+  pack: AxisPack,
+  targets: ReadonlyMap<string, number>,
+): Program {
+  return programFromPanel({
+    pack,
+    coefficients: targets,
+    // A target is a coefficient, not a guardrail or a lock: including either
+    // would compare a term the reader did not type.
+    locks: new Set(),
+    order: [...targets.keys()],
+    clampAxis: null,
+  });
+}
+
+export interface TargetRow {
+  readonly axis: string;
+  /** Exact signed ticks the target asks for. */
+  readonly target: number;
+  /** Exact signed ticks the program applies. */
+  readonly current: number;
+  readonly delta: number;
+}
+
+export interface TargetReport {
+  readonly rows: readonly TargetRow[];
+  readonly differing: number;
+  /** Sum of |target − current| over every axis, in ticks. */
+  readonly residualTicks: number;
+  readonly text: string;
+}
+
+/**
+ * The targets bar: exact ticks between the program on screen and the target.
+ *
+ * This is a *coefficient* target. The panel has no response matrix, so it does
+ * not solve for readout targets — `gimbal solve` does that with measured
+ * observations, and claiming it here would turn a synthetic demo into a
+ * behavioural result. A clamp appears as an operation, not a zero coefficient.
+ */
+export function targetReport(current: Program, target: Program): TargetReport {
+  const comparison = comparePrograms([target, current]);
+  const rows = comparison.axes
+    .filter((row) => row.differing)
+    .map((row) => ({
+      axis: row.axis,
+      target: row.ticks[0]!,
+      current: row.ticks[1]!,
+      delta: row.ticks[1]! - row.ticks[0]!,
+    }));
+  const residualTicks = comparison.axes.reduce(
+    (sum, row) => sum + Math.abs(row.ticks[0]! - row.ticks[1]!),
+    0,
+  );
+  const differing = comparison.differing.length;
+  return {
+    rows,
+    differing,
+    residualTicks,
+    text:
+      differing === 0
+        ? "target met · residual 0 ticks"
+        : `${differing} ${differing === 1 ? "axis" : "axes"} differ: ${comparison.differing.join(
+            ", ",
+          )} · residual ${residualTicks} ticks`,
+  };
+}
+
+/**
+ * Nine synthetic dose points. They are an illustration of the strip's shape,
+ * not a measurement: no model was run, and the panel labels them.
+ */
+export function demoSweep(): DosePoint[] {
+  // Over-steering is the point: realization peaks near 1σ and then falls, and
+  // the points past the fluency cliff are dominated rather than on the front.
+  const realization = [0.1, 0.2, 0.3, 0.45, 0.6, 0.72, 0.75, 0.7, 0.6];
+  const fluency = [0.99, 0.98, 0.97, 0.95, 0.92, 0.85, 0.6, 0.3, 0.15];
+  return realization.map((value, index) => ({
+    strength: -2 + index * 0.5,
+    realization: value,
+    fluency: fluency[index]!,
+  }));
+}
+
+export interface SweepStrip {
+  readonly report: SweepReport;
+  readonly front: readonly SweepPoint[];
+  /** The coefficient the marker stands at, in σ. */
+  readonly strength: number;
+  readonly text: string;
+}
+
+/**
+ * The sweep strip and its marker.
+ *
+ * `sweepReport` owns which points are on the front, where realization saturates
+ * and where fluency falls off the cliff. This function only adds the marker at
+ * the program's largest coefficient and states that the points are synthetic,
+ * so the strip cannot be mistaken for a measured result.
+ */
+export function sweepStrip(
+  points: readonly DosePoint[],
+  strength: number,
+): SweepStrip {
+  const report = sweepReport(points);
+  const orDash = (value: number | null): string => (value === null ? "—" : value.toFixed(2));
+  return {
+    report,
+    front: report.front,
+    strength,
+    text: `front ${report.front.length} of ${report.points.length} · saturation ${orDash(
+      report.saturation,
+    )} · fluency cliff ${orDash(report.fluencyCliff)} · marker ${strength.toFixed(
+      2,
+    )}σ · synthetic points, no model was run`,
   };
 }
 

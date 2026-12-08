@@ -72,13 +72,15 @@ fails on a stale table and on any console example below whose output differs.
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
 | `compare <a> <b> [<c>…]` | Compare compiled programs by exact ticks | `[--json]` |
-| `pack sign <pack>` | Sign a pack with an Ed25519 key | `--key <key.pem> [--key-id name] [--out pack.sig.json]` |
-| `pack verify <pack>` | Check a pack's signature against a key | `--public-key <key.pem> [--signature pack.sig.json] [--allow-unsigned] [--json]` |
-| `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json]` |
+| `key inspect <key.pem>` | Print a public key's type and fingerprint |  |
+| `pack sign <pack>` | Sign a pack with an Ed25519 key | `--key <key.pem> [--key-id name] [--out pack.sig.json] [--sigstore bundle.json]` |
+| `pack verify <pack>` | Check a pack's signature against a key | `--public-key <key.pem> [--signature pack.sig.json] [--sigstore bundle.json] [--allow-unsigned] [--json]` |
+| `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json] [--execute --runner "cmd" --pack pack.json --out dir]` |
 <!-- commands:end -->
 
 Conformance failures exit `3` from `axes check`, `solve`, `check`, `run verify`,
-`run replay`, `pack verify` and `bench --runs`. Any command can exit `4` for a
+`run replay`, `pack verify`, `bench --runs` and `bench --execute` (a cell with
+no acceptable record). Any command can exit `4` for a
 coded `GIMBAL_E_*` error; `steer` does when the compiled program is over budget.
 
 ## A pack that fails, on purpose
@@ -357,10 +359,40 @@ SHA-256 fingerprint of the key's SPKI DER, but not the key itself.
 `pack verify <pack> --public-key <public-key.pem>` checks the binding, the
 fingerprint and the Ed25519 signature. A bundle for another pack, a different
 key, a truncated or invalid signature fails with exit 3, and so does an unsigned
-pack unless `--allow-unsigned` is passed. The repository ships no release key:
-the synthetic example pack is unsigned, and `pack verify` says that instead of
-inventing trust. `--json` reports `state`, `keyMatches`, `signatureValid` and the
-problems.
+pack unless `--allow-unsigned` is passed. The synthetic example pack is unsigned,
+and `pack verify` says that instead of inventing trust. `--json` reports `state`,
+`keyMatches`, `signatureValid` and the problems.
+
+### The published release key
+
+`keys/gimbal-release.pub.pem` is the public half of the 0.x release key, and
+`keys/README.md` publishes its fingerprint. `key inspect` reads a key back so a
+reader can compare rather than trust a copied string:
+
+```console
+$ gimbal key inspect keys/gimbal-release.pub.pem
+type        ed25519
+fingerprint sha256:c7253bdcc66f11ad08fafa0a1e8177966a23494a1b93dc38cfc6807f5072eece
+```
+
+The private half is not in this repository, and **no pack here is signed with
+it**. A published key is a way to compare a signature, not evidence that an
+artifact was signed.
+
+### A Sigstore-shaped bundle
+
+`pack sign --sigstore <bundle.json>` writes the same statement in Sigstore's
+bundle envelope: the media type
+`application/vnd.dev.sigstore.bundle+json;version=0.3`, a `SHA2_256` digest, a
+standard-base64 Ed25519 signature, and a public-key *hint* rather than the key.
+`pack verify --sigstore <bundle.json> --public-key <key.pem>` checks the digest
+against this pack's statement, the hint against the supplied key's fingerprint,
+and the signature. It exits 3 for another pack, another key or a damaged
+signature, and 2 without a key, because a hint is not a key.
+
+`cosign` has not been run against a bundle. The shape is written and verified by
+this CLI; cross-tool compatibility is unverified until someone records the
+output of a real `cosign verify-blob`.
 
 `gimbal axes check <pack> --signature <bundle.json>` reports the same envelope
 beside the Gram report, and adding `--public-key` also checks the fingerprint and
@@ -369,13 +401,13 @@ supplied bundle that does not bind or verify exits 3. With no `--signature` the
 command does not look at signatures at all, so its result is about geometry
 alone; it never calls an unsigned pack verified.
 
-## Planning a bench
+## Planning and running a bench
 
 `bench <config.yaml>` reads the pre-registration shape: `id`, `seed_set`,
 `models`, `backend`, `axes_pack`, `conditions`, `grid`, `metrics` and an
 optional `out`. It validates the pack address (64 hex; a `sha256:` prefix is
 accepted), then builds one content-addressed cell per model × condition × seed ×
-coefficient × layer and prints the count. **It does not run a model.**
+coefficient × layer and prints the count. Planning calls no model.
 
 `--runs <dir>` reads Run Records from a directory and exits 3 until every cell
 has exactly one record. Matching is by the `bench` and `cell` params, so a record
@@ -383,6 +415,21 @@ from another experiment is reported as unrelated rather than counted; a missing
 cell stays missing, and a duplicated cell fails. `--out` writes the plan for
 provenance. The committed `research/bench/smoke.yaml` is the plan CI checks, and
 a raw-units condition is labelled as uncalibrated.
+
+`--execute --runner "cmd" --pack <pack.json> --out <dir>` runs every cell
+through a command: the cell, the compiled program and the pack go to its stdin
+as JSON, and it must write one Run Record to stdout. The CLI parses the record,
+requires its `programId` and `packHash` to be the cell's program and pack, and
+requires its `params` to name this bench and this cell; anything else is a
+failure for that cell, not a record. It writes `<cellId>.json` and a
+`plan.json` into the directory, then applies the same coverage check. A
+raw-units cell is refused rather than given an invented σ coefficient, so a
+config with a raw condition can execute only its sigma cells.
+
+The shipped runner, `examples/review-bot/bench-runner.mjs`, is a **reference**
+backend: it applies the compiled program to a synthetic activation with the same
+core the conformance suite uses, and every record it writes says no model was
+run. A real bench needs a runner that talks to a model; the seam is the same.
 
 ## Exit codes
 
@@ -420,10 +467,12 @@ the JSON for the report and the status for the gate.
   field.
 - **`run replay` prints inputs; it does not regenerate a response.** It verifies
   that the recorded program, pack, prompt and seed are the ones supplied.
-- **No released signing key.** `pack sign` and `pack verify` exist, but no
-  release key is published and the repository ships no private key.
-- **`gimbal bench` does not execute.** It plans cells and checks which have a
-  Run Record; producing one still needs a backend and a real pack.
+- **No private signing key.** A public release key and a fingerprint are
+  published, and signing works, but the private half is not here and no pack in
+  the repository is signed with it. `cosign` compatibility is unverified.
+- **No model runs a bench.** `--execute` runs a runner command and checks its
+  records; the shipped runner is synthetic. A real bench needs a backend and a
+  real pack, and a raw-units condition is refused rather than guessed at.
 - **No `run record` command exists.** Records are produced by the evaluation
   harness, not the CLI.
 

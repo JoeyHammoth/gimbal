@@ -37,6 +37,7 @@ import {
   parseObservationsJson,
   parsePackJson,
   parsePackSignature,
+  parseSigstoreBundle,
   parseSteerFile,
   parseYaml,
   programFromSteerFile,
@@ -44,11 +45,14 @@ import {
   renderPrompt,
   signaturePayload,
   signaturePolicyReport,
+  sigstoreBundle,
+  verifySigstoreStatement,
   packSignatureBinding,
   type SignatureBinding,
   type SignaturePolicyReport,
   parseBenchConfig,
   planBench,
+  benchProgram,
   benchCoverage,
   formatBenchPlan,
   formatBenchCoverage,
@@ -206,13 +210,16 @@ COMMANDS
         [--cliff 0.5] [--json]
   compare <a> <b> [<c>…]           Compare compiled programs by exact ticks
         [--json]
+  key inspect <key.pem>           Print a public key's type and fingerprint
   pack sign <pack>                Sign a pack with an Ed25519 key
         --key <key.pem> [--key-id name] [--out pack.sig.json]
+        [--sigstore bundle.json]
   pack verify <pack>              Check a pack's signature against a key
         --public-key <key.pem> [--signature pack.sig.json]
-        [--allow-unsigned] [--json]
+        [--sigstore bundle.json] [--allow-unsigned] [--json]
   bench <config.yaml>             Plan an experiment from a prereg config
         [--runs dir] [--out plan.json] [--json]
+        [--execute --runner "cmd" --pack pack.json --out dir]
 
 EXIT CODES
   0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
@@ -952,6 +959,28 @@ async function commandCompare(args: Args): Promise<number> {
   return EXIT.ok;
 }
 
+async function readEd25519PublicKey(file: string): Promise<ReturnType<typeof createPublicKey>> {
+  let publicKey: ReturnType<typeof createPublicKey>;
+  try {
+    publicKey = createPublicKey(await readText(file));
+  } catch {
+    throw new UsageError(`"${file}" is not a readable public key`);
+  }
+  if (publicKey.asymmetricKeyType !== "ed25519") {
+    throw new UsageError(`"${file}" is not an Ed25519 key`);
+  }
+  return publicKey;
+}
+
+async function commandKeyInspect(args: Args): Promise<number> {
+  const file = args.positionals[2];
+  if (file === undefined) throw new UsageError("key inspect needs a public key");
+  const publicKey = await readEd25519PublicKey(file);
+  out(`type        ${publicKey.asymmetricKeyType}`);
+  out(`fingerprint ${keyFingerprint(publicKey)}`);
+  return EXIT.ok;
+}
+
 function keyFingerprint(publicKey: ReturnType<typeof createPublicKey>): string {
   const der = publicKey.export({ type: "spki", format: "der" }) as Buffer;
   return `sha256:${createHash("sha256").update(der).digest("hex")}`;
@@ -991,15 +1020,7 @@ async function inspectSignature(
   let keyMatches: boolean | null = null;
   let signatureValid: boolean | null = null;
   if (keyFile !== undefined) {
-    let publicKey: ReturnType<typeof createPublicKey>;
-    try {
-      publicKey = createPublicKey(await readText(keyFile));
-    } catch {
-      throw new UsageError(`"${keyFile}" is not a readable public key`);
-    }
-    if (publicKey.asymmetricKeyType !== "ed25519") {
-      throw new UsageError(`"${keyFile}" is not an Ed25519 key`);
-    }
+    const publicKey = await readEd25519PublicKey(keyFile);
     const fingerprint = keyFingerprint(publicKey);
     keyMatches = fingerprint === signature.keyFingerprint;
     try {
@@ -1042,6 +1063,11 @@ async function commandPackSign(args: Args): Promise<number> {
 
   const publicKey = createPublicKey(privateKey);
   const fingerprint = keyFingerprint(publicKey);
+  const signatureBytes = signBytes(
+    null,
+    Buffer.from(signaturePayload(pack), "utf8"),
+    privateKey,
+  );
   const bundle: PackSignature = {
     format: "gimbal-signature-1",
     algorithm: "ed25519",
@@ -1049,19 +1075,22 @@ async function commandPackSign(args: Args): Promise<number> {
     packId: pack.id,
     keyId: flag(args, "key-id") ?? `sha256:${fingerprint.slice(7, 23)}`,
     keyFingerprint: fingerprint,
-    signature: signBytes(
-      null,
-      Buffer.from(signaturePayload(pack), "utf8"),
-      privateKey,
-    ).toString("base64url"),
+    signature: signatureBytes.toString("base64url"),
   };
   const output = flag(args, "out") ?? `${file}.sig.json`;
   await writeFile(output, `${JSON.stringify(bundle, null, 2)}\n`, "utf8");
+
+  const sigstoreFile = flag(args, "sigstore");
+  if (sigstoreFile !== undefined) {
+    const sigstore = sigstoreBundle(pack, new Uint8Array(signatureBytes), fingerprint);
+    await writeFile(sigstoreFile, `${JSON.stringify(sigstore, null, 2)}\n`, "utf8");
+  }
 
   out(`pack        sha256:${bundle.packHash.slice(0, 12)}… (${bundle.packId})`);
   out(`key         ${bundle.keyId} · ${bundle.keyFingerprint.slice(0, 22)}…`);
   out(`signature   ed25519 · ${bundle.signature.length} base64url characters`);
   out(`wrote       ${output}`);
+  if (sigstoreFile !== undefined) out(`sigstore    ${sigstoreFile} (bundle media type, not checked by cosign here)`);
   out("note        the bundle carries the key fingerprint, not the key; verify with --public-key");
   return EXIT.ok;
 }
@@ -1070,6 +1099,80 @@ async function commandPackVerify(args: Args): Promise<number> {
   const file = args.positionals[2];
   if (file === undefined) throw new UsageError("pack verify needs a pack");
   const pack = await readPack(file);
+  const sigstoreFile = flag(args, "sigstore");
+  if (sigstoreFile !== undefined) {
+    if (has(args, "signature")) {
+      throw new UsageError("pack verify takes --signature or --sigstore, not both");
+    }
+    const keyFile = flag(args, "public-key");
+    if (keyFile === undefined) {
+      throw new UsageError(
+        "pack verify --sigstore needs --public-key <public-key.pem>; the bundle carries a hint, not the key",
+      );
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await readText(sigstoreFile));
+    } catch {
+      throw new UsageError(`"${sigstoreFile}" is not JSON`);
+    }
+    const bundle = parseSigstoreBundle(parsed);
+    const statement = verifySigstoreStatement(bundle, pack);
+    const publicKey = await readEd25519PublicKey(keyFile);
+    const fingerprint = keyFingerprint(publicKey);
+    const hint = bundle.verificationMaterial.publicKey.hint;
+    const hintMatches = hint === fingerprint;
+    let signatureValid = false;
+    if (statement.signature.length === 64) {
+      try {
+        signatureValid = verifyBytes(
+          null,
+          Buffer.from(statement.payload, "utf8"),
+          publicKey,
+          Buffer.from(statement.signature),
+        );
+      } catch {
+        signatureValid = false;
+      }
+    }
+    const problems = [...statement.problems];
+    if (!hintMatches) {
+      problems.push(
+        `bundle names key ${hint.slice(0, 22)}…, the supplied key is ${fingerprint.slice(0, 22)}…`,
+      );
+    }
+    if (!signatureValid) problems.push("statement signature does not verify against the supplied key");
+    const ok = statement.ok && hintMatches && signatureValid;
+
+    if (has(args, "json")) {
+      out(
+        JSON.stringify(
+          {
+            state: ok ? "signed" : "failed",
+            ok,
+            packHash: packHash(pack),
+            keyFingerprint: fingerprint,
+            keyHint: hint,
+            keyMatches: hintMatches,
+            signatureValid,
+            problems,
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      out(`pack        sha256:${packHash(pack).slice(0, 12)}…`);
+      out(`bundle      sigstore v0.3 · key hint ${hint.slice(0, 22)}…`);
+      out(`statement   ${statement.ok ? "ok" : "MISMATCH"}`);
+      out(`key         ${hintMatches ? "ok" : "MISMATCH"}  ${fingerprint.slice(0, 22)}…`);
+      out(`crypto      ${signatureValid ? "valid" : "INVALID"}`);
+      for (const problem of problems) out(`problem     ${problem}`);
+      out(`RESULT      ${ok ? "pass" : "fail"}`);
+    }
+    return ok ? EXIT.ok : EXIT.conformance;
+  }
+
   const signatureFile = flag(args, "signature") ?? `${file}.sig.json`;
   const allowUnsigned = has(args, "allow-unsigned");
 
@@ -1136,18 +1239,160 @@ async function commandPackVerify(args: Args): Promise<number> {
   return ok ? EXIT.ok : EXIT.conformance;
 }
 
+interface BenchCellOutcome {
+  readonly ok: boolean;
+  readonly record?: RunRecord;
+  readonly problem?: string;
+}
+
+/** Run one cell through a runner command, with the job on stdin. */
+function runBenchCell(command: string, job: unknown, timeoutMs: number): Promise<BenchCellOutcome> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let stdout = "";
+    let stderr = "";
+    let timer: ReturnType<typeof setTimeout>;
+    const child = spawn(command, { shell: true, stdio: ["pipe", "pipe", "pipe"] });
+    const finish = (outcome: BenchCellOutcome): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(outcome);
+    };
+    timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      finish({ ok: false, problem: `timed out after ${timeoutMs} ms` });
+    }, timeoutMs);
+    child.stdout.on("data", (chunk) => {
+      stdout = (stdout + String(chunk)).slice(0, 1_048_576);
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr = (stderr + String(chunk)).slice(0, 65_536);
+    });
+    child.on("error", (error) => finish({ ok: false, problem: `could not start: ${error.message}` }));
+    child.on("close", (code, signal) => {
+      if (signal !== null) {
+        finish({ ok: false, problem: `killed by ${signal}` });
+        return;
+      }
+      if (code !== 0) {
+        finish({
+          ok: false,
+          problem: `runner exited ${code ?? "unknown"}: ${firstLine(stderr) || firstLine(stdout)}`,
+        });
+        return;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(stdout);
+      } catch {
+        finish({ ok: false, problem: "runner output is not JSON" });
+        return;
+      }
+      try {
+        finish({ ok: true, record: parseRunRecordJson(parsed) });
+      } catch (error) {
+        finish({
+          ok: false,
+          problem: `runner wrote no Run Record: ${error instanceof Error ? error.message : String(error)}`,
+        });
+      }
+    });
+    child.stdin.end(JSON.stringify(job));
+  });
+}
+
 async function commandBench(args: Args): Promise<number> {
   const file = args.positionals[1];
   if (file === undefined) throw new UsageError("bench needs a config.yaml");
   const config = parseBenchConfig(parseYaml(await readText(file)));
   const plan = planBench(config);
+  const execute = has(args, "execute");
+  const runsDir = flag(args, "runs");
 
   let coverage = null;
-  const runsDir = flag(args, "runs");
-  if (runsDir !== undefined) {
+  let failures: string[] = [];
+  let executed = 0;
+
+  if (execute) {
+    const runner = flag(args, "runner");
+    const packFile = flag(args, "pack");
+    const outDir = flag(args, "out");
+    if (runner === undefined) throw new UsageError('bench --execute needs --runner "cmd"');
+    if (packFile === undefined) throw new UsageError("bench --execute needs --pack <pack.json>");
+    if (outDir === undefined) {
+      throw new UsageError("bench --execute needs --out <dir> for the Run Records");
+    }
+    if (runsDir !== undefined) {
+      throw new UsageError("bench cannot combine --execute and --runs; run it again on what it wrote");
+    }
+    const pack = await readPack(packFile);
+    await mkdir(outDir, { recursive: true });
+    await writeFile(path.join(outDir, "plan.json"), `${JSON.stringify(plan, null, 2)}\n`, "utf8");
+    const timeoutMs = Math.max(1, numberFlag(args, "timeout", 60_000));
+    const records: RunRecord[] = [];
+
+    for (const cell of plan.cells) {
+      const label = `${cell.condition}/seed ${cell.seed}/${cell.coeffSigma}σ/L${cell.layer}`;
+      let program: Program;
+      try {
+        program = benchProgram(pack, cell);
+      } catch (error) {
+        failures.push(`${label}: ${isGimbalError(error) ? error.message : String(error)}`);
+        continue;
+      }
+      const outcome = await runBenchCell(
+        runner,
+        { bench: plan.id, cell, program, pack: JSON.parse(packToJson(pack)) },
+        timeoutMs,
+      );
+      if (!outcome.ok || outcome.record === undefined) {
+        failures.push(`${label}: ${outcome.problem ?? "no Run Record"}`);
+        continue;
+      }
+      const record = outcome.record;
+      const problems: string[] = [];
+      if (record.params["bench"] !== plan.id) {
+        problems.push(`params.bench is "${String(record.params["bench"])}", not "${plan.id}"`);
+      }
+      if (record.params["cell"] !== cell.cellId) {
+        problems.push(
+          `params.cell is "${String(record.params["cell"])}", not ${cell.cellId.slice(0, 12)}…`,
+        );
+      }
+      if (record.programId !== programId(program)) {
+        problems.push(
+          `programId ${record.programId.slice(0, 12)}… is not the cell's program (${programId(program).slice(0, 12)}…)`,
+        );
+      }
+      if (record.packHash !== program.pack) {
+        problems.push(
+          `packHash ${record.packHash.slice(0, 12)}… is not the program's pack (${program.pack.slice(0, 12)}…)`,
+        );
+      }
+      if (problems.length > 0) {
+        failures.push(`${label}: ${problems.join("; ")}`);
+        continue;
+      }
+      await writeFile(
+        path.join(outDir, `${cell.cellId}.json`),
+        `${JSON.stringify(runRecordToJson(record), null, 2)}\n`,
+        "utf8",
+      );
+      records.push(record);
+      executed += 1;
+      if (!has(args, "json")) out(`cell        ${label} → ${record.runId}`);
+    }
+    coverage = benchCoverage(plan, records);
+  } else if (runsDir !== undefined) {
     let names: string[];
     try {
-      names = (await readdir(runsDir)).filter((name) => name.endsWith(".json")).sort();
+      // `--execute` writes its resolved plan beside the records; it is not a
+      // record, and refusing to read the directory it just wrote would make
+      // the two halves of the command unusable together.
+      names = (await readdir(runsDir))
+        .filter((name) => name.endsWith(".json") && name !== "plan.json")
+        .sort();
     } catch {
       throw new UsageError(`cannot read run directory "${runsDir}"`);
     }
@@ -1174,7 +1419,7 @@ async function commandBench(args: Args): Promise<number> {
     coverage = benchCoverage(plan, records);
   }
 
-  const output = flag(args, "out");
+  const output = execute ? undefined : flag(args, "out");
   if (output !== undefined) {
     await writeFile(output, `${JSON.stringify(plan, null, 2)}\n`, "utf8");
   }
@@ -1182,7 +1427,9 @@ async function commandBench(args: Args): Promise<number> {
   if (has(args, "json")) {
     out(
       JSON.stringify(
-        coverage === null ? plan : { plan, coverage },
+        coverage === null
+          ? plan
+          : { plan, coverage, executed, failures },
         null,
         2,
       ),
@@ -1190,11 +1437,18 @@ async function commandBench(args: Args): Promise<number> {
   } else {
     out(formatBenchPlan(plan));
     if (output !== undefined) out(`wrote       ${output}`);
+    if (execute) {
+      out("");
+      out(`executed    ${executed} of ${plan.counts.cells} cells`);
+      for (const failure of failures) out(`problem     ${failure}`);
+      out("note        a reference runner produces these records; no model is run");
+    }
     if (coverage !== null) {
       out("");
       out(formatBenchCoverage(coverage, plan));
     }
   }
+  if (failures.length > 0) return EXIT.conformance;
   return coverage !== null && !coverage.complete ? EXIT.conformance : EXIT.ok;
 }
 
@@ -1249,6 +1503,9 @@ export async function main(argv: readonly string[]): Promise<number> {
         return await commandSweep(args);
       case "compare":
         return await commandCompare(args);
+      case "key":
+        if (subcommand === "inspect") return await commandKeyInspect(args);
+        throw new UsageError("key needs a subcommand: inspect");
       case "pack":
         if (subcommand === "sign") return await commandPackSign(args);
         if (subcommand === "verify") return await commandPackVerify(args);

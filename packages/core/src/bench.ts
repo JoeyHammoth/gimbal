@@ -13,7 +13,10 @@
  * only by the plan id and cell id in its `params`, and reports unrelated records
  * separately instead of counting them as evidence.
  */
+import { packHash, type AxisPack } from "./axes.js";
 import { fail } from "./errors.js";
+import { orthogonalize } from "./orthogonalize.js";
+import { canonicalize, term, type Program } from "./program.js";
 import type { RunRecord } from "./run.js";
 import { sha256Hex } from "./sha256.js";
 import type { YamlValue } from "./yaml.js";
@@ -32,6 +35,11 @@ export interface BenchCondition {
   readonly ortho: BenchOrtho;
   /** Gram–Schmidt priority order, required only when `ortho` is not `none`. */
   readonly order?: readonly string[];
+  /**
+   * The axis a cell pushes. Optional in the plan, because planning does not
+   * interpret a coefficient; required before a cell can become a program.
+   */
+  readonly axis?: string;
 }
 
 export interface BenchGrid {
@@ -63,6 +71,8 @@ export interface BenchCell {
   readonly layer: number;
   readonly units: BenchUnits;
   readonly ortho: BenchOrtho;
+  readonly axis?: string;
+  readonly order?: readonly string[];
 }
 
 export interface BenchCounts {
@@ -167,11 +177,14 @@ function conditionOf(value: unknown, index: number): BenchCondition {
       "an order only applies to an orthogonalized condition",
     );
   }
+  const axis =
+    map["axis"] === undefined ? undefined : requiredText(map["axis"], `conditions[${index}].axis`);
   return {
     name,
     units,
     ortho,
     ...(order === undefined ? {} : { order }),
+    ...(axis === undefined ? {} : { axis }),
   };
 }
 
@@ -262,8 +275,22 @@ function cellIdentity(
   seed: number,
   coeffSigma: number,
   layer: number,
+  axis: string | undefined,
+  order: readonly string[] | undefined,
 ): string {
-  return JSON.stringify({ bench, model: model.id, revision: model.revision, condition, seed, coeffSigma, layer });
+  // Absent fields are omitted, so a config without an axis keeps the address it
+  // had before conditions could name one.
+  return JSON.stringify({
+    bench,
+    model: model.id,
+    revision: model.revision,
+    condition,
+    seed,
+    coeffSigma,
+    layer,
+    ...(axis === undefined ? {} : { axis }),
+    ...(order === undefined ? {} : { order }),
+  });
 }
 
 /** Build the exact run plan. No model is called and no result is implied. */
@@ -276,7 +303,16 @@ export function planBench(config: BenchConfig): BenchPlan {
         for (const coeffSigma of config.grid.coeffSigma) {
           for (const layer of config.grid.layers) {
             const cellId = sha256Hex(
-              cellIdentity(config.id, model, condition.name, seed, coeffSigma, layer),
+              cellIdentity(
+                config.id,
+                model,
+                condition.name,
+                seed,
+                coeffSigma,
+                layer,
+                condition.axis,
+                condition.order,
+              ),
             );
             if (seen.has(cellId)) {
               fail(
@@ -296,6 +332,8 @@ export function planBench(config: BenchConfig): BenchPlan {
               layer,
               units: condition.units,
               ortho: condition.ortho,
+              ...(condition.axis === undefined ? {} : { axis: condition.axis }),
+              ...(condition.order === undefined ? {} : { order: condition.order }),
             });
           }
         }
@@ -370,6 +408,56 @@ export function benchCoverage(
     unrelated,
     complete: missing.length === 0 && duplicates.length === 0,
   };
+}
+
+/**
+ * The program one cell asks for: one `add` on the cell's axis, at the cell's
+ * coefficient and layer, on the pack the condition's orthogonalization
+ * produces.
+ *
+ * A raw-units cell is refused rather than guessed at: `coeff_sigma` is a σ
+ * coefficient, and a program's terms are in σ ticks, so a raw number has no
+ * meaning the core can apply. A cell that names no axis is refused too — the
+ * plan may leave the axis out, but executing it would have to invent one.
+ */
+export function benchProgram(pack: AxisPack, cell: BenchCell): Program {
+  if (cell.units !== "sigma") {
+    fail(
+      "GIMBAL_E_BENCH",
+      `bench: cell ${cell.cellId.slice(0, 12)}… is in raw units`,
+      "a raw coefficient is not a sigma coefficient; execute a sigma condition",
+    );
+  }
+  if (cell.axis === undefined) {
+    fail(
+      "GIMBAL_E_BENCH",
+      `bench: cell ${cell.cellId.slice(0, 12)}… names no axis`,
+      "add `axis: <name>` to the condition so a cell can become a program",
+    );
+  }
+  let basis = pack;
+  if (cell.ortho !== "none") {
+    basis = orthogonalize(pack, {
+      order: cell.order ?? [],
+      locks: [],
+      mode: cell.ortho,
+    }).pack;
+  }
+  return canonicalize({
+    v: 1,
+    pack: packHash(basis),
+    order: [cell.axis],
+    locks: [],
+    terms: [
+      term({
+        op: "add",
+        axis: cell.axis,
+        c: cell.coeffSigma,
+        layers: { from: cell.layer, to: cell.layer },
+      }),
+    ],
+    metric: "euclid",
+  });
 }
 
 /** Human-readable plan for `gimbal bench`. */
