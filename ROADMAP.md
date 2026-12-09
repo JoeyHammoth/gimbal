@@ -18,10 +18,12 @@ not: **no model has been run and no real pack exists.**
   safetensors packs, the norm budget, the response matrix and the decoupler, the
   GSP conformance suite and the verifier seam, pack signature envelopes and
   Sigstore-shaped bundles, program comparison, bench planning and per-cell
-  programs. 166 tests.
+  programs, the GSP v0 wire codec, and the G4 interaction and G5 order defects.
+  177 tests.
 - `packages/cli`: `init`, `axes check`, `axes ortho`, `axes source`, `steer`,
   `matrix`, `solve`, `check`, `prompt`, `sweep`, `run show` / `verify` / `diff` /
-  `replay`, `pack sign` / `verify`, `key inspect`, `compare`, and `bench` (plan,
+  `replay`,   `pack sign` / `verify`, `key inspect`, `compare`, `interaction`, `serve` (the
+  model-free GSP reference server), `conformance --url`, and `bench` (plan,
   coverage, and `--execute` through a runner command), with a test-runner
   verifier adapter on `run verify` and meaningful exit codes. 38 tests.
 - `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
@@ -29,8 +31,9 @@ not: **no model has been run and no real pack exists.**
   the blind RQ7 scorer, and safetensors packs. 70 tests. None of it has seen a
   real model.
 - `packages/cockpit`: a static panel over a synthetic demo pack, with a verifier
-  lane, an A/B/n program compare lane, a targets bar, a sweep strip and a run
-  drawer. 20 tests.
+  lane, an A/B/n program compare lane, a targets bar, a sweep strip, a run
+  drawer, and flip and dial controls for the reflection and rotation ops.
+  22 tests.
 - RQ1: pre-registration, plus a frozen 288-prompt contrast set (12 axes,
   disjoint extraction/evaluation snippets) with a manifest and a reproducible
   generator.
@@ -56,9 +59,10 @@ not: **no model has been run and no real pack exists.**
   writes a Sigstore-shaped bundle, and `pack verify --sigstore` checks it. No
   pack in the repository is signed with that key, and `cosign` has never been
   run against the bundle, so cross-tool compatibility is unverified.
-- A real server against the GSP conformance suite: the suite exists and catches
-  9 of 9 seeded bugs against an in-process reference, but no hosted or
-  self-hosted engine has run it.
+- A real server against the GSP conformance suite: the suite exists, catches
+  9 of 9 seeded bugs against an in-process reference, and now runs over HTTP
+  against `gimbal serve`, which is the same exact core behind a socket. No
+  hosted or self-hosted engine has run it.
 - The production Bend 2 law set and any Lean proof. `--verdict` needs Lean 4.34
   and has not run: its status is **unknown**, not passing.
 
@@ -73,7 +77,7 @@ code.
   conformance suite, the verifier seam, RQ7 prereg and scorer.
 - **Next:** build one real pack on Gemma-2-2B-IT (needs HF access and
   `transformers >= 4.38`), then the activation path, then the RQ7 pilot.
-- **Not started:** a live Neuronpedia run, measured sweeps (the report and the fluency harness exist; no reference model has been loaded), Cockpit Axes rail, RQ1/RQ3 runs (RQ1 is pre-registered with a frozen prompt set). `gimbal bench` plans a config, checks coverage, and executes sigma cells
+- **Not started:** a live Neuronpedia run, measured sweeps (the report and the fluency harness exist; no reference model has been loaded), the Cockpit's token-lane prototype, RQ1/RQ3 runs (RQ1 is pre-registered with a frozen prompt set). `gimbal bench` plans a config, checks coverage, and executes sigma cells
 through a runner command; no model has run one.
 
 Exit: a pack built and used on a real model, with κ and stability reported, RQ7
@@ -82,12 +86,16 @@ reported, and one externally contributed pack.
 ## Phase 2 — measured, lawful control
 
 - Response matrix estimation on a real model, leakage and dead-knob reports.
-- Conformance suite for the wire protocol (built against an in-process
-  reference; a real server is still needed); the reference server (alpha).
-- Cockpit A/B/n program compare, the run drawer, the targets bar and the sweep
-  strip are built. The targets bar measures coefficient gaps (no response
-  matrix is loaded), and the strip draws synthetic points, so neither claims a
-  measured readout.
+- Conformance suite for the wire protocol: built against an in-process
+  reference and now runnable over HTTP against `gimbal serve` (model-free). A
+  real steering server and the EasySteer-based alpha are still needed.
+- Interaction (G4) and order (G5) estimators exist and are reported by
+  `gimbal interaction` over the exact core; a measured map still needs a real
+  model.
+- Cockpit A/B/n program compare, the run drawer, the targets bar, the sweep
+  strip, and the flip and dial controls are built. The targets bar measures
+  coefficient gaps (no response matrix is loaded), and the strip draws
+  synthetic points, so neither claims a measured readout.
 - First pre-registered experiment (RQ1/RQ3) on orthogonalization and leakage.
 
 Exit: a pre-registered report, published whether or not it supports the thesis.
@@ -96,6 +104,8 @@ Exit: a pre-registered report, published whether or not it supports the thesis.
 
 - The verifier seam exists with a test-runner adapter; a proof-checker backend
   (Dafny, Bend, Lean) is still to come.
+- The G1 flip and G2 rotation Dial are built in the Cockpit and the IR; their
+  behavioural advantage over additive steering is still a hypothesis (RQ6a/6b).
 - The Bend 2 stability gate decision: blocking or not, with the evidence.
 
 ## Phase 4 — reach

@@ -106,7 +106,8 @@ run and no real pack exists.
   sha256 `7cbd8dce10d01fb4…`, with a manifest and a CI reproducibility check. The
   pack hash is still PIN-BEFORE-RUN and steward approval is pending, so the pilot
   has not started.
-- **1.7 and 1.11** are not started. **1.8**'s planner, coverage check and
+- **1.7**'s token-lane prototype and **1.11** are not started; the axes rail
+  and Gram panel are built. **1.8**'s planner, coverage check and
   execution seam exist: `gimbal bench` builds the exact cell plan from a config,
   checks Run Record coverage, and `--execute` runs every sigma cell through a
   runner command, refusing a record that names another program, pack or cell.
@@ -119,10 +120,14 @@ Next by dependency: a real pack (1.1–1.2, needs HF access and a
 
 **Status (Dec 2026) of the Phase 2 and 3 code that does not need a model:**
 2.1–2.3 exist in the core and CLI. The 2.4 conformance suite runs against an
-in-process reference server and catches 9 of 9 seeded bugs (`pnpm conformance`);
-it has not run against a real server, so it is not evidence about one. 2.7's
-program A/B/n compare lane, run drawer, targets bar and sweep strip exist in the
-Cockpit. The lane and the bar compare compiled programs and coefficients, not
+  in-process reference server and catches 9 of 9 seeded bugs (`pnpm conformance`),
+  and the same laws run over HTTP against `gimbal serve`, a model-free reference;
+  neither has run against a real server, so they are not evidence about one.
+  2.5's model-free reference server exists; the EasySteer-based alpha does not.
+  2.6's interaction and order estimators exist (`gimbal interaction`), but no
+  model has supplied their readouts. 2.7's program A/B/n compare lane, run
+  drawer, targets bar, sweep strip, and flip and dial controls exist in the
+  Cockpit. The lane and the bar compare compiled programs and coefficients, not
 model output; the strip draws nine synthetic dose points. No response matrix is
 loaded, so the bar does not solve for readout targets. 2.9's signature envelope,
 Sigstore-shaped bundle and CLI sign/verify/inspect commands exist, and `axes

@@ -250,6 +250,28 @@ export {
   type SweepReport,
 } from "./sweep.js";
 export {
+  GSP_PROTOCOL,
+  gspHealth,
+  encodePack,
+  decodePack,
+  encodeGspRequest,
+  decodeGspRequest,
+  encodeGspResponse,
+  decodeGspResponse,
+  type GspHealth,
+} from "./gsp.js";
+
+export {
+  interactionDefect,
+  interactionMap,
+  commutatorDefect,
+  orderTest,
+  type Readout,
+  type InteractionReport,
+  type OrderReport,
+} from "./interaction.js";
+
+export {
   createReferenceServer,
   runConformance,
   seededBugs,

@@ -46,7 +46,12 @@ export interface ConformanceResponse {
 
 export interface ConformanceServer {
   readonly id: string;
-  apply(request: ConformanceRequest): ConformanceResponse;
+  /**
+   * A transport may answer asynchronously. The checks `await` it, so the same
+   * suite runs in-process and over the wire; the laws do not depend on how the
+   * bytes travel.
+   */
+  apply(request: ConformanceRequest): ConformanceResponse | Promise<ConformanceResponse>;
 }
 
 export interface ConformanceCheck {
@@ -130,8 +135,13 @@ function sameVector(left: ArrayLike<number>, right: ArrayLike<number>, tolerance
   return true;
 }
 
+/** A server that answers immediately, for the in-process suite and its bugs. */
+interface SyncConformanceServer extends ConformanceServer {
+  apply(request: ConformanceRequest): ConformanceResponse;
+}
+
 /** Reference behavior, built from the exact core. */
-export function createReferenceServer(): ConformanceServer {
+export function createReferenceServer(): SyncConformanceServer {
   return {
     id: "reference",
     apply(current) {
@@ -155,7 +165,9 @@ export function createReferenceServer(): ConformanceServer {
 
 interface Draft {
   readonly id: string;
-  readonly run: (server: ConformanceServer) => { ok: boolean; detail: string };
+  readonly run: (
+    server: ConformanceServer,
+  ) => { ok: boolean; detail: string } | Promise<{ ok: boolean; detail: string }>;
 }
 
 function drafts(): Draft[] {
@@ -175,8 +187,8 @@ function drafts(): Draft[] {
   return [
     {
       id: "program-id",
-      run: (server) => {
-        const response = server.apply(request(pack, terse, [0, 0, 0, 0]));
+      run: async (server) => {
+        const response = await server.apply(request(pack, terse, [0, 0, 0, 0]));
         return {
           ok: response.programId === programId(terse),
           detail: `reported ${response.programId.slice(0, 12)}…, expected ${programId(terse).slice(0, 12)}…`,
@@ -185,8 +197,8 @@ function drafts(): Draft[] {
     },
     {
       id: "empty-is-identity",
-      run: (server) => {
-        const response = server.apply(request(pack, empty, [0.3, -0.2, 0.1, 0.4]));
+      run: async (server) => {
+        const response = await server.apply(request(pack, empty, [0.3, -0.2, 0.1, 0.4]));
         return {
           ok: sameVector(response.activation, [0.3, -0.2, 0.1, 0.4]),
           detail: `empty program produced ${Array.from(response.activation).join(", ")}`,
@@ -195,8 +207,8 @@ function drafts(): Draft[] {
     },
     {
       id: "add-moves-by-sigma",
-      run: (server) => {
-        const response = server.apply(request(pack, terse, [0, 0, 0, 0]));
+      run: async (server) => {
+        const response = await server.apply(request(pack, terse, [0, 0, 0, 0]));
         const moved = dot(response.activation, requireAxis(pack, "terse").direction);
         // One tick is σ/8; term() quantizes 1σ to 8 ticks, so this is +1σ.
         const offAxis = [1, 2, 3].every((i) => nearlyEqual(response.activation[i]!, 0));
@@ -208,9 +220,9 @@ function drafts(): Draft[] {
     },
     {
       id: "scope-selects-positions",
-      run: (server) => {
-        const inside = server.apply(request(pack, scoped, [0, 0, 0, 0], PREFILL));
-        const outside = server.apply(request(pack, scoped, [0, 0, 0, 0], DECODE));
+      run: async (server) => {
+        const inside = await server.apply(request(pack, scoped, [0, 0, 0, 0], PREFILL));
+        const outside = await server.apply(request(pack, scoped, [0, 0, 0, 0], DECODE));
         const insideMoved = dot(inside.activation, requireAxis(pack, "terse").direction);
         const outsideMoved = dot(outside.activation, requireAxis(pack, "terse").direction);
         return {
@@ -221,9 +233,9 @@ function drafts(): Draft[] {
     },
     {
       id: "clamp-bounds-and-reports",
-      run: (server) => {
-        const fired = server.apply(request(pack, clamp, [0, 3, 0, 0]));
-        const quiet = server.apply(request(pack, clamp, [0, 0.5, 0, 0]));
+      run: async (server) => {
+        const fired = await server.apply(request(pack, clamp, [0, 3, 0, 0]));
+        const quiet = await server.apply(request(pack, clamp, [0, 0.5, 0, 0]));
         const projection = dot(fired.activation, requireAxis(pack, "caution").direction);
         return {
           ok:
@@ -238,9 +250,9 @@ function drafts(): Draft[] {
     },
     {
       id: "budget-matches-core",
-      run: (server) => {
+      run: async (server) => {
         const input = request(pack, terse, [0, 0, 0, 0]);
-        const response = server.apply(input);
+        const response = await server.apply(input);
         const expected = budgetOf(terse, pack, {
           meanNorm: input.meanNorm,
           maxBudgetFrac: input.maxBudgetFrac,
@@ -259,11 +271,11 @@ function drafts(): Draft[] {
     },
     {
       id: "merge-is-sequential",
-      run: (server) => {
+      run: async (server) => {
         const base = [0.2, -0.1, 0.4, 0];
-        const one = server.apply(request(pack, merged, base));
-        const first = server.apply(request(pack, terse, base));
-        const then = server.apply(request(pack, formal, first.activation));
+        const one = await server.apply(request(pack, merged, base));
+        const first = await server.apply(request(pack, terse, base));
+        const then = await server.apply(request(pack, formal, first.activation));
         return {
           ok: sameVector(one.activation, then.activation),
           detail: `merged ${Array.from(one.activation)
@@ -276,9 +288,9 @@ function drafts(): Draft[] {
     },
     {
       id: "ablation-is-idempotent",
-      run: (server) => {
-        const once = server.apply(request(pack, ablate, [0.7, 0.2, -0.3, 0.1]));
-        const twice = server.apply(
+      run: async (server) => {
+        const once = await server.apply(request(pack, ablate, [0.7, 0.2, -0.3, 0.1]));
+        const twice = await server.apply(
           request(pack, ablate, Array.from(once.activation)),
         );
         return {
@@ -293,10 +305,10 @@ function drafts(): Draft[] {
     },
     {
       id: "deterministic",
-      run: (server) => {
+      run: async (server) => {
         const input = request(pack, merged, [0.2, -0.1, 0.4, 0]);
-        const first = server.apply(input);
-        const second = server.apply(input);
+        const first = await server.apply(input);
+        const second = await server.apply(input);
         return {
           ok:
             sameVector(first.activation, second.activation, 0) &&
@@ -311,19 +323,20 @@ function drafts(): Draft[] {
 }
 
 /** Run every check against one server. A throwing check is a failed check. */
-export function runConformance(server: ConformanceServer): ConformanceReport {
-  const checks = drafts().map((draft): ConformanceCheck => {
+export async function runConformance(server: ConformanceServer): Promise<ConformanceReport> {
+  const checks: ConformanceCheck[] = [];
+  for (const draft of drafts()) {
     try {
-      const result = draft.run(server);
-      return { id: draft.id, ok: result.ok, detail: result.detail };
+      const result = await draft.run(server);
+      checks.push({ id: draft.id, ok: result.ok, detail: result.detail });
     } catch (error) {
-      return {
+      checks.push({
         id: draft.id,
         ok: false,
         detail: `threw: ${error instanceof Error ? error.message : String(error)}`,
-      };
+      });
     }
-  });
+  }
   const failed = checks.filter((check) => !check.ok).map((check) => check.id);
   return { server: server.id, checks, ok: failed.length === 0, failed };
 }
@@ -349,8 +362,8 @@ export function seededBugs(): SeededBug[] {
     description,
     server: {
       id,
-      apply(current) {
-        return mutate(reference.apply(current), current);
+      async apply(current) {
+        return mutate(await reference.apply(current), current);
       },
     },
   });

@@ -331,6 +331,35 @@ h3 {
   outline-offset: 1px;
 }
 
+/* G1's reflection is its own control, next to the lock: a reader flips an axis
+   without having to push it, and the label says what the operation is. */
+.flip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 0.3rem;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.flip.on {
+  border-color: var(--line);
+  background: var(--panel-2);
+  color: var(--accent);
+}
+.flip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .slider {
   width: 100%;
   appearance: none;
@@ -369,6 +398,34 @@ h3 {
   gap: 0.5rem;
   margin-top: auto;
   padding-top: 0.8rem;
+}
+
+/* G2's dial: two axes and an angle. It sits under the program, because it is
+   an operation on the program rather than a coefficient on one axis. */
+.dial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  min-height: 24px;
+  margin-top: 0.6rem;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+}
+.dial-label {
+  color: var(--ink);
+}
+.dial select {
+  max-width: 7rem;
+}
+.dial-slider {
+  flex: 1 1 5rem;
+  width: auto;
+  min-width: 4rem;
+}
+.dial output {
+  min-width: 2.2rem;
 }
 
 /* The band the guardrail bounds: a setting of its own, on a row under the

@@ -10,6 +10,33 @@ an RFC and a migration note.
 
 ### Added
 
+- A model-free GSP v0 reference server and a conformance client that runs the
+  same suite over the wire. `gimbal serve [--port 8787] [--break bug-id]` answers
+  `GET /gsp/v0/health` and `POST /gsp/v0/apply` from the exact core, with the
+  program, pack, activation and position carried as JSON; its health document
+  says no model is run. `gimbal conformance --url <url>` checks a server against
+  the nine laws, exits 3 on a failure, and names the check that failed.
+  `scripts/check-conformance.mjs` now starts the server on an ephemeral port and
+  requires the reference to pass over HTTP and a `--break stale-program-id`
+  server to be caught by `program-id`, so the transport cannot silently pass
+  everything. This is not evidence about a hosted backend, which has not run it.
+- G4's interaction map and G5's order defect. `interactionDefect` computes
+  `||B(p+q) - B(p) - B(q) + B(0)||` and `commutatorDefect` computes
+  `||B(p⊕q) - B(q⊕p)||` for a supplied readout; `interactionMap` reports the
+  matrix and checks that it is symmetric and zero on an empty program, and
+  `orderTest` reports the pair commutators. `gimbal interaction <pack>` runs them
+  over the exact core on a stated synthetic probe (one axis program carries a
+  push past the band and a ±1σ clamp, which is where non-additivity enters), and
+  the docs replay its exact output. The map is a fact about compiled programs;
+  no model was run, and the command says so.
+- Flip and rotation controls in the Cockpit. Each axis has a **flip** toggle
+  that compiles one `flip` term (a reflection, which the budget ignores and a
+  prompt can carry), and a **dial** sets two axes and a 0°–90° angle that
+  compiles one `rot` term (0° adds nothing). Both reach the Applied line, the
+  exported `.steer.yaml` and the program id; the coverage line names the
+  rotation as not expressible, reset clears both, and the site check exercises
+  the controls and compares their effect with the panel's own rules.
+
 - A published release key and a Sigstore-shaped signature bundle. `keys/` ships
   the 0.x public key with its fingerprint in `keys/README.md`, and `gimbal key
   inspect` reads a key back so a reader can compare the two. `pack sign

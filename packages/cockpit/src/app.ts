@@ -41,7 +41,7 @@ import {
   type SweepStrip,
 } from "./instrument.js";
 
-interface State extends PanelState {
+interface State extends Omit<PanelState, "flips" | "rotation"> {
   pack: AxisPack;
   coefficients: Map<string, number>;
   locks: Set<string>;
@@ -58,6 +58,13 @@ interface State extends PanelState {
   recordProblem: string | null;
   /** Target coefficients typed into the targets bar, in σ. */
   targets: Map<string, number>;
+  /** Axes the reader flipped; each compiles to one `flip` term. */
+  flips: Set<string>;
+  /** The dial: a rotation between two axes, or off. */
+  rotationOn: boolean;
+  rotationA: string;
+  rotationB: string;
+  rotationAngle: number;
 }
 
 function element<T extends HTMLElement>(id: string): T {
@@ -78,9 +85,30 @@ const state: State = {
   record: null,
   recordProblem: null,
   targets: new Map(),
+  flips: new Set(),
+  rotationOn: false,
+  rotationA: "terse",
+  rotationB: "formal",
+  rotationAngle: 45,
   prompt:
     "Review this diff for race conditions. Be terse, but do not skip the correctness caveats.",
 };
+
+/** The panel state the compiler sees, including the operations the rail adds. */
+function panelState(): PanelState {
+  return {
+    pack: state.pack,
+    coefficients: state.coefficients,
+    locks: state.locks,
+    order: state.order,
+    clampAxis: state.clampAxis,
+    clampRange: state.clampRange,
+    flips: [...state.flips],
+    rotation: state.rotationOn
+      ? { a: state.rotationA, b: state.rotationB, angleDeg: state.rotationAngle }
+      : null,
+  };
+}
 
 const elements = {
   axes: element<HTMLElement>("axes"),
@@ -109,6 +137,11 @@ const elements = {
   targetReport: element<HTMLElement>("target-report"),
   sweep: element<HTMLCanvasElement>("sweep"),
   sweepReport: element<HTMLElement>("sweep-report"),
+  rotationA: element<HTMLSelectElement>("rotation-a"),
+  rotationB: element<HTMLSelectElement>("rotation-b"),
+  rotationAngle: element<HTMLInputElement>("rotation-angle"),
+  rotationAngleValue: element<HTMLElement>("rotation-angle-value"),
+  rotation: element<HTMLButtonElement>("rotation"),
 };
 
 // A render can finish after a later one started; only the newest verifier result
@@ -190,7 +223,26 @@ function renderAxes(): void {
     value.className = "axis-value";
     value.textContent = `${current > 0 ? "+" : ""}${current.toFixed(2)}σ`;
 
-    head.append(lock, name, value);
+    // G1: the reflection is a different operation from a push. It mirrors the
+    // existing coordinate and leaves the norm alone, and it is its own undo.
+    const flipped = state.flips.has(axis.id);
+    const flip = document.createElement("button");
+    flip.type = "button";
+    flip.className = flipped ? "flip on" : "flip";
+    flip.dataset.focus = `flip:${axis.id}`;
+    flip.setAttribute("aria-pressed", flipped ? "true" : "false");
+    flip.title = flipped
+      ? "Flipped: the axis is reflected, its magnitude kept"
+      : "Reflect this axis without changing its magnitude";
+    flip.textContent = "flip";
+    flip.addEventListener("click", () => {
+      if (state.flips.has(axis.id)) state.flips.delete(axis.id);
+      else state.flips.add(axis.id);
+      if (!state.order.includes(axis.id)) state.order.push(axis.id);
+      render();
+    });
+
+    head.append(lock, name, value, flip);
 
     const slider = document.createElement("input");
     slider.type = "range";
@@ -453,7 +505,19 @@ function render(): void {
   elements.angle.textContent =
     state.pack.axes.length > 1 ? `${report.minAngleDeg.toFixed(1)}°` : "—";
 
-  const program = programFromPanel(state);
+  // The dial's controls show the state the program is compiled from. A
+  // rotation at 0° contributes no term, so the button says that instead of
+  // looking active over an identity.
+  elements.rotationA.value = state.rotationA;
+  elements.rotationB.value = state.rotationB;
+  elements.rotationAngle.value = String(state.rotationAngle);
+  elements.rotationAngleValue.textContent = `${state.rotationAngle}°`;
+  elements.rotation.setAttribute("aria-pressed", state.rotationOn ? "true" : "false");
+  elements.rotation.textContent = state.rotationOn
+    ? `rot ${state.rotationAngle}° off`
+    : `rot ${state.rotationAngle}°`;
+
+  const program = programFromPanel(panelState());
   // An empty program serializes to `terms: []`, which `gimbal check` rejects.
   // Refuse the export instead of writing a file the CLI cannot read.
   elements.export.disabled = program.terms.length === 0;
@@ -507,8 +571,33 @@ function bindControls(): void {
     option.value = axis.id;
     option.textContent = axis.id;
     elements.clampAxis.append(option);
+    elements.rotationA.append(option.cloneNode(true));
+    elements.rotationB.append(option.cloneNode(true));
   }
   elements.clampAxis.value = DEFAULT_CLAMP_AXIS;
+  elements.rotationA.value = state.rotationA;
+  elements.rotationB.value = state.rotationB;
+
+  elements.rotationA.addEventListener("change", () => {
+    state.rotationA = elements.rotationA.value;
+    render();
+  });
+  elements.rotationB.addEventListener("change", () => {
+    state.rotationB = elements.rotationB.value;
+    render();
+  });
+  elements.rotationAngle.addEventListener("input", () => {
+    state.rotationAngle = Number(elements.rotationAngle.value);
+    render();
+  });
+  elements.rotation.addEventListener("click", () => {
+    if (!state.rotationOn && state.rotationA === state.rotationB) {
+      elements.note.textContent = "rotation needs two different axes";
+      return;
+    }
+    state.rotationOn = !state.rotationOn;
+    render();
+  });
 
   elements.prompt.value = state.prompt;
   elements.prompt.addEventListener("input", () => {
@@ -540,7 +629,7 @@ function bindControls(): void {
   });
 
   element<HTMLButtonElement>("export").addEventListener("click", () => {
-    const program = programFromPanel(state);
+    const program = programFromPanel(panelState());
     if (program.terms.length === 0) {
       elements.note.textContent = "nothing to export: move a coefficient first";
       return;
@@ -633,7 +722,7 @@ function bindControls(): void {
   });
 
   element<HTMLButtonElement>("pin").addEventListener("click", () => {
-    const program = programFromPanel(state);
+    const program = programFromPanel(panelState());
     if (program.terms.length === 0) {
       elements.note.textContent = "nothing to pin: move a coefficient first";
       return;
@@ -674,6 +763,13 @@ function bindControls(): void {
     state.record = null;
     state.recordProblem = null;
     elements.record.value = "";
+    state.flips.clear();
+    state.rotationOn = false;
+    state.rotationA = "terse";
+    state.rotationB = "formal";
+    state.rotationAngle = 45;
+    elements.rotationA.value = state.rotationA;
+    elements.rotationB.value = state.rotationB;
     state.targets.clear();
     for (const input of Array.from(elements.targets.querySelectorAll<HTMLInputElement>("[data-target]"))) {
       input.value = "0";

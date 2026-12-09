@@ -30,7 +30,7 @@ wiring.
 
 | Zone | What it shows |
 |---|---|
-| **Axes rail** | One row per axis: coefficient in σ, its layer, whether σ is calibrated. The slider spans −2σ to +2σ in 1/8σ steps. |
+| **Axes rail** | One row per axis: coefficient in σ, its layer, whether σ is calibrated, and a **flip** toggle. The slider spans −2σ to +2σ in 1/8σ steps. |
 | **Program** | The compiled program as text, and the prompt the steered request would carry. The text is the file; the controls are a view of it. |
 | **Inspector** | κ for the pack, the closest pair's angle, text coverage, the verifier lane, the Gram matrix as a heat map, the applied terms, the A/B/n compare lane, the targets bar, the sweep strip, and the run drawer. |
 | **Budget bar** | Worst-case norm against the cap, coloured by whether the program is over. |
@@ -58,10 +58,12 @@ interfere. The response matrix, which measures interference, is a CLI command.
 | **bound axis** | Chooses the axis the guardrail bounds, from the pack's own axes. Picking one while the guardrail is on moves it there; the switch below is labelled with the axis it would bound. |
 | **clamp ⟨axis⟩** | Adds a guardrail term that keeps the chosen axis inside the band below. It bounds the axis rather than pushing it, so the budget leaves it out; a prompt cannot carry it, which is what the coverage readout reports. |
 | **clamp band** | Sets that band's half-width, from ±0.5σ to ±2.5σ in 0.5σ steps (default ±1.5σ). The value is shown beside the slider, and the exported clamp term and the Applied readout carry the band the reader set. |
+| **flip** | Reflects that axis (G1) instead of pushing it: the coordinate along the axis is mirrored and its magnitude kept. It adds a `flip` term, which the budget ignores (a reflection is not a push) and a prompt can carry, so the coverage line does not change. Flip twice to remove it; reset clears every flip. |
+| **rotate / angle / rot ⟨n⟩°** | The dial (G2): two axes and a 0°–90° angle in 5° steps. The button adds one `rot` term at that angle; 0° adds nothing, because it is the identity. A rotation is norm-preserving but a prompt cannot carry it, so the coverage line names it. Changing an axis or the angle updates the program without moving a slider. |
 | **pin program** | Snapshots the compiled program as A, B, …; the live program is `now`. Later slider, lock and clamp changes show as exact tick differences per axis. Reset clears the pins, and orthogonalizing clears them because the pack changes. |
 | **target field** | One number per axis, in σ and in 1/8σ steps. The line below measures the exact tick gap between the program and the target, and names the axes that differ. |
 | **apply targets** | Sets each slider to its target (a zero target clears that axis), then the line reads `target met · residual 0 ticks`. |
-| **reset** | Restores the demo pack, clears coefficients and locks, and re-locks `caution`. |
+| **reset** | Restores the demo pack, clears coefficients, locks, flips and the dial, and re-locks `caution`. |
 | **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts; the [CLI reference](../cli/README.md) shows that check. |
 | **copy** | Copies the full program id. The bar shows all 64 characters; the same value is in `data-program-id`. |
 

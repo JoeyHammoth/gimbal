@@ -6,9 +6,16 @@
  * server is evidence the checks measure something. It is not evidence that a
  * hosted backend passes: that needs the backend.
  *
+ * The suite is then run again through `gimbal serve`, over HTTP, against the
+ * reference and against one seeded bug. That is the transport check: the same
+ * laws must pass the same server when it is a process, and must still catch a
+ * broken one.
+ *
  * Exit 0 only when the reference passes every check and every seeded bug is
- * caught by at least one check.
+ * caught by at least one check, in-process and over HTTP.
  */
+import { spawn, spawnSync } from "node:child_process";
+import path from "node:path";
 import {
   createReferenceServer,
   resetSeededBugState,
@@ -16,8 +23,10 @@ import {
   seededBugs,
 } from "../packages/core/dist/src/index.js";
 
+const cli = path.join(import.meta.dirname, "..", "packages", "cli", "bin", "gimbal.mjs");
+
 resetSeededBugState();
-const reference = runConformance(createReferenceServer());
+const reference = await runConformance(createReferenceServer());
 console.log(
   `reference   ${reference.ok ? "pass" : "FAIL"} (${reference.checks.length} checks)`,
 );
@@ -25,7 +34,8 @@ for (const check of reference.checks) {
   if (!check.ok) console.log(`  ${check.id}: ${check.detail}`);
 }
 
-const results = seededBugs().map((bug) => ({ bug, report: runConformance(bug.server) }));
+const results = [];
+for (const bug of seededBugs()) results.push({ bug, report: await runConformance(bug.server) });
 const caught = results.filter((entry) => !entry.report.ok);
 console.log(
   `seeded bugs ${caught.length} of ${results.length} caught (${Math.round(
@@ -40,6 +50,105 @@ for (const { bug, report } of results) {
   );
 }
 
-const ok = reference.ok && caught.length === results.length;
+/** Start `gimbal serve --port 0` and wait for the URL it prints. */
+function startServer(extra = []) {
+  const child = spawn(process.execPath, [cli, "serve", "--port", "0", ...extra], {
+    cwd: path.join(import.meta.dirname, ".."),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const output = { text: "", stderr: "" };
+  child.stderr.on("data", (chunk) => {
+    output.stderr += chunk;
+  });
+  const url = new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`server printed no URL within 10s\n${output.text}${output.stderr}`)),
+      10_000,
+    );
+    child.stdout.on("data", (chunk) => {
+      output.text += chunk;
+      const match = /http:\/\/127\.0\.0\.1:\d+/.exec(output.text);
+      if (match !== null) {
+        clearTimeout(timer);
+        resolve(match[0]);
+      }
+    });
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`server exited ${code} before printing a URL\n${output.text}${output.stderr}`));
+    });
+  });
+  return { child, url, output };
+}
+
+function runCli(url) {
+  const result = spawnSync(
+    process.execPath,
+    [cli, "conformance", "--url", url, "--json"],
+    { cwd: path.join(import.meta.dirname, ".."), encoding: "utf8" },
+  );
+  let report = null;
+  try {
+    report = JSON.parse(result.stdout);
+  } catch {
+    report = null;
+  }
+  return { status: result.status, report, stdout: result.stdout, stderr: result.stderr };
+}
+
+const httpProblems = [];
+
+const good = startServer();
+try {
+  const url = await good.url;
+  const run = runCli(url);
+  if (run.status !== 0 || run.report?.ok !== true) {
+    httpProblems.push(
+      `the HTTP reference did not pass: ${run.stdout}${run.stderr}`.trim(),
+    );
+  }
+  console.log(
+    `http        reference ${run.status === 0 && run.report?.ok === true ? "pass" : "FAIL"} (${
+      run.report?.checks?.length ?? 0
+    } checks) at ${url}`,
+  );
+} catch (error) {
+  httpProblems.push(`the HTTP reference did not start: ${error.message}`);
+  console.log(`http        reference FAIL (${error.message})`);
+} finally {
+  good.child.kill("SIGTERM");
+}
+
+const broken = startServer(["--break", "stale-program-id"]);
+try {
+  const url = await broken.url;
+  const run = runCli(url);
+  const named = Array.isArray(run.report?.failed) && run.report.failed.includes("program-id");
+  if (run.status !== 3 || named !== true) {
+    httpProblems.push(
+      `a broken HTTP server was not caught by name: exit ${run.status}, failed ${JSON.stringify(
+        run.report?.failed ?? null,
+      )}`,
+    );
+  }
+  console.log(
+    `http        broken stale-program-id ${
+      run.status === 3 && named ? "caught (program-id)" : "MISSED"
+    } at ${url}`,
+  );
+} catch (error) {
+  httpProblems.push(`the broken HTTP server did not start: ${error.message}`);
+  console.log(`http        broken FAIL (${error.message})`);
+} finally {
+  broken.child.kill("SIGTERM");
+}
+
+for (const problem of httpProblems) console.log(`problem     ${problem}`);
+
+const ok = reference.ok && caught.length === results.length && httpProblems.length === 0;
 console.log(`RESULT      ${ok ? "pass" : "fail"}`);
 process.exitCode = ok ? 0 : 1;
