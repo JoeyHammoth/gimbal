@@ -1631,7 +1631,12 @@ async function commandServe(args: Args): Promise<number> {
       }
       reply(response, 404, { error: `no route ${request.method ?? "?"} ${url}` });
     } catch (error) {
-      reply(response, 400, { error: error instanceof Error ? error.message : String(error) });
+      // The operator gets the detail on stderr; the client gets a refusal that
+      // does not echo a stack trace or an internal path back over the wire.
+      process.stderr.write(
+        `gimbal serve: refused a request: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+      reply(response, 400, { error: "invalid request" });
     }
   });
 
@@ -1663,7 +1668,10 @@ async function commandConformance(args: Args): Promise<number> {
   if (raw === undefined) {
     throw new UsageError("conformance needs --url http://host:port (start one with `gimbal serve`)");
   }
-  const base = raw.replace(/\/+$/, "");
+  // Strip trailing slashes one at a time: a regex over a long run of them is
+  // quadratic, and the URL comes from the caller.
+  let base = raw;
+  while (base.endsWith("/")) base = base.slice(0, -1);
   const timeout = numberFlag(args, "timeout", 10000);
   const server: ConformanceServer = {
     id: base,
