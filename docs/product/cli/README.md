@@ -72,6 +72,9 @@ fails on a stale table and on any console example below whose output differs.
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
 | `compare <a> <b> [<c>…]` | Compare compiled programs by exact ticks | `[--json]` |
+| `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--json]` |
+| `serve` | Run the model-free GSP reference server | `[--port 8787] [--break bug-id]` |
+| `conformance --url <url>` | Run the GSP suite against an HTTP server | `[--timeout 10000] [--json]` |
 | `key inspect <key.pem>` | Print a public key's type and fingerprint |  |
 | `pack sign <pack>` | Sign a pack with an Ed25519 key | `--key <key.pem> [--key-id name] [--out pack.sig.json] [--sigstore bundle.json]` |
 | `pack verify <pack>` | Check a pack's signature against a key | `--public-key <key.pem> [--signature pack.sig.json] [--sigstore bundle.json] [--allow-unsigned] [--json]` |
@@ -79,8 +82,8 @@ fails on a stale table and on any console example below whose output differs.
 <!-- commands:end -->
 
 Conformance failures exit `3` from `axes check`, `solve`, `check`, `run verify`,
-`run replay`, `pack verify`, `bench --runs` and `bench --execute` (a cell with
-no acceptable record). Any command can exit `4` for a
+`run replay`, `pack verify`, `conformance`, `bench --runs` and `bench --execute`
+(a cell with no acceptable record). Any command can exit `4` for a
 coded `GIMBAL_E_*` error; `steer` does when the compiled program is over budget.
 
 ## A pack that fails, on purpose
@@ -179,6 +182,63 @@ compiled against different packs are refused with exit 4 rather than compared,
 because σ has no common meaning across packs. A difference is the answer, not a
 failure, so the command exits 0; `--json` returns the same comparison as data.
 The table is a comparison of programs, not of model output: no model is run.
+
+## Interaction and order
+
+`interaction` implements G4's interaction defect and G5's order defect over a
+compiled pack. It runs the exact core on a synthetic probe — one activation per
+axis, scaled so a clamp at ±1σ actually fires — so it measures the estimator,
+not a model. The matrix is symmetric and δ(p, 0) is zero by construction; the
+command fails if either law breaks.
+
+```console
+$ gimbal interaction examples/review-bot/pack.json
+axes        caution, formal, hedging, terse, warm
+probe       synthetic · sum of σ-scaled axis directions (no model was run)
+matrix      δ(p_i, p_j) = ||B(p_i + p_j) - B(p_i) - B(p_j) + B(0)||
+             caution   formal  hedging    terse     warm
+  caution      0.052    0.525    0.324    0.075    0.377
+  formal       0.525    0.397    0.192    0.699    0.521
+  hedging      0.324    0.192    0.682    0.075    1.007
+  terse        0.075    0.699    0.075    0.514    0.103
+  warm         0.377    0.521    1.007    0.103    0.083
+
+max defect  1.007
+symmetric   yes
+zero        yes
+order       max commutator 0.000 (same-site programs commute exactly)
+note        exact core over a synthetic probe; no model was run
+RESULT      pass
+```
+
+The large `hedging`/`warm` entry is the same overlap the Gram panel warns about,
+made non-additive by the clamp. It is a fact about the compiled programs, not
+evidence that a model behaves additively or otherwise.
+
+## A model-free GSP reference server
+
+`gimbal serve` starts an HTTP server that answers the GSP v0 conformance
+protocol from the exact core: `GET /gsp/v0/health` and `POST /gsp/v0/apply`, the
+latter taking the program, pack, activation and position as JSON. It is a
+transport, not a model backend; its health document says no model is run.
+
+```text
+$ gimbal serve --port 8787
+serving     reference on http://127.0.0.1:8787
+protocol    gsp/0
+model       none (deterministic core; no model is run)
+routes      GET /gsp/v0/health · POST /gsp/v0/apply
+```
+
+The block above is not replayed by the docs check, because the command does not
+exit; `pnpm conformance` replays the same server over HTTP on an ephemeral port
+instead.
+
+In another shell, `gimbal conformance --url http://127.0.0.1:8787` runs the same
+nine laws the in-process suite runs, over the wire, and exits 3 if any fails.
+`gimbal serve --break stale-program-id` serves one of the deliberately broken
+servers instead; CI uses that pair to prove the HTTP path still catches a bug by
+name. The suite is not evidence about a hosted backend, which has not run it.
 
 ## Grammar
 

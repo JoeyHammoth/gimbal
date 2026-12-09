@@ -43,7 +43,9 @@
  * content stays rendered, docs table cells keep their borders, and the panel's
  * lock state stays readable as text), alone and at 400% text in a 320px layout,
  * checks the targets bar's exact tick gap and that applying it meets the target,
- * and compares the sweep strip's front, saturation and cliff with `gimbal
+ * flips an axis (which must not move the budget) and turns the dial (which must
+ * name its rotation in the coverage line), and compares the sweep strip's
+ * front, saturation and cliff with `gimbal
  * sweep` on the committed synthetic points while the marker follows the
  * largest coefficient, and downloads the exported `.steer.yaml`:
  * once to compare its
@@ -3111,7 +3113,73 @@ async function exportReport() {
       );
     }
 
-    // 1d. The run drawer must check a pasted Run Record against the program on
+    // 1d. Flip and the dial. A flip is a reflection, not a push: the budget
+    // must not move, but the Applied line and the program id must. A rotation
+    // is a term a prompt cannot carry, so the coverage line must name it. Both
+    // are cleared by reset, which is checked in step 2.
+    const panelOps = () =>
+      devtools.evaluate(`(() => ({
+        applied: document.getElementById('result').textContent,
+        coverage: document.getElementById('coverage').textContent,
+        id: document.getElementById('program-id').dataset.programId,
+        budget: document.getElementById('budget-text').textContent,
+      }))()`);
+    const beforeOps = await panelOps();
+    await clickAt('[data-focus="flip:terse"]');
+    await delay(200);
+    const flipped = await panelOps();
+    if (!/flip\(terse\)/.test(flipped.applied)) {
+      problems.push(`flipping terse left the Applied line as \"${flipped.applied}\"`);
+    }
+    if (flipped.id === beforeOps.id) {
+      problems.push("flipping an axis did not change the program id");
+    }
+    if (flipped.budget !== beforeOps.budget) {
+      problems.push(`a flip changed the norm budget from ${beforeOps.budget} to ${flipped.budget}`);
+    }
+    await clickAt('[data-focus="flip:terse"]');
+    await delay(150);
+    const unflipped = await panelOps();
+    if (/flip\(terse\)/.test(unflipped.applied)) {
+      problems.push("flipping terse twice did not remove the reflection");
+    }
+
+    const dialSet = await devtools.evaluate(`(() => {
+      const a = document.getElementById('rotation-a');
+      a.value = 'terse';
+      a.dispatchEvent(new Event('change', { bubbles: true }));
+      const b = document.getElementById('rotation-b');
+      b.value = 'formal';
+      b.dispatchEvent(new Event('change', { bubbles: true }));
+      const angle = document.getElementById('rotation-angle');
+      angle.value = '30';
+      angle.dispatchEvent(new Event('input', { bubbles: true }));
+      return { a: a.value, b: b.value, angle: angle.value };
+    })()`);
+    if (dialSet.a !== "terse" || dialSet.b !== "formal" || dialSet.angle !== "30") {
+      problems.push(`the dial reads ${JSON.stringify(dialSet)} after terse→formal at 30°`);
+    }
+    await clickAt("#rotation");
+    await delay(200);
+    const rotated = await panelOps();
+    if (!/rot\(terse, formal, 30°\)/.test(rotated.applied)) {
+      problems.push(`the dial left the Applied line as \"${rotated.applied}\"`);
+    }
+    if (!/1 not expressible: rot\(terse, formal, 30°\)/.test(rotated.coverage)) {
+      problems.push(`the coverage line reads \"${rotated.coverage}\" for a rotation`);
+    }
+    if (rotated.id === unflipped.id) {
+      problems.push("turning the dial did not change the program id");
+    }
+    if (rotated.budget !== unflipped.budget) {
+      problems.push(`a rotation changed the norm budget from ${unflipped.budget} to ${rotated.budget}`);
+    }
+    const dialPressed = await devtools.evaluate(
+      "document.getElementById('rotation').getAttribute('aria-pressed')",
+    );
+    if (dialPressed !== "true") problems.push("the dial does not report itself as on");
+
+    // 1e. The run drawer must check a pasted Run Record against the program on
     // screen, not echo it back. A matching record verifies; one naming another
     // program is a mismatch with a problem line; malformed JSON is refused
     // before any row is drawn; clear closes it.
@@ -3221,6 +3289,10 @@ async function exportReport() {
       targetResidual: Number(document.getElementById('target-report').dataset.residual),
       targetText: document.getElementById('target-report').textContent.trim(),
       sweepMarker: document.getElementById('sweep-report').dataset.marker,
+      flipPressed: document.querySelector('[data-focus="flip:terse"]').getAttribute('aria-pressed'),
+      rotationPressed: document.getElementById('rotation').getAttribute('aria-pressed'),
+      rotationLabel: document.getElementById('rotation').textContent.trim(),
+      coverage: document.getElementById('coverage').textContent,
     }))()`);
     if (reset.result !== "no steering" || reset.value !== 0) {
       problems.push(`reset left \"${reset.result}\" with terse at ${reset.value}`);
@@ -3237,6 +3309,17 @@ async function exportReport() {
     }
     if (reset.sweepMarker !== "0.00") {
       problems.push(`reset left the sweep marker at ${reset.sweepMarker}`);
+    }
+    if (reset.flipPressed !== "false") {
+      problems.push("reset left an axis flipped");
+    }
+    if (reset.rotationPressed !== "false" || reset.rotationLabel !== "rot 45°") {
+      problems.push(
+        `reset left the dial at \"${reset.rotationLabel}\" with aria-pressed=${reset.rotationPressed}`,
+      );
+    }
+    if (reset.coverage !== "all terms expressible") {
+      problems.push(`reset left the coverage line as \"${reset.coverage}\"`);
     }
 
     const orthoHit = await clickAt("#ortho");

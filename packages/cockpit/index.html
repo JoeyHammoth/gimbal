@@ -78,6 +78,25 @@
         <pre id="controls" class="controls" aria-live="polite"></pre>
         <label class="sr-label" for="prompt">Prompt to steer</label>
         <textarea id="prompt" class="prompt" rows="4"></textarea>
+        <div class="dial">
+          <span class="dial-label">rotate</span>
+          <select id="rotation-a" class="axis-select" aria-label="rotation from axis"></select>
+          <span class="dial-arrow" aria-hidden="true">→</span>
+          <select id="rotation-b" class="axis-select" aria-label="rotation to axis"></select>
+          <label class="dial-angle" for="rotation-angle">angle</label>
+          <input
+            id="rotation-angle"
+            class="slider dial-slider"
+            type="range"
+            min="0"
+            max="90"
+            step="5"
+            value="45"
+            aria-label="rotation angle in degrees"
+          />
+          <output id="rotation-angle-value" for="rotation-angle">45°</output>
+          <button id="rotation" type="button" class="button ghost" aria-pressed="false">rot 45°</button>
+        </div>
         <div class="editor-foot">
           <span id="note" class="note"></span>
           <button id="export" type="button" class="button">Export .steer.yaml</button>

@@ -265,6 +265,63 @@ test("the guardrail bounds whichever axis the reader picks", () => {
   );
 });
 
+test("a flipped axis compiles to one reflection and stays ordered", () => {
+  const pack = demoPack();
+  const program = programFromPanel({
+    pack,
+    coefficients: new Map(),
+    locks: new Set(),
+    order: [],
+    flips: ["sycophancy"],
+  });
+  assert.equal(program.terms.length, 1);
+  const flip = program.terms[0];
+  if (flip?.op !== "flip") throw new Error("the flip term is missing");
+  assert.equal(flip.axis, "sycophancy");
+  // A flip names its axis, so the file's order names it too.
+  assert.deepEqual(program.order, ["sycophancy"]);
+  // A reflection is not a push: it contributes nothing to the norm budget.
+  assert.equal(budgetOf(program, pack, { meanNorm: 1, maxBudgetFrac: 1.5 }).worst, 0);
+  // The prompt renderer can carry a flip, so the coverage line stays empty.
+  assert.equal(coverageLine(renderPrompt(program, pack).inexpressible), "all terms expressible");
+  assert.equal(describeTerms(program), "flip(sycophancy)");
+});
+
+test("the dial compiles a rotation at its angle, and 0° is no rotation", () => {
+  const pack = demoPack();
+  const rotated = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.5]]),
+    locks: new Set(),
+    order: ["terse"],
+    rotation: { a: "terse", b: "formal", angleDeg: 30 },
+  });
+  const rot = rotated.terms.find((entry) => entry.op === "rot");
+  if (rot?.op !== "rot") throw new Error("the rotation term is missing");
+  assert.equal(rot.a, "terse");
+  assert.equal(rot.b, "formal");
+  assert.equal(rot.angleDeg, 30);
+  // Both axes are named in the order; a rotation is not a push.
+  assert.deepEqual(rotated.order, ["terse", "formal"]);
+  assert.equal(budgetOf(rotated, pack, { meanNorm: 1, maxBudgetFrac: 1.5 }).worst, 0.5);
+  // A prompt cannot carry a rotation, and the panel must say so.
+  assert.equal(
+    coverageLine(renderPrompt(rotated, pack).inexpressible),
+    "1 not expressible: rot(terse, formal, 30°)",
+  );
+  assert.match(describeTerms(rotated), /rot\(terse, formal, 30°\)/);
+
+  // 0° is the identity, so the dial adds no term at all.
+  const zero = programFromPanel({
+    pack,
+    coefficients: new Map([["terse", 0.5]]),
+    locks: new Set(),
+    order: ["terse"],
+    rotation: { a: "terse", b: "formal", angleDeg: 0 },
+  });
+  assert.equal(zero.terms.filter((entry) => entry.op === "rot").length, 0);
+});
+
 test("the compare lane names exact tick differences and labels pinned programs", () => {
   const pack = demoPack();
   const pinned = programFromPanel({

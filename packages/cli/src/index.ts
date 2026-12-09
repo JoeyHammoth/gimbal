@@ -8,6 +8,9 @@
 import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import {
   createHash,
   createPrivateKey,
@@ -31,9 +34,25 @@ import {
   parsePackSafetensors,
   isSafetensorsContainer,
   runVerifiers,
+  applyProgram,
+  createReferenceServer,
+  seededBugs,
+  runConformance,
+  interactionMap,
+  orderTest,
+  encodeGspRequest,
+  decodeGspRequest,
+  encodeGspResponse,
+  decodeGspResponse,
+  gspHealth,
+  GSP_PROTOCOL,
+  unit,
+  type ConformanceServer,
+  type Vec,
   axisPackFromSource,
   parseAxisSourceJson,
   parseGrammar,
+  term,
   parseObservationsJson,
   parsePackJson,
   parsePackSignature,
@@ -210,6 +229,12 @@ COMMANDS
         [--cliff 0.5] [--json]
   compare <a> <b> [<c>…]           Compare compiled programs by exact ticks
         [--json]
+  interaction <pack.json>         G4 interaction map and G5 order defect
+        [--json]
+  serve                           Run the model-free GSP reference server
+        [--port 8787] [--break bug-id]
+  conformance --url <url>         Run the GSP suite against an HTTP server
+        [--timeout 10000] [--json]
   key inspect <key.pem>           Print a public key's type and fingerprint
   pack sign <pack>                Sign a pack with an Ed25519 key
         --key <key.pem> [--key-id name] [--out pack.sig.json]
@@ -1452,6 +1477,268 @@ async function commandBench(args: Args): Promise<number> {
   return coverage !== null && !coverage.complete ? EXIT.conformance : EXIT.ok;
 }
 
+async function commandInteraction(args: Args): Promise<number> {
+  const file = args.positionals[1];
+  if (file === undefined) throw new UsageError("interaction needs a pack.json");
+  const pack = await readPack(file);
+  validatePack(pack);
+  const hash = packHash(pack);
+
+  // The probe is synthetic and says so. It is one activation per axis, scaled
+  // so a clamp at ±1σ actually fires; no model produced it.
+  const dimension = pack.axes[0]?.direction.length ?? 0;
+  const probe: Vec = new Float64Array(dimension);
+  for (const axis of pack.axes) {
+    const direction = unit(axis.direction);
+    if (direction === undefined) throw new UsageError(`axis "${axis.id}" has a zero direction`);
+    const scale = axis.sigma ?? 1;
+    for (let i = 0; i < dimension; i += 1) probe[i]! += scale * direction[i]!;
+  }
+  const position = { index: 0, phase: "decode" as const, role: "user" as const };
+  const readout = (program: Program): number[] =>
+    Array.from(applyProgram(probe, program, pack, position, { meanNorm: 1 }).h);
+
+  // One program per axis: a push past the band and a guardrail on the same
+  // axis. The add is affine in ticks; the clamp is where non-additivity can
+  // enter, and this reports it instead of assuming it away.
+  const programs = pack.axes.map((axis) =>
+    canonicalize({
+      v: 1,
+      pack: hash,
+      order: [axis.id],
+      locks: [],
+      terms: [
+        term({ op: "add", axis: axis.id, c: 2 }),
+        term({ op: "clamp", axis: axis.id, lo: -1, hi: 1 }),
+      ],
+      metric: "euclid",
+    }),
+  );
+  const map = interactionMap(readout, programs);
+  const order = orderTest(readout, programs);
+  const axes = pack.axes.map((axis) => axis.id);
+  const laws = map.symmetric && map.zeroOnEmpty && order.maxCommutator <= 1e-9;
+
+  if (has(args, "json")) {
+    out(
+      JSON.stringify(
+        {
+          pack: pack.id,
+          axes,
+          probe: "synthetic: sum of sigma-scaled axis directions",
+          matrix: map.matrix.map((row) => [...row]),
+          maxDefect: map.maxDefect,
+          symmetric: map.symmetric,
+          zeroOnEmpty: map.zeroOnEmpty,
+          order: { maxCommutator: order.maxCommutator },
+          laws,
+          note: "exact core over a synthetic probe; no model was run",
+        },
+        null,
+        2,
+      ),
+    );
+    return laws ? EXIT.ok : EXIT.conformance;
+  }
+
+  out(`axes        ${axes.join(", ")}`);
+  out("probe       synthetic · sum of σ-scaled axis directions (no model was run)");
+  out("matrix      δ(p_i, p_j) = ||B(p_i + p_j) - B(p_i) - B(p_j) + B(0)||");
+  out(`            ${axes.map((axis) => axis.slice(0, 8).padStart(8)).join(" ")}`);
+  for (let i = 0; i < map.matrix.length; i += 1) {
+    out(
+      `  ${axes[i]!.slice(0, 9).padEnd(9)} ${map.matrix[i]!
+        .map((value) => fixed(value, 3).padStart(8))
+        .join(" ")}`,
+    );
+  }
+  out("");
+  out(`max defect  ${fixed(map.maxDefect, 3)}`);
+  out(`symmetric   ${map.symmetric ? "yes" : "NO (the estimator is wrong)"}`);
+  out(`zero        ${map.zeroOnEmpty ? "yes" : "NO (δ(p, 0) must be 0)"}`);
+  out(
+    `order       max commutator ${fixed(order.maxCommutator, 3)} (same-site programs commute exactly)`,
+  );
+  out("note        exact core over a synthetic probe; no model was run");
+  out(`RESULT      ${laws ? "pass" : "fail"}`);
+  return laws ? EXIT.ok : EXIT.conformance;
+}
+
+async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+    size += buffer.length;
+    if (size > 2_000_000) throw new Error("request body exceeds 2 MB");
+    chunks.push(buffer);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+function reply(response: ServerResponse, status: number, body: unknown): void {
+  response.statusCode = status;
+  response.setHeader("content-type", "application/json");
+  response.end(JSON.stringify(body));
+}
+
+/**
+ * The model-free GSP reference server.
+ *
+ * It is a transport over the exact core, not a model backend: the request
+ * carries the pack and the activation, and the answer is the same one
+ * `createReferenceServer` gives in-process. `--break` serves one of the seeded
+ * bugs, so the HTTP conformance path is tested against a server that must fail.
+ */
+async function commandServe(args: Args): Promise<number> {
+  const port = numberFlag(args, "port", 8787);
+  const broken = flag(args, "break");
+  let server: ConformanceServer;
+  if (broken === undefined) {
+    server = createReferenceServer();
+  } else {
+    const found = seededBugs().find((bug) => bug.id === broken);
+    if (found === undefined) {
+      throw new UsageError(
+        `unknown --break "${broken}"; try one of: ${seededBugs()
+          .map((bug) => bug.id)
+          .join(", ")}`,
+      );
+    }
+    server = found.server;
+  }
+  const model =
+    broken === undefined
+      ? "none (deterministic core; no model is run)"
+      : `none (deliberately broken server: ${broken})`;
+
+  const http = createServer(async (request, response) => {
+    try {
+      const url = request.url ?? "/";
+      if (request.method === "GET" && url === "/gsp/v0/health") {
+        reply(
+          response,
+          200,
+          gspHealth(server.id, model, "no model is run; the answer is the exact core"),
+        );
+        return;
+      }
+      if (request.method === "POST" && url === "/gsp/v0/apply") {
+        const body = await readJsonBody(request);
+        const decoded = decodeGspRequest(body);
+        reply(response, 200, encodeGspResponse(await server.apply(decoded)));
+        return;
+      }
+      reply(response, 404, { error: `no route ${request.method ?? "?"} ${url}` });
+    } catch (error) {
+      // The operator gets the detail on stderr; the client gets a refusal that
+      // does not echo a stack trace or an internal path back over the wire.
+      process.stderr.write(
+        `gimbal serve: refused a request: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+      reply(response, 400, { error: "invalid request" });
+    }
+  });
+
+  const actualPort = await new Promise<number>((resolve, reject) => {
+    http.once("error", reject);
+    http.listen(port, "127.0.0.1", () => resolve((http.address() as AddressInfo).port));
+  }).catch((error: unknown) => {
+    throw new UsageError(
+      `cannot listen on 127.0.0.1:${port}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  });
+
+  out(`serving     ${server.id} on http://127.0.0.1:${actualPort}`);
+  out(`protocol    ${GSP_PROTOCOL}`);
+  out(`model       ${model}`);
+  out("routes      GET /gsp/v0/health · POST /gsp/v0/apply");
+
+  return await new Promise<number>((resolve) => {
+    const stop = (): void => {
+      http.close(() => resolve(EXIT.ok));
+    };
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+  });
+}
+
+async function commandConformance(args: Args): Promise<number> {
+  const raw = flag(args, "url");
+  if (raw === undefined) {
+    throw new UsageError("conformance needs --url http://host:port (start one with `gimbal serve`)");
+  }
+  // Strip trailing slashes one at a time: a regex over a long run of them is
+  // quadratic, and the URL comes from the caller.
+  let base = raw;
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  const timeout = numberFlag(args, "timeout", 10000);
+  const server: ConformanceServer = {
+    id: base,
+    async apply(request) {
+      let response: Response;
+      try {
+        response = await fetch(`${base}/gsp/v0/apply`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(encodeGspRequest(request)),
+          signal: AbortSignal.timeout(timeout),
+        });
+      } catch (error) {
+        throw new Error(
+          `request to ${base} failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      const body = await response.text();
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} from ${base}: ${body.slice(0, 200)}`);
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(body);
+      } catch {
+        throw new Error(`${base} answered with something that is not JSON`);
+      }
+      return decodeGspResponse(parsed);
+    },
+  };
+
+  let health: { protocol?: string; model?: string } | null = null;
+  try {
+    const response = await fetch(`${base}/gsp/v0/health`, {
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (response.ok) health = (await response.json()) as { protocol?: string; model?: string };
+  } catch {
+    health = null;
+  }
+
+  const report = await runConformance(server);
+  if (has(args, "json")) {
+    out(JSON.stringify({ ...report, health }, null, 2));
+  } else {
+    out(`server      ${base}`);
+    out(
+      health === null
+        ? "protocol    health route unavailable; the suite still checked every law"
+        : `protocol    ${health.protocol ?? "unstated"}${
+            health.protocol === GSP_PROTOCOL ? " · gsp/0" : " · NOT gsp/0"
+          } · ${health.model ?? "model unstated"}`,
+    );
+    out(
+      `checks      ${report.checks.filter((check) => check.ok).length} of ${
+        report.checks.length
+      } passed`,
+    );
+    for (const check of report.checks) {
+      if (!check.ok) out(`fail        ${check.id}: ${check.detail}`);
+    }
+    out(`RESULT      ${report.ok ? "pass" : "fail"}`);
+    out("note        the suite checks the wire and the laws; it runs no model");
+  }
+  return report.ok ? EXIT.ok : EXIT.conformance;
+}
+
 async function commandPrompt(args: Args): Promise<number> {
   const file = args.positionals[1];
   if (file === undefined) throw new UsageError("prompt needs a .steer.yaml");
@@ -1503,6 +1790,12 @@ export async function main(argv: readonly string[]): Promise<number> {
         return await commandSweep(args);
       case "compare":
         return await commandCompare(args);
+      case "interaction":
+        return await commandInteraction(args);
+      case "serve":
+        return await commandServe(args);
+      case "conformance":
+        return await commandConformance(args);
       case "key":
         if (subcommand === "inspect") return await commandKeyInspect(args);
         throw new UsageError("key needs a subcommand: inspect");

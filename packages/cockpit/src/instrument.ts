@@ -90,6 +90,10 @@ export interface PanelState {
   readonly clampAxis?: string | null;
   /** Half-width of the guardrail band in σ; the reader sets this. */
   readonly clampRange?: number;
+  /** Axes the reader flipped; each adds one `flip` term. */
+  readonly flips?: readonly string[];
+  /** The dial's rotation between two axes; null means no rotation. */
+  readonly rotation?: { readonly a: string; readonly b: string; readonly angleDeg: number } | null;
 }
 
 /** Compile the panel's sliders into a canonical program. */
@@ -116,12 +120,48 @@ export function programFromPanel(state: PanelState): Program {
     terms.push(term({ op: "clamp", axis: clampAxis, lo: -range, hi: range }));
   }
 
+  // A flip is a reflection about the axis, not a push: it is named so the
+  // exported file and the prompt renderer show it as an operation.
+  const flips = state.flips ?? [];
+  for (const id of flips) {
+    const axis = state.pack.axes.find((entry) => entry.id === id);
+    terms.push(
+      term({
+        op: "flip",
+        axis: id,
+        layers: axis === undefined ? undefined : { from: axis.layer, to: axis.layer },
+      }),
+    );
+  }
+
+  // A rotation at 0° is the identity, so the dial contributes no term there;
+  // any other angle is one `rot` between the two axes.
+  const rotation = state.rotation ?? null;
+  const rotating =
+    rotation !== null && rotation.a !== rotation.b && rotation.angleDeg !== 0;
+  if (rotating) {
+    const axis = state.pack.axes.find((entry) => entry.id === rotation!.a);
+    terms.push(
+      term({
+        op: "rot",
+        a: rotation!.a,
+        b: rotation!.b,
+        angleDeg: rotation!.angleDeg,
+        layers: axis === undefined ? undefined : { from: axis.layer, to: axis.layer },
+      }),
+    );
+  }
+
   // Canonicalize drops a lock whose axis is not ordered, which would silently
   // unlock an axis the panel shows as locked. A locked axis is always ordered.
   const order = [...state.order];
   for (const id of state.locks) if (!order.includes(id)) order.push(id);
   // The clamp names an axis too, so the file's order names it as well.
   if (clampAxis !== null && !order.includes(clampAxis)) order.push(clampAxis);
+  for (const id of flips) if (!order.includes(id)) order.push(id);
+  if (rotating) {
+    for (const id of [rotation!.a, rotation!.b]) if (!order.includes(id)) order.push(id);
+  }
 
   return canonicalize({
     v: 1,
