@@ -21,8 +21,46 @@ test("every seeded bug is caught, and the rate is reported as n of n", async () 
   for (const bug of bugs) results.push({ bug, report: await runConformance(bug.server) });
   const uncaught = results.filter((entry) => entry.report.ok).map((entry) => entry.bug.id);
   assert.deepEqual(uncaught, [], "a seeded bug passed the suite, so its law is unmeasured");
-  assert.equal(results.length, 9);
+  assert.equal(results.length, 10);
   assert.ok(results.every((entry) => entry.report.failed.length > 0));
+});
+
+test("a quantized server fails exactly, and a declared tolerance states the slack", async () => {
+  const bug = seededBugs().find((entry) => entry.id === "quantized-activation");
+  if (bug === undefined) throw new Error("the quantized server is missing");
+
+  const strict = await runConformance(bug.server);
+  assert.equal(strict.ok, false);
+  assert.equal(strict.tolerance, 1e-9);
+  assert.ok(strict.failed.includes("empty-is-identity"));
+
+  const loose = await runConformance(bug.server, { tolerance: 1e-2 });
+  assert.equal(loose.ok, true, loose.failed.join(", "));
+  assert.equal(loose.tolerance, 1e-2);
+
+  // The tolerance is a declared slack, not a blanket pass: an offset larger
+  // than it still fails the same laws.
+  const reference = createReferenceServer();
+  const drifted = {
+    id: "drifted",
+    apply(request: Parameters<typeof reference.apply>[0]) {
+      const response = reference.apply(request);
+      return {
+        ...response,
+        activation: Float64Array.from(response.activation, (value) => value + 0.05),
+      };
+    },
+  };
+  const stillFails = await runConformance(drifted, { tolerance: 1e-2 });
+  assert.equal(stillFails.ok, false);
+  assert.ok(stillFails.failed.includes("empty-is-identity"));
+});
+
+test("a non-positive tolerance is refused instead of passing everything", async () => {
+  await assert.rejects(
+    runConformance(createReferenceServer(), { tolerance: 0 }),
+    /tolerance must be a positive finite number/,
+  );
 });
 
 test("each seeded bug is caught by the check that names its law", async () => {

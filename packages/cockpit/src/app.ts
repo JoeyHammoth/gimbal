@@ -19,6 +19,7 @@ import {
   DELTA_DIVISOR,
   type AxisPack,
   type Program,
+  type ResponseMatrix,
   type RunRecord,
 } from "@gimbal/core";
 import {
@@ -30,9 +31,13 @@ import {
   demoPack,
   demoSweep,
   describeTerms,
+  exampleObservations,
+  loadResponseMatrix,
+  matrixLine,
   panelVerifierReports,
   parseRecordText,
   programFromPanel,
+  readoutTargetReport,
   recordDrawer,
   sweepStrip,
   targetProgram,
@@ -56,8 +61,12 @@ interface State extends Omit<PanelState, "flips" | "rotation"> {
   record: RunRecord | null;
   /** Why a pasted record was refused, or null. */
   recordProblem: string | null;
-  /** Target coefficients typed into the targets bar, in σ. */
+  /** Target values typed into the targets bar: σ, or readouts when a matrix is loaded. */
   targets: Map<string, number>;
+  /** A response matrix supplied by the reader; null means coefficient targets. */
+  matrix: ResponseMatrix | null;
+  /** Why the pasted observations were refused, or null. */
+  matrixProblem: string | null;
   /** Axes the reader flipped; each compiles to one `flip` term. */
   flips: Set<string>;
   /** The dial: a rotation between two axes, or off. */
@@ -85,6 +94,8 @@ const state: State = {
   record: null,
   recordProblem: null,
   targets: new Map(),
+  matrix: null,
+  matrixProblem: null,
   flips: new Set(),
   rotationOn: false,
   rotationA: "terse",
@@ -135,6 +146,10 @@ const elements = {
   recordReport: element<HTMLElement>("record-report"),
   targets: element<HTMLElement>("targets"),
   targetReport: element<HTMLElement>("target-report"),
+  observations: element<HTMLTextAreaElement>("observations"),
+  loadMatrix: element<HTMLButtonElement>("load-matrix"),
+  loadSynthetic: element<HTMLButtonElement>("load-synthetic"),
+  matrixReport: element<HTMLElement>("matrix-report"),
   sweep: element<HTMLCanvasElement>("sweep"),
   sweepReport: element<HTMLElement>("sweep-report"),
   rotationA: element<HTMLSelectElement>("rotation-a"),
@@ -363,15 +378,38 @@ function renderCompare(current: Program): void {
 }
 
 /**
- * The targets bar: the exact tick gap between the program and the typed
- * target. It is a coefficient target, not a solved readout, and the hint below
- * the strip says why.
+ * The targets bar, in one of two modes.
+ *
+ * Without a matrix the fields are coefficient targets and the bar reports the
+ * exact tick gap. With a matrix the same fields are readout targets and the bar
+ * reports the solved controls, residual and reachability. The mode is in
+ * `data-mode`, so the check can prove which arithmetic ran instead of reading
+ * prose.
  */
 function renderTargets(program: Program): void {
+  if (state.matrixProblem !== null) {
+    elements.targetReport.textContent = `matrix refused: ${state.matrixProblem}`;
+    elements.targetReport.dataset.mode = "refused";
+    elements.targetReport.dataset.differing = "0";
+    elements.targetReport.dataset.residual = "0";
+    elements.matrixReport.textContent = `observations refused: ${state.matrixProblem}`;
+    return;
+  }
+  if (state.matrix !== null) {
+    const report = readoutTargetReport(state.pack, state.matrix, state.targets);
+    elements.targetReport.textContent = report.text;
+    elements.targetReport.dataset.mode = "readout";
+    elements.targetReport.dataset.differing = String(report.rows.length);
+    elements.targetReport.dataset.residual = report.residual.toFixed(3);
+    elements.matrixReport.textContent = matrixLine(state.pack, state.matrix);
+    return;
+  }
   const report = targetReport(program, targetProgram(state.pack, state.targets));
   elements.targetReport.textContent = report.text;
+  elements.targetReport.dataset.mode = "coefficient";
   elements.targetReport.dataset.differing = String(report.differing);
   elements.targetReport.dataset.residual = String(report.residualTicks);
+  elements.matrixReport.textContent = "no response matrix loaded: coefficient targets only";
 }
 
 function drawSweep(strip: SweepStrip): void {
@@ -711,7 +749,39 @@ function bindControls(): void {
     elements.targets.append(row);
   }
 
+  elements.loadMatrix.addEventListener("click", () => {
+    const loaded = loadResponseMatrix(elements.observations.value, state.pack);
+    state.matrix = loaded.ok ? loaded.matrix : null;
+    state.matrixProblem = loaded.ok ? null : loaded.problem;
+    render();
+  });
+
+  elements.loadSynthetic.addEventListener("click", () => {
+    elements.observations.value = JSON.stringify(exampleObservations(state.pack), null, 2);
+    const loaded = loadResponseMatrix(elements.observations.value, state.pack);
+    state.matrix = loaded.ok ? loaded.matrix : null;
+    state.matrixProblem = loaded.ok ? null : loaded.problem;
+    render();
+    elements.note.textContent = "synthetic observations loaded: exact core, no model was run";
+  });
+
   element<HTMLButtonElement>("apply-targets").addEventListener("click", () => {
+    // With a matrix, the field is a readout target: apply the decoupler's
+    // controls, not the readout the reader typed. Storing the readout as a
+    // coefficient would be a different program, silently.
+    if (state.matrix !== null && state.matrixProblem === null) {
+      const solved = readoutTargetReport(state.pack, state.matrix, state.targets);
+      for (const axis of state.pack.axes) {
+        const control = solved.controls.get(axis.id) ?? 0;
+        if (Math.abs(control) < 1e-9) state.coefficients.delete(axis.id);
+        else state.coefficients.set(axis.id, control);
+        if (Math.abs(control) > 1e-9 && !state.order.includes(axis.id)) {
+          state.order.push(axis.id);
+        }
+      }
+      render();
+      return;
+    }
     for (const axis of state.pack.axes) {
       const target = state.targets.get(axis.id) ?? 0;
       if (target === 0) state.coefficients.delete(axis.id);
@@ -774,6 +844,9 @@ function bindControls(): void {
     for (const input of Array.from(elements.targets.querySelectorAll<HTMLInputElement>("[data-target]"))) {
       input.value = "0";
     }
+    state.matrix = null;
+    state.matrixProblem = null;
+    elements.observations.value = "";
     elements.clampAxis.value = DEFAULT_CLAMP_AXIS;
     render();
     elements.note.textContent = "demo pack reloaded";

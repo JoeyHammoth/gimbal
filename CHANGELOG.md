@@ -10,6 +10,26 @@ an RFC and a migration note.
 
 ### Added
 
+- A declared tolerance for GSP conformance. `runConformance(server, { tolerance })`
+  and `gimbal conformance --url <url> --tolerance <n>` state the numeric slack,
+  default `1e-9`, and the report carries it, so a pass cannot hide one. The new
+  seeded server `quantized-activation` rounds every activation to 1/1024; the
+  suite catches it exactly and CI requires it to pass at `1e-2` over HTTP. That
+  is the shape a real backend with bf16 activations has, though no real backend
+  has run the suite.
+- `gimbal interaction <pack> --runner "cmd"` measures G4/G5 from runner-supplied
+  readouts instead of the exact core. Each probe program (and each pairwise
+  merge, both argument orders) goes to the command as JSON on stdin; the command
+  returns a Run Record whose readouts the estimator uses. A record naming another
+  program, pack or readout width is refused. G5 is reported as not measured in
+  this mode rather than assumed zero, and the output labels the readouts as the
+  runner's: gimbal ran no model.
+- Response-matrix-backed targets in the Cockpit. Pasting observations.json for
+  the demo pack (or loading the labelled synthetic example) switches the targets
+  bar from coefficient gaps to readout targets: it shows the decoupler's controls,
+  residual and reachability inside ±2σ, and `apply targets` applies those
+  controls. Observations for another pack, or the same axes in another order, are
+  refused instead of permuted, and the matrix line says no model was run.
 - A model-free GSP v0 reference server and a conformance client that runs the
   same suite over the wire. `gimbal serve [--port 8787] [--break bug-id]` answers
   `GET /gsp/v0/health` and `POST /gsp/v0/apply` from the exact core, with the
@@ -62,9 +82,10 @@ an RFC and a migration note.
 - The Cockpit has a targets bar and a sweep strip. The targets bar types a
   coefficient per axis and reports the exact signed tick gap to the compiled
   program, with the axes that differ and the summed residual; **apply targets**
-  sets the sliders and the line reads `target met · residual 0 ticks`. It is a
-  coefficient target, not a solved readout: no response matrix is loaded, and
-  the panel says so. The sweep strip plots nine synthetic dose points and
+  sets the sliders and the line reads `target met · residual 0 ticks`. With a
+  supplied response matrix the same fields become readout targets and the bar
+  reports the solved controls, residual and reachability instead; without one it
+  keeps coefficient targets and says so. The sweep strip plots nine synthetic dose points and
   reports the front count, saturation strength and fluency cliff from the
   core's `sweepReport`, with a marker at the largest coefficient on screen; the
   site check compares those numbers with `gimbal sweep` on the committed

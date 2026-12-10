@@ -43,7 +43,9 @@
  * content stays rendered, docs table cells keep their borders, and the panel's
  * lock state stays readable as text), alone and at 400% text in a 320px layout,
  * checks the targets bar's exact tick gap and that applying it meets the target,
- * flips an axis (which must not move the budget) and turns the dial (which must
+ * loads a response matrix and solves a readout target through it (residual and
+ * reachability, not an echoed coefficient), flips an axis (which must not move
+ * the budget) and turns the dial (which must
  * name its rotation in the coverage line), and compares the sweep strip's
  * front, saturation and cliff with `gimbal
  * sweep` on the committed synthetic points while the marker follows the
@@ -3061,6 +3063,59 @@ async function exportReport() {
       problems.push(`applying the target left ${JSON.stringify(met)}`);
     }
 
+    // 1d. A loaded response matrix turns the same fields into readout targets.
+    // The synthetic button supplies observations the page computes with the
+    // exact core; the bar must switch mode, name the matrix, and solve instead
+    // of copying the readout into a coefficient.
+    const matrixHit = await clickAt("#load-synthetic");
+    await delay(300);
+    if (matrixHit !== "load-synthetic") {
+      problems.push(`the synthetic-matrix click hit \"${matrixHit}\"`);
+    }
+    const matrixState = await devtools.evaluate(`(() => {
+      const report = document.getElementById('target-report');
+      return {
+        mode: report.dataset.mode,
+        matrix: document.getElementById('matrix-report').textContent.trim(),
+        text: report.textContent.trim(),
+      };
+    })()`);
+    if (matrixState.mode !== "readout") {
+      problems.push(`loading a matrix left the targets in mode \"${matrixState.mode}\"`);
+    }
+    if (!/leakage/.test(matrixState.matrix) || !/no model was run/.test(matrixState.matrix)) {
+      problems.push(`the matrix line is \"${matrixState.matrix}\"`);
+    }
+    await setTarget("terse", 0.8);
+    await delay(150);
+    const solved = await devtools.evaluate(`(() => {
+      const report = document.getElementById('target-report');
+      return {
+        mode: report.dataset.mode,
+        text: report.textContent.trim(),
+        residual: Number(report.dataset.residual),
+      };
+    })()`);
+    if (solved.mode !== "readout" || !/reachable/.test(solved.text) || solved.residual > 1e-3) {
+      problems.push(`the readout target reports ${JSON.stringify(solved)}`);
+    }
+    const solveHit = await clickAt("#apply-targets");
+    await delay(200);
+    if (solveHit !== "apply-targets") {
+      problems.push(`the readout apply click hit \"${solveHit}\"`);
+    }
+    const appliedProgram = await devtools.evaluate(`document.getElementById('result').textContent`);
+    if (!/\bterse\b/.test(appliedProgram)) {
+      problems.push(`applying a readout target left \"${appliedProgram}\"`);
+    }
+    // The solved controls can be larger than any slide the later checks set;
+    // clear them and restore the coefficient target those checks assume.
+    await clickAt("#load-repo");
+    await delay(200);
+    await setTarget("terse", 1);
+    await clickAt("#apply-targets");
+    await delay(200);
+
     const sweepState = () =>
       devtools.evaluate(`(() => {
         const report = document.getElementById('sweep-report');
@@ -3287,7 +3342,9 @@ async function exportReport() {
       hint: document.querySelector('#compare .compare-empty') !== null,
       record: document.getElementById('record-report').dataset.state,
       targetResidual: Number(document.getElementById('target-report').dataset.residual),
+      targetMode: document.getElementById('target-report').dataset.mode,
       targetText: document.getElementById('target-report').textContent.trim(),
+      matrixText: document.getElementById('matrix-report').textContent.trim(),
       sweepMarker: document.getElementById('sweep-report').dataset.marker,
       flipPressed: document.querySelector('[data-focus="flip:terse"]').getAttribute('aria-pressed'),
       rotationPressed: document.getElementById('rotation').getAttribute('aria-pressed'),
@@ -3306,6 +3363,11 @@ async function exportReport() {
     }
     if (reset.targetResidual !== 0 || !/target met/.test(reset.targetText)) {
       problems.push(`reset left the targets bar at residual ${reset.targetResidual}: \"${reset.targetText}\"`);
+    }
+    if (reset.targetMode !== "coefficient" || !/no response matrix loaded/.test(reset.matrixText)) {
+      problems.push(
+        `reset left the targets in mode \"${reset.targetMode}\" with matrix line \"${reset.matrixText}\"`,
+      );
     }
     if (reset.sweepMarker !== "0.00") {
       problems.push(`reset left the sweep marker at ${reset.sweepMarker}`);
@@ -3589,7 +3651,8 @@ async function exportReport() {
         "warning, the verifier lane runs the program laws and leaves the backend unknown, " +
         "the note numbers match it in both modes, the compare lane pins A and diffs the live " +
         "program by exact ticks, the targets bar measures its exact tick gap and applying it meets " +
-        "the target, the sweep strip's front, saturation and cliff equal `gimbal sweep` and its " +
+        "the target, and with a loaded matrix it solves a readout target instead of echoing it, " +
+        "the sweep strip's front, saturation and cliff equal `gimbal sweep` and its " +
         "marker follows the largest coefficient, the run drawer verifies a pasted Run Record and " +
         "refuses another program's, and the reader's clamp axis and band reach the exported file " +
         "and the program id the CLI reports",

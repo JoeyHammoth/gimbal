@@ -72,9 +72,9 @@ fails on a stale table and on any console example below whose output differs.
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
 | `compare <a> <b> [<c>…]` | Compare compiled programs by exact ticks | `[--json]` |
-| `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--json]` |
+| `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--runner "cmd"] [--timeout 10000] [--json]` |
 | `serve` | Run the model-free GSP reference server | `[--port 8787] [--break bug-id]` |
-| `conformance --url <url>` | Run the GSP suite against an HTTP server | `[--timeout 10000] [--json]` |
+| `conformance --url <url>` | Run the GSP suite against an HTTP server | `[--tolerance 1e-9] [--timeout 10000] [--json]` |
 | `key inspect <key.pem>` | Print a public key's type and fingerprint |  |
 | `pack sign <pack>` | Sign a pack with an Ed25519 key | `--key <key.pem> [--key-id name] [--out pack.sig.json] [--sigstore bundle.json]` |
 | `pack verify <pack>` | Check a pack's signature against a key | `--public-key <key.pem> [--signature pack.sig.json] [--sigstore bundle.json] [--allow-unsigned] [--json]` |
@@ -215,6 +215,27 @@ The large `hedging`/`warm` entry is the same overlap the Gram panel warns about,
 made non-additive by the clamp. It is a fact about the compiled programs, not
 evidence that a model behaves additively or otherwise.
 
+`--runner "cmd"` replaces the synthetic probe. The command receives each probe
+program on stdin as JSON (`{kind: "interaction", pack, position, program}`) and
+writes one Run Record on stdout; its readouts are what the estimator sees. The
+matrix is therefore a measurement by the runner, and the command says so. A
+record naming another program or pack is refused by name. G5 is reported as not
+measured in this mode, because the runner is asked for the probe programs and
+their pair merges, not for both declaration orders.
+
+```text
+$ gimbal interaction examples/review-bot/pack.json --runner "node runner.mjs"
+probe       runner · node runner.mjs (runner-supplied readouts; gimbal ran no model)
+max defect  1.007
+symmetric   yes
+zero        yes
+order       not measured: the runner supplied readouts for the probe programs only
+note        readouts supplied by the runner; gimbal ran no model
+```
+
+No model has supplied readouts to this command yet; a runner that does is the
+next step, and its numbers would be measurements of that backend.
+
 ## A model-free GSP reference server
 
 `gimbal serve` starts an HTTP server that answers the GSP v0 conformance
@@ -236,9 +257,14 @@ instead.
 
 In another shell, `gimbal conformance --url http://127.0.0.1:8787` runs the same
 nine laws the in-process suite runs, over the wire, and exits 3 if any fails.
-`gimbal serve --break stale-program-id` serves one of the deliberately broken
-servers instead; CI uses that pair to prove the HTTP path still catches a bug by
-name. The suite is not evidence about a hosted backend, which has not run it.
+`--tolerance <n>` declares the numeric slack (default `1e-9`) and the report
+prints it, so a pass never hides its tolerance. A real backend that rounds
+activations — bf16, or a serialization round-trip — fails the exact default and
+can pass at a stated tolerance; `gimbal serve --break quantized-activation` is
+the deliberately rounded server CI checks both ways. `gimbal serve --break
+stale-program-id` serves one of the other broken servers instead; CI uses that
+pair to prove the HTTP path still catches a bug by name. The suite is not
+evidence about a hosted backend, which has not run it.
 
 ## Grammar
 

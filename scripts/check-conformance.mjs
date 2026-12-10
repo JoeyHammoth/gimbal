@@ -7,9 +7,10 @@
  * hosted backend passes: that needs the backend.
  *
  * The suite is then run again through `gimbal serve`, over HTTP, against the
- * reference and against one seeded bug. That is the transport check: the same
- * laws must pass the same server when it is a process, and must still catch a
- * broken one.
+ * reference, a seeded bug, and a quantized server. That is the transport check:
+ * the same laws must pass the same server when it is a process, must still catch
+ * a broken one, and must let a server whose activations are rounded pass only
+ * when the caller declares the tolerance, which the report then states.
  *
  * Exit 0 only when the reference passes every check and every seeded bug is
  * caught by at least one check, in-process and over HTTP.
@@ -85,10 +86,10 @@ function startServer(extra = []) {
   return { child, url, output };
 }
 
-function runCli(url) {
+function runCli(url, extra = []) {
   const result = spawnSync(
     process.execPath,
-    [cli, "conformance", "--url", url, "--json"],
+    [cli, "conformance", "--url", url, "--json", ...extra],
     { cwd: path.join(import.meta.dirname, ".."), encoding: "utf8" },
   );
   let report = null;
@@ -145,6 +146,36 @@ try {
   console.log(`http        broken FAIL (${error.message})`);
 } finally {
   broken.child.kill("SIGTERM");
+}
+
+const quantized = startServer(["--break", "quantized-activation"]);
+try {
+  const url = await quantized.url;
+  const strict = runCli(url);
+  const loose = runCli(url, ["--tolerance", "1e-2"]);
+  const strictCaught = strict.status === 3;
+  const loosePassed =
+    loose.status === 0 && loose.report?.ok === true && loose.report?.tolerance === 1e-2;
+  if (!strictCaught) {
+    httpProblems.push(
+      `a quantized HTTP server passed at the default tolerance: exit ${strict.status}`,
+    );
+  }
+  if (!loosePassed) {
+    httpProblems.push(
+      `a quantized HTTP server did not pass at tolerance 1e-2: exit ${loose.status}, tolerance ${loose.report?.tolerance ?? "missing"}`,
+    );
+  }
+  console.log(
+    `http        quantized activation ${
+      strictCaught ? "caught at 1e-9" : "MISSED at 1e-9"
+    }, ${loosePassed ? "passes at 1e-2" : "FAILS at 1e-2"} at ${url}`,
+  );
+} catch (error) {
+  httpProblems.push(`the quantized HTTP server did not start: ${error.message}`);
+  console.log(`http        quantized activation FAIL (${error.message})`);
+} finally {
+  quantized.child.kill("SIGTERM");
 }
 
 for (const problem of httpProblems) console.log(`problem     ${problem}`);
