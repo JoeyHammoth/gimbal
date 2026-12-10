@@ -19,21 +19,22 @@ not: **no model has been run and no real pack exists.**
   GSP conformance suite and the verifier seam, pack signature envelopes and
   Sigstore-shaped bundles, program comparison, bench planning and per-cell
   programs, the GSP v0 wire codec, and the G4 interaction and G5 order defects.
-  177 tests.
+  179 tests.
 - `packages/cli`: `init`, `axes check`, `axes ortho`, `axes source`, `steer`,
   `matrix`, `solve`, `check`, `prompt`, `sweep`, `run show` / `verify` / `diff` /
-  `replay`,   `pack sign` / `verify`, `key inspect`, `compare`, `interaction`, `serve` (the
-  model-free GSP reference server), `conformance --url`, and `bench` (plan,
-  coverage, and `--execute` through a runner command), with a test-runner
-  verifier adapter on `run verify` and meaningful exit codes. 38 tests.
+  `replay`,   `pack sign` / `verify`, `key inspect`, `compare`, `interaction`
+  (synthetic or `--runner`), `serve` (the model-free GSP reference server),
+  `conformance --url` (with `--tolerance`), and `bench` (plan, coverage, and
+  `--execute` through a runner command), with a test-runner verifier adapter on
+  `run verify` and meaningful exit codes. 41 tests.
 - `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
   writer/reader with hash verification, σ calibration, stability bootstrap, and
   the blind RQ7 scorer, and safetensors packs. 70 tests. None of it has seen a
   real model.
 - `packages/cockpit`: a static panel over a synthetic demo pack, with a verifier
-  lane, an A/B/n program compare lane, a targets bar, a sweep strip, a run
-  drawer, and flip and dial controls for the reflection and rotation ops.
-  22 tests.
+  lane, an A/B/n program compare lane, a targets bar that solves readout targets
+  through a supplied response matrix, a sweep strip, a run drawer, and flip and
+  dial controls for the reflection and rotation ops. 24 tests.
 - RQ1: pre-registration, plus a frozen 288-prompt contrast set (12 axes,
   disjoint extraction/evaluation snippets) with a manifest and a reproducible
   generator.
@@ -60,9 +61,9 @@ not: **no model has been run and no real pack exists.**
   pack in the repository is signed with that key, and `cosign` has never been
   run against the bundle, so cross-tool compatibility is unverified.
 - A real server against the GSP conformance suite: the suite exists, catches
-  9 of 9 seeded bugs against an in-process reference, and now runs over HTTP
-  against `gimbal serve`, which is the same exact core behind a socket. No
-  hosted or self-hosted engine has run it.
+  10 of 10 seeded bugs against an in-process reference, runs over HTTP against
+  `gimbal serve` (the same exact core behind a socket), and declares its
+  `--tolerance`. No hosted or self-hosted engine has run it.
 - The production Bend 2 law set and any Lean proof. `--verdict` needs Lean 4.34
   and has not run: its status is **unknown**, not passing.
 
@@ -87,15 +88,17 @@ reported, and one externally contributed pack.
 
 - Response matrix estimation on a real model, leakage and dead-knob reports.
 - Conformance suite for the wire protocol: built against an in-process
-  reference and now runnable over HTTP against `gimbal serve` (model-free). A
-  real steering server and the EasySteer-based alpha are still needed.
-- Interaction (G4) and order (G5) estimators exist and are reported by
-  `gimbal interaction` over the exact core; a measured map still needs a real
-  model.
+  reference and runnable over HTTP against `gimbal serve` (model-free), with a
+  declared `--tolerance` so a quantized server can be judged honestly. A real
+  steering server and the EasySteer-based alpha are still needed.
+- Interaction (G4) and order (G5) estimators exist; `gimbal interaction` runs
+  them over the exact core on a synthetic probe or over `--runner`-supplied
+  readouts. A measured map from a real model still needs that model.
 - Cockpit A/B/n program compare, the run drawer, the targets bar, the sweep
   strip, and the flip and dial controls are built. The targets bar measures
-  coefficient gaps (no response matrix is loaded), and the strip draws
-  synthetic points, so neither claims a measured readout.
+  coefficient gaps, or solves readout targets when the reader loads a response
+  matrix; the page never measures that matrix, and the strip draws synthetic
+  points.
 - First pre-registered experiment (RQ1/RQ3) on orthogonalization and leakage.
 
 Exit: a pre-registered report, published whether or not it supports the thesis.

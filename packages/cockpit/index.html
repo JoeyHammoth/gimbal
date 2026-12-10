@@ -141,12 +141,27 @@
         </p>
         <h3>Targets</h3>
         <p class="hint">
-          Type a target coefficient per axis. The bar measures the exact tick gap to the
-          program; no response matrix is loaded, so it does not solve for readout targets.
+          Without a response matrix the fields are coefficients: the bar measures the exact
+          tick gap to the program. Paste observations.json and load it, and the same fields
+          become readout targets: the bar shows the solved controls, the residual and
+          whether the target is reachable inside the panel's ±2σ range.
         </p>
         <div id="targets" class="targets"></div>
-        <p id="target-report" class="target-report" data-differing="0" data-residual="0" aria-live="polite">target met · residual 0 ticks</p>
+        <p id="target-report" class="target-report" data-mode="coefficient" data-differing="0" data-residual="0" aria-live="polite">target met · residual 0 ticks</p>
         <button id="apply-targets" type="button" class="button ghost">apply targets</button>
+        <textarea
+          id="observations"
+          class="record"
+          rows="3"
+          spellcheck="false"
+          aria-label="Response-matrix observations JSON"
+          placeholder='{"axes": ["terse", …], "samples": [{"controls": [1, 0, …], "readouts": [1, 0, …]}]}'
+        ></textarea>
+        <div class="drawer-actions">
+          <button id="load-matrix" type="button" class="button ghost">load matrix</button>
+          <button id="load-synthetic" type="button" class="button ghost">synthetic matrix</button>
+        </div>
+        <p id="matrix-report" class="hint">no response matrix loaded: coefficient targets only</p>
         <h3>Sweep strip</h3>
         <canvas id="sweep" class="sweep" width="260" height="90"></canvas>
         <p

@@ -21,7 +21,9 @@ import {
 import path from "node:path";
 import {
   budgetOf,
+  addPrograms,
   canonicalize,
+  emptyProgram,
   emptySteerFile,
   enforceBudget,
   estimateResponse,
@@ -230,11 +232,11 @@ COMMANDS
   compare <a> <b> [<c>…]           Compare compiled programs by exact ticks
         [--json]
   interaction <pack.json>         G4 interaction map and G5 order defect
-        [--json]
+        [--runner "cmd"] [--timeout 10000] [--json]
   serve                           Run the model-free GSP reference server
         [--port 8787] [--break bug-id]
   conformance --url <url>         Run the GSP suite against an HTTP server
-        [--timeout 10000] [--json]
+        [--tolerance 1e-9] [--timeout 10000] [--json]
   key inspect <key.pem>           Print a public key's type and fingerprint
   pack sign <pack>                Sign a pack with an Ed25519 key
         --key <key.pem> [--key-id name] [--out pack.sig.json]
@@ -1483,9 +1485,11 @@ async function commandInteraction(args: Args): Promise<number> {
   const pack = await readPack(file);
   validatePack(pack);
   const hash = packHash(pack);
+  const runner = flag(args, "runner");
 
-  // The probe is synthetic and says so. It is one activation per axis, scaled
-  // so a clamp at ±1σ actually fires; no model produced it.
+  // The default probe is synthetic and says so: one activation per axis, scaled
+  // so a clamp at ±1σ actually fires. `--runner` replaces it with readouts the
+  // runner supplies, which are measurements by the runner, not by this command.
   const dimension = pack.axes[0]?.direction.length ?? 0;
   const probe: Vec = new Float64Array(dimension);
   for (const axis of pack.axes) {
@@ -1495,7 +1499,7 @@ async function commandInteraction(args: Args): Promise<number> {
     for (let i = 0; i < dimension; i += 1) probe[i]! += scale * direction[i]!;
   }
   const position = { index: 0, phase: "decode" as const, role: "user" as const };
-  const readout = (program: Program): number[] =>
+  const syntheticReadout = (program: Program): number[] =>
     Array.from(applyProgram(probe, program, pack, position, { meanNorm: 1 }).h);
 
   // One program per axis: a push past the band and a guardrail on the same
@@ -1514,10 +1518,87 @@ async function commandInteraction(args: Args): Promise<number> {
       metric: "euclid",
     }),
   );
+  let readout = syntheticReadout;
+  let source = "synthetic · sum of σ-scaled axis directions (no model was run)";
+  let note = "exact core over a synthetic probe; no model was run";
+  if (runner !== undefined) {
+    const timeoutMs = Math.max(1, numberFlag(args, "timeout", 60_000));
+    const empty = emptyProgram(hash);
+    // δ needs B(p ⊕ q) as well as B(p) and B(q), so the runner is asked for
+    // every pairwise merge too. A merge is one program whichever order it was
+    // built in, so G5 is reported as not measured rather than as a zero.
+    const needed = new Map<string, Program>();
+    for (const program of [...programs, empty]) needed.set(programId(program), program);
+    for (let i = 0; i < programs.length; i += 1) {
+      for (let j = i + 1; j < programs.length; j += 1) {
+        // Both argument orders are asked for: the terms are the same, but the
+        // reported `order` need not be, so the two ids can differ. δ is checked
+        // in both directions, and a missing readout would look like zero.
+        for (const merged of [
+          addPrograms(programs[i]!, programs[j]!),
+          addPrograms(programs[j]!, programs[i]!),
+        ]) {
+          needed.set(programId(merged), merged);
+        }
+      }
+    }
+    const supplied = new Map<string, number[]>();
+    const problems: string[] = [];
+    for (const program of needed.values()) {
+      const probeAxis = programs.find(
+        (entry) => programId(entry) === programId(program),
+      )?.order[0];
+      const label =
+        probeAxis ?? (program.terms.length === 0 ? "empty" : `merge ${programId(program).slice(0, 8)}`);
+      const outcome = await runBenchCell(
+        runner,
+        { kind: "interaction", pack: JSON.parse(packToJson(pack)), position, program },
+        timeoutMs,
+      );
+      if (!outcome.ok || outcome.record === undefined) {
+        problems.push(`${label}: ${outcome.problem ?? "no Run Record"}`);
+        continue;
+      }
+      const record = outcome.record;
+      // A record for another program or pack is not a readout for this probe.
+      if (record.programId !== programId(program)) {
+        problems.push(
+          `${label}: record is for program ${record.programId.slice(0, 12)}…, not ${programId(program).slice(0, 12)}…`,
+        );
+      } else if (record.packHash !== program.pack) {
+        problems.push(
+          `${label}: record names pack ${record.packHash.slice(0, 12)}…, not ${program.pack.slice(0, 12)}…`,
+        );
+      } else if (record.readouts.length !== pack.axes.length) {
+        problems.push(
+          `${label}: record has ${record.readouts.length} readouts, not ${pack.axes.length}`,
+        );
+      } else if (record.readouts.some((value) => !Number.isFinite(value))) {
+        problems.push(`${label}: record readouts are not all finite numbers`);
+      } else {
+        supplied.set(programId(program), [...record.readouts]);
+      }
+    }
+    if (problems.length > 0) {
+      for (const problem of problems) out(`problem     ${problem}`);
+      out("RESULT      fail");
+      return EXIT.conformance;
+    }
+    readout = (program) => supplied.get(programId(program)) ?? [];
+    source = `runner · ${runner} (runner-supplied readouts; gimbal ran no model)`;
+    note = "readouts supplied by the runner; gimbal ran no model";
+  }
+
   const map = interactionMap(readout, programs);
-  const order = orderTest(readout, programs);
+  // The order defect needs a readout for `p ⊕ q`. A runner answered for the
+  // probe programs and the empty program only, so G5 is not measured in this
+  // mode rather than assumed to be zero.
+  const order = runner === undefined ? orderTest(readout, programs) : null;
   const axes = pack.axes.map((axis) => axis.id);
-  const laws = map.symmetric && map.zeroOnEmpty && order.maxCommutator <= 1e-9;
+  const laws =
+    order === null
+      ? map.symmetric && map.zeroOnEmpty
+      : map.symmetric && map.zeroOnEmpty && order.maxCommutator <= 1e-9;
 
   if (has(args, "json")) {
     out(
@@ -1525,14 +1606,18 @@ async function commandInteraction(args: Args): Promise<number> {
         {
           pack: pack.id,
           axes,
-          probe: "synthetic: sum of sigma-scaled axis directions",
+          source: runner === undefined ? "synthetic" : "runner",
+          probe: source,
           matrix: map.matrix.map((row) => [...row]),
           maxDefect: map.maxDefect,
           symmetric: map.symmetric,
           zeroOnEmpty: map.zeroOnEmpty,
-          order: { maxCommutator: order.maxCommutator },
+          order:
+            order === null
+              ? { measured: false }
+              : { measured: true, maxCommutator: order.maxCommutator },
           laws,
-          note: "exact core over a synthetic probe; no model was run",
+          note,
         },
         null,
         2,
@@ -1542,7 +1627,7 @@ async function commandInteraction(args: Args): Promise<number> {
   }
 
   out(`axes        ${axes.join(", ")}`);
-  out("probe       synthetic · sum of σ-scaled axis directions (no model was run)");
+  out(`probe       ${source}`);
   out("matrix      δ(p_i, p_j) = ||B(p_i + p_j) - B(p_i) - B(p_j) + B(0)||");
   out(`            ${axes.map((axis) => axis.slice(0, 8).padStart(8)).join(" ")}`);
   for (let i = 0; i < map.matrix.length; i += 1) {
@@ -1557,9 +1642,11 @@ async function commandInteraction(args: Args): Promise<number> {
   out(`symmetric   ${map.symmetric ? "yes" : "NO (the estimator is wrong)"}`);
   out(`zero        ${map.zeroOnEmpty ? "yes" : "NO (δ(p, 0) must be 0)"}`);
   out(
-    `order       max commutator ${fixed(order.maxCommutator, 3)} (same-site programs commute exactly)`,
+    order === null
+      ? "order       not measured: the runner supplied readouts for the probe programs only"
+      : `order       max commutator ${fixed(order.maxCommutator, 3)} (same-site programs commute exactly)`,
   );
-  out("note        exact core over a synthetic probe; no model was run");
+  out(`note        ${note}`);
   out(`RESULT      ${laws ? "pass" : "fail"}`);
   return laws ? EXIT.ok : EXIT.conformance;
 }
@@ -1673,6 +1760,10 @@ async function commandConformance(args: Args): Promise<number> {
   let base = raw;
   while (base.endsWith("/")) base = base.slice(0, -1);
   const timeout = numberFlag(args, "timeout", 10000);
+  const tolerance = numberFlag(args, "tolerance", 1e-9);
+  if (!Number.isFinite(tolerance) || tolerance <= 0) {
+    throw new UsageError("--tolerance must be a positive finite number");
+  }
   const server: ConformanceServer = {
     id: base,
     async apply(request) {
@@ -1713,7 +1804,7 @@ async function commandConformance(args: Args): Promise<number> {
     health = null;
   }
 
-  const report = await runConformance(server);
+  const report = await runConformance(server, { tolerance });
   if (has(args, "json")) {
     out(JSON.stringify({ ...report, health }, null, 2));
   } else {
@@ -1725,6 +1816,7 @@ async function commandConformance(args: Args): Promise<number> {
             health.protocol === GSP_PROTOCOL ? " · gsp/0" : " · NOT gsp/0"
           } · ${health.model ?? "model unstated"}`,
     );
+    out(`tolerance   ${report.tolerance}`);
     out(
       `checks      ${report.checks.filter((check) => check.ok).length} of ${
         report.checks.length

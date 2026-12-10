@@ -120,16 +120,20 @@ Next by dependency: a real pack (1.1–1.2, needs HF access and a
 
 **Status (Dec 2026) of the Phase 2 and 3 code that does not need a model:**
 2.1–2.3 exist in the core and CLI. The 2.4 conformance suite runs against an
-  in-process reference server and catches 9 of 9 seeded bugs (`pnpm conformance`),
-  and the same laws run over HTTP against `gimbal serve`, a model-free reference;
-  neither has run against a real server, so they are not evidence about one.
+  in-process reference server and catches 10 of 10 seeded bugs (`pnpm conformance`),
+  and the same laws run over HTTP against `gimbal serve`, a model-free reference.
+  `--tolerance` states the numeric slack, so a server whose activations are
+  quantized passes only when the caller says so; but no real server has run the
+  suite, so it is not evidence about one.
   2.5's model-free reference server exists; the EasySteer-based alpha does not.
-  2.6's interaction and order estimators exist (`gimbal interaction`), but no
-  model has supplied their readouts. 2.7's program A/B/n compare lane, run
-  drawer, targets bar, sweep strip, and flip and dial controls exist in the
-  Cockpit. The lane and the bar compare compiled programs and coefficients, not
-model output; the strip draws nine synthetic dose points. No response matrix is
-loaded, so the bar does not solve for readout targets. 2.9's signature envelope,
+  2.6's interaction and order estimators exist (`gimbal interaction`); the
+  default probe is the exact core, and `--runner` takes readouts from a
+  runner-supplied Run Record. No model has supplied those readouts yet. 2.7's
+  program A/B/n compare lane, run drawer, targets bar, sweep strip, and flip and
+  dial controls exist in the Cockpit. The lane compares compiled programs; the
+  bar measures coefficient gaps or, when the reader pastes observations, solves
+  readout targets through that matrix. The page measures nothing itself: the
+  matrix is supplied, and the strip draws nine synthetic dose points. 2.9's signature envelope,
 Sigstore-shaped bundle and CLI sign/verify/inspect commands exist, and `axes
 check --signature` reports one beside the Gram report. A public 0.x release key
 is published in `keys/`; no pack is signed with it, and `cosign` has not been run

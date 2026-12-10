@@ -4,12 +4,14 @@ import {
   budgetOf,
   canonicalize,
   comparePrograms,
+  estimateResponse,
   gramReport,
   orthogonalize,
   packHash,
   programId,
   renderPrompt,
   term,
+  type AxisPack,
 } from "@gimbal/core";
 import {
   comparisonDiff,
@@ -18,9 +20,13 @@ import {
   demoPack,
   demoSweep,
   describeTerms,
+  exampleObservations,
+  loadResponseMatrix,
+  matrixLine,
   panelVerifierReports,
   parseRecordText,
   programFromPanel,
+  readoutTargetReport,
   recordDrawer,
   sweepStrip,
   targetProgram,
@@ -131,6 +137,79 @@ test("the targets bar reports the exact tick gap and when it is met", () => {
   const empty = targetReport(current, targetProgram(pack, new Map()));
   assert.equal(empty.differing, 1);
   assert.equal(empty.residualTicks, 4);
+});
+
+test("a response matrix loads only for the pack's axes, in their order", () => {
+  const pack = demoPack();
+  const example = exampleObservations(pack);
+  assert.deepEqual(
+    example.axes,
+    pack.axes.map((axis) => axis.id),
+  );
+  const loaded = loadResponseMatrix(JSON.stringify(example), pack);
+  assert.equal(loaded.ok, true);
+  if (!loaded.ok) return;
+  assert.equal(loaded.matrix.m.length, pack.axes.length);
+  assert.ok(Number.isFinite(loaded.matrix.kappa));
+
+  // The same axes in another order are a different measurement, not a file to
+  // permute: solving against guessed columns would hide the mismatch.
+  const reversed = loadResponseMatrix(
+    JSON.stringify({ ...example, axes: [...example.axes].reverse() }),
+    pack,
+  );
+  assert.equal(reversed.ok, false);
+  if (!reversed.ok) assert.match(reversed.problem, /this pack's axes are/);
+
+  const notJson = loadResponseMatrix("{", pack);
+  assert.equal(notJson.ok, false);
+  if (!notJson.ok) assert.match(notJson.problem, /^not JSON:/);
+
+  const empty = loadResponseMatrix("   ", pack);
+  assert.equal(empty.ok, false);
+  if (!empty.ok) assert.match(empty.problem, /paste an observations/);
+});
+
+test("readout targets solve against the matrix instead of copying the readout", () => {
+  const axis = (id: string, direction: number[]): AxisPack["axes"][number] => ({
+    id,
+    label: id,
+    layer: 14,
+    direction: Float64Array.from(direction),
+    sigma: 1,
+  });
+  const pack: AxisPack = {
+    format: "gimbal-1",
+    id: "target-test/synthetic",
+    model: "toy (synthetic; no model was run)",
+    layer: 14,
+    license: "Apache-2.0 (synthetic)",
+    axes: [axis("a", [1, 0, 0]), axis("b", [0, 1, 0]), axis("c", [0, 0, 1])],
+  };
+  // `a` and `b` leak into each other; `c` is a dead knob.
+  const matrix = estimateResponse([
+    { controls: [1, 0, 0], readouts: [1, 0.2, 0] },
+    { controls: [0, 1, 0], readouts: [0.2, 1, 0] },
+    { controls: [0, 0, 1], readouts: [0, 0, 0.01] },
+  ]);
+
+  const report = readoutTargetReport(pack, matrix, new Map([["a", 1]]));
+  assert.equal(report.reachable, true);
+  assert.ok(report.residual < 1e-9);
+  // A coefficient target of 1 would be the identity answer; the decoupler must
+  // move `a` and `b` to cancel the leakage and hit the readout.
+  const a = report.controls.get("a")!;
+  const b = report.controls.get("b")!;
+  assert.ok(Math.abs(a - 1) > 1e-3, `control a was ${a}`);
+  assert.ok(Math.abs(b) > 1e-3, `control b was ${b}`);
+  assert.match(report.text, /reachable/);
+  assert.match(matrixLine(pack, matrix), /dead knobs c/);
+  assert.match(matrixLine(pack, matrix), /no model was run/);
+
+  // Reaching `c` needs a 100σ control; a zero residual does not make it usable.
+  const dead = readoutTargetReport(pack, matrix, new Map([["c", 1]]));
+  assert.equal(dead.reachable, false);
+  assert.match(dead.text, /not reachable/);
 });
 
 test("the sweep strip counts the front the core computes and labels its data", () => {

@@ -12,6 +12,7 @@
  * passes; that needs the backend.
  */
 import { budgetOf, DEFAULT_MAX_BUDGET_FRAC } from "./budget.js";
+import { fail } from "./errors.js";
 import { requireAxis, type Axis, type AxisPack } from "./axes.js";
 import { dot, type Vec } from "./linalg.js";
 import {
@@ -60,8 +61,20 @@ export interface ConformanceCheck {
   readonly detail: string;
 }
 
+export interface ConformanceOptions {
+  /**
+   * The numeric slack a check allows. The reference core is exact, so the
+   * default is 1e-9; a server whose activations are quantized (bf16, or a
+   * serialization round-trip) needs a declared tolerance or every law fails on
+   * rounding alone. The tolerance is reported, so a pass never hides it.
+   */
+  readonly tolerance?: number;
+}
+
 export interface ConformanceReport {
   readonly server: string;
+  /** The tolerance the checks were run with; part of the verdict. */
+  readonly tolerance: number;
   readonly checks: readonly ConformanceCheck[];
   /** Every check passed. */
   readonly ok: boolean;
@@ -123,11 +136,11 @@ function request(
   };
 }
 
-function nearlyEqual(left: number, right: number, tolerance = 1e-9): boolean {
+function nearlyEqual(left: number, right: number, tolerance: number): boolean {
   return Math.abs(left - right) <= tolerance;
 }
 
-function sameVector(left: ArrayLike<number>, right: ArrayLike<number>, tolerance = 1e-9): boolean {
+function sameVector(left: ArrayLike<number>, right: ArrayLike<number>, tolerance: number): boolean {
   if (left.length !== right.length) return false;
   for (let i = 0; i < left.length; i += 1) {
     if (!nearlyEqual(left[i]!, right[i]!, tolerance)) return false;
@@ -170,7 +183,7 @@ interface Draft {
   ) => { ok: boolean; detail: string } | Promise<{ ok: boolean; detail: string }>;
 }
 
-function drafts(): Draft[] {
+function drafts(tolerance: number): Draft[] {
   const pack = samplePack();
   const terse = program(pack, [term({ op: "add", axis: "terse", c: 1 })]);
   const formal = program(pack, [term({ op: "add", axis: "formal", c: 0.5 })]);
@@ -200,7 +213,7 @@ function drafts(): Draft[] {
       run: async (server) => {
         const response = await server.apply(request(pack, empty, [0.3, -0.2, 0.1, 0.4]));
         return {
-          ok: sameVector(response.activation, [0.3, -0.2, 0.1, 0.4]),
+          ok: sameVector(response.activation, [0.3, -0.2, 0.1, 0.4], tolerance),
           detail: `empty program produced ${Array.from(response.activation).join(", ")}`,
         };
       },
@@ -211,9 +224,11 @@ function drafts(): Draft[] {
         const response = await server.apply(request(pack, terse, [0, 0, 0, 0]));
         const moved = dot(response.activation, requireAxis(pack, "terse").direction);
         // One tick is σ/8; term() quantizes 1σ to 8 ticks, so this is +1σ.
-        const offAxis = [1, 2, 3].every((i) => nearlyEqual(response.activation[i]!, 0));
+        const offAxis = [1, 2, 3].every((i) =>
+          nearlyEqual(response.activation[i]!, 0, tolerance),
+        );
         return {
-          ok: nearlyEqual(moved, 1) && offAxis,
+          ok: nearlyEqual(moved, 1, tolerance) && offAxis,
           detail: `moved ${moved.toFixed(6)}σ, off-axis ${offAxis ? "unchanged" : "changed"}`,
         };
       },
@@ -226,7 +241,9 @@ function drafts(): Draft[] {
         const insideMoved = dot(inside.activation, requireAxis(pack, "terse").direction);
         const outsideMoved = dot(outside.activation, requireAxis(pack, "terse").direction);
         return {
-          ok: nearlyEqual(insideMoved, 1) && nearlyEqual(outsideMoved, 0),
+          ok:
+            nearlyEqual(insideMoved, 1, tolerance) &&
+            nearlyEqual(outsideMoved, 0, tolerance),
           detail: `prefill moved ${insideMoved.toFixed(6)}, decode moved ${outsideMoved.toFixed(6)}`,
         };
       },
@@ -239,7 +256,7 @@ function drafts(): Draft[] {
         const projection = dot(fired.activation, requireAxis(pack, "caution").direction);
         return {
           ok:
-            nearlyEqual(projection, 1, 1e-9) &&
+            nearlyEqual(projection, 1, tolerance) &&
             fired.clamped.includes("caution") &&
             quiet.clamped.length === 0,
           detail: `out-of-band projection ${projection.toFixed(6)}, fired [${fired.clamped.join(
@@ -260,9 +277,9 @@ function drafts(): Draft[] {
         const cap = input.meanNorm * (input.maxBudgetFrac ?? DEFAULT_MAX_BUDGET_FRAC);
         return {
           ok:
-            nearlyEqual(response.budgetUsed, expected.worst) &&
-            nearlyEqual(response.budgetCap, cap) &&
-            response.budgetUsed <= response.budgetCap + 1e-9,
+            nearlyEqual(response.budgetUsed, expected.worst, tolerance) &&
+            nearlyEqual(response.budgetCap, cap, tolerance) &&
+            response.budgetUsed <= response.budgetCap + tolerance,
           detail: `used ${response.budgetUsed.toFixed(6)} of ${response.budgetCap.toFixed(
             6,
           )}, expected ${expected.worst.toFixed(6)} of ${cap.toFixed(6)}`,
@@ -277,7 +294,7 @@ function drafts(): Draft[] {
         const first = await server.apply(request(pack, terse, base));
         const then = await server.apply(request(pack, formal, first.activation));
         return {
-          ok: sameVector(one.activation, then.activation),
+          ok: sameVector(one.activation, then.activation, tolerance),
           detail: `merged ${Array.from(one.activation)
             .map((value) => value.toFixed(6))
             .join(", ")}, sequential ${Array.from(then.activation)
@@ -294,7 +311,7 @@ function drafts(): Draft[] {
           request(pack, ablate, Array.from(once.activation)),
         );
         return {
-          ok: sameVector(once.activation, twice.activation),
+          ok: sameVector(once.activation, twice.activation, tolerance),
           detail: `once ${Array.from(once.activation)
             .map((value) => value.toFixed(6))
             .join(", ")}, twice ${Array.from(twice.activation)
@@ -323,9 +340,16 @@ function drafts(): Draft[] {
 }
 
 /** Run every check against one server. A throwing check is a failed check. */
-export async function runConformance(server: ConformanceServer): Promise<ConformanceReport> {
+export async function runConformance(
+  server: ConformanceServer,
+  options: ConformanceOptions = {},
+): Promise<ConformanceReport> {
+  const tolerance = options.tolerance ?? 1e-9;
+  if (!Number.isFinite(tolerance) || tolerance <= 0) {
+    fail("GIMBAL_E_PARSE", "runConformance: tolerance must be a positive finite number");
+  }
   const checks: ConformanceCheck[] = [];
-  for (const draft of drafts()) {
+  for (const draft of drafts(tolerance)) {
     try {
       const result = await draft.run(server);
       checks.push({ id: draft.id, ok: result.ok, detail: result.detail });
@@ -338,7 +362,7 @@ export async function runConformance(server: ConformanceServer): Promise<Conform
     }
   }
   const failed = checks.filter((check) => !check.ok).map((check) => check.id);
-  return { server: server.id, checks, ok: failed.length === 0, failed };
+  return { server: server.id, tolerance, checks, ok: failed.length === 0, failed };
 }
 
 export interface SeededBug {
@@ -397,6 +421,13 @@ export function seededBugs(): SeededBug[] {
         program: { ...current.program, terms: widened },
       });
       return { ...result, programId: programId(current.program) };
+    }),
+    bug("quantized-activation", "rounds every activation to 1/1024", (response) => {
+      const activation = Float64Array.from(response.activation);
+      for (let i = 0; i < activation.length; i += 1) {
+        activation[i] = Math.round(activation[i]! * 1024) / 1024;
+      }
+      return { ...response, activation };
     }),
     bug("jitter", "adds a tiny alternating offset", (response) => {
       const activation = Float64Array.from(response.activation);

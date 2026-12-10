@@ -6,21 +6,29 @@
  * without a browser. `app.ts` only touches the document.
  */
 import {
+  applyProgram,
   canonicalize,
+  dot,
+  estimateResponse,
   isGimbalError,
   packHash,
+  parseObservationsJson,
   parseRunRecordJson,
   comparePrograms,
   programLawVerifier,
   runVerifiers,
+  solveTargets,
   sweepReport,
   term,
+  unit,
   verifyRunRecord,
   type AxisComparison,
   type Axis,
   type AxisPack,
   type DosePoint,
+  type Observation,
   type Program,
+  type ResponseMatrix,
   type ProgramComparison,
   type RunRecord,
   type SweepPoint,
@@ -424,6 +432,194 @@ export function targetReport(current: Program, target: Program): TargetReport {
             ", ",
           )} · residual ${residualTicks} ticks`,
   };
+}
+
+/**
+ * Decode the observations.json a reader pastes.
+ *
+ * The CLI's parser reads it, so the panel cannot accept a file `gimbal matrix`
+ * would reject. The axes are kept in file order: the matrix's columns are the
+ * controls in that order, so silently reordering them would change the answer.
+ */
+export type ParsedObservations =
+  | {
+      readonly ok: true;
+      readonly axes: readonly string[];
+      readonly observations: readonly Observation[];
+    }
+  | { readonly ok: false; readonly problem: string };
+
+export function parseObservationsText(text: string): ParsedObservations {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) {
+    return { ok: false, problem: "paste an observations.json object first" };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (error) {
+    return {
+      ok: false,
+      problem: `not JSON: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+  try {
+    const decoded = parseObservationsJson(parsed);
+    return { ok: true, axes: decoded.axes, observations: decoded.observations };
+  } catch (error) {
+    return {
+      ok: false,
+      problem: isGimbalError(error) ? `${error.code}: ${error.message}` : String(error),
+    };
+  }
+}
+
+/**
+ * A response matrix for this pack, or the reason the observations are refused.
+ *
+ * The observations name the axes, in order. A file for another pack (a different
+ * set, or the same set in another order) is refused rather than mapped by name:
+ * guessing a permutation would hide a mismatched measurement as a solved target.
+ */
+export type ResponseMatrixLoad =
+  | { readonly ok: true; readonly matrix: ResponseMatrix }
+  | { readonly ok: false; readonly problem: string };
+
+export function loadResponseMatrix(text: string, pack: AxisPack): ResponseMatrixLoad {
+  const parsed = parseObservationsText(text);
+  if (!parsed.ok) return parsed;
+  const expected = pack.axes.map((axis) => axis.id);
+  if (
+    parsed.axes.length !== expected.length ||
+    parsed.axes.some((axis, index) => axis !== expected[index])
+  ) {
+    return {
+      ok: false,
+      problem: `observations name ${parsed.axes.join(", ")}; this pack's axes are ${expected.join(
+        ", ",
+      )}`,
+    };
+  }
+  try {
+    return { ok: true, matrix: estimateResponse(parsed.observations) };
+  } catch (error) {
+    return {
+      ok: false,
+      problem: isGimbalError(error) ? `${error.code}: ${error.message}` : String(error),
+    };
+  }
+}
+
+/**
+ * A synthetic observation set: one +1σ push per axis through the exact core,
+ * read out as projections onto every axis.
+ *
+ * This is not a measurement of a model. It exists so the readout-target path
+ * can be exercised without a backend, and the panel labels it synthetic.
+ */
+export function exampleObservations(pack: AxisPack): {
+  readonly axes: string[];
+  readonly samples: readonly { readonly controls: number[]; readonly readouts: number[] }[];
+} {
+  const position = { index: 0, phase: "decode" as const, role: "user" as const };
+  const samples = pack.axes.map((axis) => {
+    const program = canonicalize({
+      v: 1,
+      pack: packHash(pack),
+      order: [axis.id],
+      locks: [],
+      terms: [term({ op: "add", axis: axis.id, c: 1 })],
+      metric: "euclid",
+    });
+    const activation = applyProgram(
+      new Float64Array(axis.direction.length),
+      program,
+      pack,
+      position,
+      { meanNorm: 1 },
+    ).h;
+    const readouts = pack.axes.map((entry) => {
+      const direction = unit(entry.direction);
+      return direction === undefined ? 0 : dot(activation, direction);
+    });
+    return {
+      controls: pack.axes.map((entry) => (entry.id === axis.id ? 1 : 0)),
+      readouts,
+    };
+  });
+  return { axes: pack.axes.map((axis) => axis.id), samples };
+}
+
+export interface ReadoutTargetRow {
+  readonly axis: string;
+  /** The readout the reader asked for, in activation units. */
+  readonly target: number;
+  /** The control the decoupler solved for, in σ. */
+  readonly control: number;
+  /** `M c` at that control. */
+  readonly predicted: number;
+}
+
+export interface ReadoutTargetReport {
+  readonly rows: readonly ReadoutTargetRow[];
+  readonly controls: ReadonlyMap<string, number>;
+  readonly residual: number;
+  /** Largest |control| the solution needed. */
+  readonly controlMagnitude: number;
+  /** Small residual **and** every control inside the panel's ±2σ range. */
+  readonly reachable: boolean;
+  readonly text: string;
+}
+
+/**
+ * Readout targets through the measured matrix: the decoupler `gimbal solve` runs,
+ * with the panel's ±2σ control range as the reachability limit.
+ *
+ * This is only called when the reader has supplied a matrix. Without one the
+ * panel keeps its exact coefficient targets; it does not invent a matrix from
+ * the pack geometry, which would present a synthetic result as behavioural.
+ */
+export function readoutTargetReport(
+  pack: AxisPack,
+  matrix: ResponseMatrix,
+  targets: ReadonlyMap<string, number>,
+): ReadoutTargetReport {
+  const target = pack.axes.map((axis) => targets.get(axis.id) ?? 0);
+  const solved = solveTargets(matrix, target, { maxControl: 2 });
+  const rows = pack.axes
+    .map((axis, index) => ({
+      axis: axis.id,
+      target: target[index]!,
+      control: solved.controls[index] ?? 0,
+      predicted: solved.predicted[index] ?? 0,
+    }))
+    .filter((row) => row.target !== 0 || Math.abs(row.control) > 1e-9);
+  const controls = new Map(
+    pack.axes.map((axis, index) => [axis.id, solved.controls[index] ?? 0] as const),
+  );
+  return {
+    rows,
+    controls,
+    residual: solved.residual,
+    controlMagnitude: solved.controlMagnitude,
+    reachable: solved.reachable,
+    text: solved.reachable
+      ? `readout target reachable · residual ${solved.residual.toFixed(3)} · max control ${solved.controlMagnitude.toFixed(2)}σ`
+      : `readout target not reachable · residual ${solved.residual.toFixed(
+          3,
+        )} · max control ${solved.controlMagnitude.toFixed(2)}σ of 2.00σ`,
+  };
+}
+
+/** One line about the loaded matrix: what it says, and that it is not a model run. */
+export function matrixLine(pack: AxisPack, matrix: ResponseMatrix): string {
+  const dead =
+    matrix.deadKnobs.length === 0
+      ? "none"
+      : matrix.deadKnobs.map((index) => pack.axes[index]?.id ?? String(index)).join(", ");
+  return `matrix M · κ ${Number.isFinite(matrix.kappa) ? matrix.kappa.toFixed(2) : "∞"} · leakage ${matrix.leakage.toFixed(
+    3,
+  )} · dead knobs ${dead} · observations supplied, no model was run`;
 }
 
 /**
