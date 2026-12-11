@@ -67,7 +67,7 @@ rather than trusting the labels in the file.
 | **pin program** | Snapshots the compiled program as A, B, …; the live program is `now`. Later slider, lock and clamp changes show as exact tick differences per axis. Reset clears the pins, and orthogonalizing clears them because the pack changes. |
 | **target field** | One number per axis. Without a matrix it is a coefficient in σ and 1/8σ steps, and the line below measures the exact tick gap. With a matrix loaded it is a readout target, and the line reports the solved controls, residual and reachability. |
 | **load matrix / synthetic matrix** | Loads observations.json or a `gimbal matrix --json` report into a response matrix for this pack, or fills the box with observations the page computes through the exact core (one unit push per axis, labelled synthetic). A file for other axes, in another order, is refused instead of permuted, and the matrix line says which input it read. |
-| **load a saved JSON file** | Reads a `.json` file the reader picks and runs it through the same loader as the box. The browser reads the file locally; nothing is uploaded, and a refusal names the file in the note. |
+| **load a saved JSON file** | Reads a `.json` file the reader picks (or drops on the box) and runs it through the same loader as the text. The browser reads the file locally; nothing is uploaded, a refusal names the file in the note, and a report for another pack's axes is refused rather than permuted. |
 | **apply targets** | Sets each slider to its target (a zero target clears that axis), then the line reads `target met · residual 0 ticks`. With a matrix loaded it applies the decoupler's controls, not the readout the reader typed. |
 | **reset** | Restores the demo pack, clears coefficients, locks, flips and the dial, and re-locks `caution`. |
 | **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts; the [CLI reference](../cli/README.md) shows that check. |
@@ -141,9 +141,9 @@ only a colour.
   font, so the number is about the button's text colour, not the emoji.
 - **The panel cannot build a pack.** It ships with `demoPack()` in
   `packages/cockpit/src/instrument.ts`. It can load observations or a
-  `gimbal matrix --json` report for that pack, from the box or a picked file;
-  a matrix for another pack is refused, and the page never runs a model to
-  measure one.
+  `gimbal matrix --json` report for that pack, from the box, a picked file or a
+  dropped file; a matrix for another pack is refused, and the page never runs a
+  model to measure one.
 - **Orthogonalization is a preview.** It changes the panel's copy; nothing is
   written anywhere except the downloaded `.steer.yaml`.
 - **The compare lane compares files.** It shows that two compiled programs ask

@@ -420,7 +420,12 @@ an RFC and a migration note.
   `<!-- replay: gsp-server 8787 -->`, and `node scripts/sync-cli-docs.mjs
   --check` starts `gimbal serve` on that port before replaying it. The
   `interaction --url` transcript and the full `gimbal matrix --json` report are
-  now compared with real output instead of being pasted.
+  now compared with real output instead of being pasted, and
+  `gimbal conformance --url` replays against the same server (22 commands).
+- The Cockpit's matrix box also takes a dropped `.json` file, through the same
+  loader as a pick. The site check now drops observations on the box and loads a
+  report for another pack, requiring the panel to refuse it; the refusal line
+  says `matrix refused` for either input shape.
 - Dependabot coverage for the Python lab (`pip` at `/python`), with the same
   seven-day cooldown and a separate security group as npm.
 
