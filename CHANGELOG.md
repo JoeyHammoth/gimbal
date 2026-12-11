@@ -24,6 +24,20 @@ an RFC and a migration note.
   program, pack or readout width is refused. G5 is reported as not measured in
   this mode rather than assumed zero, and the output labels the readouts as the
   runner's: gimbal ran no model.
+- `gimbal interaction <pack> --url <gsp-server>` measures G4/G5 from the
+  activations a GSP v0 server returns. Each probe program and each pairwise merge
+  is posted to `/gsp/v0/apply`; an answer that names another program, has the
+  wrong width or is not finite is refused by name. `--runner` and `--url` are
+  alternatives, not a combination, and the output names the server and says
+  gimbal ran no model. `gimbal serve` is the reference that exercises the route;
+  no hosted steering server has run it.
+- The Cockpit loads the report `gimbal matrix --json` prints, so one command
+  produces what the panel reads. The axes must still name the pack's axes in the
+  pack's order, and the core recomputes κ, leakage and dead knobs from `M`
+  instead of trusting labels in the file; the matrix line says a report was
+  supplied and that no model was run. Core gains `responseFromMatrix`, which
+  `estimateResponse` now uses, so a pasted `M` gets the same summary rules and a
+  ragged or non-finite matrix is refused.
 - Response-matrix-backed targets in the Cockpit. Pasting observations.json for
   the demo pack (or loading the labelled synthetic example) switches the targets
   bar from coefficient gaps to readout targets: it shows the decoupler's controls,

@@ -19,22 +19,23 @@ not: **no model has been run and no real pack exists.**
   GSP conformance suite and the verifier seam, pack signature envelopes and
   Sigstore-shaped bundles, program comparison, bench planning and per-cell
   programs, the GSP v0 wire codec, and the G4 interaction and G5 order defects.
-  179 tests.
+  181 tests.
 - `packages/cli`: `init`, `axes check`, `axes ortho`, `axes source`, `steer`,
   `matrix`, `solve`, `check`, `prompt`, `sweep`, `run show` / `verify` / `diff` /
   `replay`,   `pack sign` / `verify`, `key inspect`, `compare`, `interaction`
-  (synthetic or `--runner`), `serve` (the model-free GSP reference server),
-  `conformance --url` (with `--tolerance`), and `bench` (plan, coverage, and
-  `--execute` through a runner command), with a test-runner verifier adapter on
-  `run verify` and meaningful exit codes. 41 tests.
+  (synthetic, `--runner` or `--url`), `serve` (the model-free GSP reference
+  server), `conformance --url` (with `--tolerance`), and `bench` (plan,
+  coverage, and `--execute` through a runner command), with a test-runner
+  verifier adapter on `run verify` and meaningful exit codes. 43 tests.
 - `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
   writer/reader with hash verification, σ calibration, stability bootstrap, and
   the blind RQ7 scorer, and safetensors packs. 70 tests. None of it has seen a
   real model.
 - `packages/cockpit`: a static panel over a synthetic demo pack, with a verifier
   lane, an A/B/n program compare lane, a targets bar that solves readout targets
-  through a supplied response matrix, a sweep strip, a run drawer, and flip and
-  dial controls for the reflection and rotation ops. 24 tests.
+  through observations or a `gimbal matrix --json` report, a sweep strip, a run
+  drawer, and flip and dial controls for the reflection and rotation ops. 25
+  tests.
 - RQ1: pre-registration, plus a frozen 288-prompt contrast set (12 axes,
   disjoint extraction/evaluation snippets) with a manifest and a reproducible
   generator.

@@ -149,6 +149,7 @@ test("a response matrix loads only for the pack's axes, in their order", () => {
   const loaded = loadResponseMatrix(JSON.stringify(example), pack);
   assert.equal(loaded.ok, true);
   if (!loaded.ok) return;
+  assert.equal(loaded.source, "observations");
   assert.equal(loaded.matrix.m.length, pack.axes.length);
   assert.ok(Number.isFinite(loaded.matrix.kappa));
 
@@ -168,6 +169,47 @@ test("a response matrix loads only for the pack's axes, in their order", () => {
   const empty = loadResponseMatrix("   ", pack);
   assert.equal(empty.ok, false);
   if (!empty.ok) assert.match(empty.problem, /paste an observations/);
+});
+
+test("a gimbal matrix report loads as a matrix, not as a label to trust", () => {
+  const pack = demoPack();
+  const example = exampleObservations(pack);
+  const response = estimateResponse(example.samples);
+  const report = {
+    axes: example.axes,
+    m: response.m.map((row) => Array.from(row)),
+    // Labels that disagree with M must not change the summary: the panel
+    // recomputes it from the numbers rather than trusting the file.
+    kappa: 1,
+    deadKnobs: ["warm"],
+  };
+  const loaded = loadResponseMatrix(JSON.stringify(report), pack);
+  assert.equal(loaded.ok, true);
+  if (!loaded.ok) return;
+  assert.equal(loaded.source, "matrix");
+  assert.ok(Math.abs(loaded.matrix.kappa - response.kappa) < 1e-12);
+  assert.deepEqual(loaded.matrix.deadKnobs, response.deadKnobs);
+  const line = matrixLine(pack, loaded.matrix, loaded.source);
+  assert.match(line, /gimbal matrix report supplied/);
+  assert.match(line, /no model was run/);
+
+  // The report is still for this pack's axes, in this pack's order.
+  const reversed = loadResponseMatrix(
+    JSON.stringify({ ...report, axes: [...report.axes].reverse() }),
+    pack,
+  );
+  assert.equal(reversed.ok, false);
+  if (!reversed.ok) assert.match(reversed.problem, /this pack's axes are/);
+
+  // A square summary cannot be patched out of a ragged matrix.
+  const ragged = loadResponseMatrix(JSON.stringify({ axes: example.axes, m: [[1, 2]] }), pack);
+  assert.equal(ragged.ok, false);
+  if (!ragged.ok) assert.match(ragged.problem, /GIMBAL_E_RESPONSE: .*square/);
+
+  // Two shapes in one file is ambiguous, not an invitation to pick one.
+  const both = loadResponseMatrix(JSON.stringify({ ...example, m: report.m }), pack);
+  assert.equal(both.ok, false);
+  if (!both.ok) assert.match(both.problem, /not both/);
 });
 
 test("readout targets solve against the matrix instead of copying the readout", () => {

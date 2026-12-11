@@ -65,7 +65,9 @@ interface State extends Omit<PanelState, "flips" | "rotation"> {
   targets: Map<string, number>;
   /** A response matrix supplied by the reader; null means coefficient targets. */
   matrix: ResponseMatrix | null;
-  /** Why the pasted observations were refused, or null. */
+  /** Which input produced the matrix: observations or a `gimbal matrix` report. */
+  matrixSource: "observations" | "matrix" | null;
+  /** Why the pasted input was refused, or null. */
   matrixProblem: string | null;
   /** Axes the reader flipped; each compiles to one `flip` term. */
   flips: Set<string>;
@@ -95,6 +97,7 @@ const state: State = {
   recordProblem: null,
   targets: new Map(),
   matrix: null,
+  matrixSource: null,
   matrixProblem: null,
   flips: new Set(),
   rotationOn: false,
@@ -401,7 +404,11 @@ function renderTargets(program: Program): void {
     elements.targetReport.dataset.mode = "readout";
     elements.targetReport.dataset.differing = String(report.rows.length);
     elements.targetReport.dataset.residual = report.residual.toFixed(3);
-    elements.matrixReport.textContent = matrixLine(state.pack, state.matrix);
+    elements.matrixReport.textContent = matrixLine(
+      state.pack,
+      state.matrix,
+      state.matrixSource ?? "observations",
+    );
     return;
   }
   const report = targetReport(program, targetProgram(state.pack, state.targets));
@@ -752,6 +759,7 @@ function bindControls(): void {
   elements.loadMatrix.addEventListener("click", () => {
     const loaded = loadResponseMatrix(elements.observations.value, state.pack);
     state.matrix = loaded.ok ? loaded.matrix : null;
+    state.matrixSource = loaded.ok ? loaded.source : null;
     state.matrixProblem = loaded.ok ? null : loaded.problem;
     render();
   });
@@ -760,6 +768,7 @@ function bindControls(): void {
     elements.observations.value = JSON.stringify(exampleObservations(state.pack), null, 2);
     const loaded = loadResponseMatrix(elements.observations.value, state.pack);
     state.matrix = loaded.ok ? loaded.matrix : null;
+    state.matrixSource = loaded.ok ? loaded.source : null;
     state.matrixProblem = loaded.ok ? null : loaded.problem;
     render();
     elements.note.textContent = "synthetic observations loaded: exact core, no model was run";
@@ -845,6 +854,7 @@ function bindControls(): void {
       input.value = "0";
     }
     state.matrix = null;
+    state.matrixSource = null;
     state.matrixProblem = null;
     elements.observations.value = "";
     elements.clampAxis.value = DEFAULT_CLAMP_AXIS;

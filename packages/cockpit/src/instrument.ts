@@ -16,6 +16,7 @@ import {
   parseRunRecordJson,
   comparePrograms,
   programLawVerifier,
+  responseFromMatrix,
   runVerifiers,
   solveTargets,
   sweepReport,
@@ -449,64 +450,157 @@ export type ParsedObservations =
     }
   | { readonly ok: false; readonly problem: string };
 
-export function parseObservationsText(text: string): ParsedObservations {
+type ParsedJson =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly problem: string };
+
+function parseJsonText(text: string, emptyMessage: string): ParsedJson {
   const trimmed = text.trim();
-  if (trimmed.length === 0) {
-    return { ok: false, problem: "paste an observations.json object first" };
-  }
-  let parsed: unknown;
+  if (trimmed.length === 0) return { ok: false, problem: emptyMessage };
   try {
-    parsed = JSON.parse(trimmed);
+    return { ok: true, value: JSON.parse(trimmed) };
   } catch (error) {
     return {
       ok: false,
       problem: `not JSON: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
+}
+
+function describeError(error: unknown): string {
+  return isGimbalError(error) ? `${error.code}: ${error.message}` : String(error);
+}
+
+export function parseObservationsText(text: string): ParsedObservations {
+  const parsed = parseJsonText(text, "paste an observations.json object first");
+  if (!parsed.ok) return parsed;
   try {
-    const decoded = parseObservationsJson(parsed);
+    const decoded = parseObservationsJson(parsed.value);
     return { ok: true, axes: decoded.axes, observations: decoded.observations };
   } catch (error) {
-    return {
-      ok: false,
-      problem: isGimbalError(error) ? `${error.code}: ${error.message}` : String(error),
-    };
+    return { ok: false, problem: describeError(error) };
   }
 }
 
 /**
- * A response matrix for this pack, or the reason the observations are refused.
+ * Decode the report `gimbal matrix --json` prints.
  *
- * The observations name the axes, in order. A file for another pack (a different
- * set, or the same set in another order) is refused rather than mapped by name:
- * guessing a permutation would hide a mismatched measurement as a solved target.
+ * The report already carries `M`; only the axes and the numbers are read. The
+ * summary (κ, leakage, dead knobs) is recomputed from `M` by the core, so a
+ * pasted label cannot pass itself off as a measurement.
  */
-export type ResponseMatrixLoad =
-  | { readonly ok: true; readonly matrix: ResponseMatrix }
+export type ParsedMatrixReport =
+  | {
+      readonly ok: true;
+      readonly axes: readonly string[];
+      readonly matrix: readonly (readonly number[])[];
+    }
   | { readonly ok: false; readonly problem: string };
 
-export function loadResponseMatrix(text: string, pack: AxisPack): ResponseMatrixLoad {
-  const parsed = parseObservationsText(text);
+export function parseMatrixReportText(text: string): ParsedMatrixReport {
+  const parsed = parseJsonText(text, "paste a `gimbal matrix --json` report first");
   if (!parsed.ok) return parsed;
-  const expected = pack.axes.map((axis) => axis.id);
+  const value = parsed.value;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { ok: false, problem: "a matrix report must be a JSON object" };
+  }
+  const entry = value as Record<string, unknown>;
+  const axes = entry.axes;
   if (
-    parsed.axes.length !== expected.length ||
-    parsed.axes.some((axis, index) => axis !== expected[index])
+    !Array.isArray(axes) ||
+    axes.length === 0 ||
+    axes.some((axis) => typeof axis !== "string" || axis.length === 0)
   ) {
+    return { ok: false, problem: "a matrix report needs axes: a non-empty array of names" };
+  }
+  const rows = entry.m;
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { ok: false, problem: "a matrix report needs m: a non-empty array of rows" };
+  }
+  for (const row of rows) {
+    if (
+      !Array.isArray(row) ||
+      row.some((entry) => typeof entry !== "number" || !Number.isFinite(entry))
+    ) {
+      return { ok: false, problem: "every row of m must be an array of finite numbers" };
+    }
+  }
+  return { ok: true, axes: axes as string[], matrix: rows as number[][] };
+}
+
+/**
+ * A response matrix for this pack, or the reason the input is refused.
+ *
+ * Two inputs are accepted: observations.json (what `gimbal lab` writes, which the
+ * panel estimates `M` from) and the report `gimbal matrix --json` prints (which
+ * carries `M` already). Either way the file names the axes, in order. A file for
+ * another pack (a different set, or the same set in another order) is refused
+ * rather than mapped by name: guessing a permutation would hide a mismatched
+ * measurement as a solved target. The returned `source` says which route ran.
+ */
+export type ResponseMatrixLoad =
+  | {
+      readonly ok: true;
+      readonly matrix: ResponseMatrix;
+      readonly source: "observations" | "matrix";
+    }
+  | { readonly ok: false; readonly problem: string };
+
+function axisOrderProblem(
+  axes: readonly string[],
+  pack: AxisPack,
+  what: string,
+): string | null {
+  const expected = pack.axes.map((axis) => axis.id);
+  if (axes.length !== expected.length || axes.some((axis, index) => axis !== expected[index])) {
+    return `${what} for ${axes.join(", ")}; this pack's axes are ${expected.join(", ")}`;
+  }
+  return null;
+}
+
+export function loadResponseMatrix(text: string, pack: AxisPack): ResponseMatrixLoad {
+  const parsed = parseJsonText(
+    text,
+    "paste an observations.json object or a `gimbal matrix --json` report first",
+  );
+  if (!parsed.ok) return parsed;
+  const object =
+    typeof parsed.value === "object" && parsed.value !== null && !Array.isArray(parsed.value)
+      ? (parsed.value as Record<string, unknown>)
+      : null;
+  const hasReport = object !== null && "m" in object;
+  const hasSamples = object !== null && "samples" in object;
+  // Two shapes in one file is ambiguous; refusing names the choice instead of
+  // silently preferring the observations and ignoring the matrix beside them.
+  if (hasReport && hasSamples) {
     return {
       ok: false,
-      problem: `observations name ${parsed.axes.join(", ")}; this pack's axes are ${expected.join(
-        ", ",
-      )}`,
+      problem: "supply observations (samples) or a `gimbal matrix --json` report (m), not both",
     };
   }
+  if (hasReport) {
+    const report = parseMatrixReportText(text);
+    if (!report.ok) return report;
+    const problem = axisOrderProblem(report.axes, pack, "matrix report");
+    if (problem !== null) return { ok: false, problem };
+    try {
+      return { ok: true, matrix: responseFromMatrix(report.matrix), source: "matrix" };
+    } catch (error) {
+      return { ok: false, problem: describeError(error) };
+    }
+  }
+  const observations = parseObservationsText(text);
+  if (!observations.ok) return observations;
+  const problem = axisOrderProblem(observations.axes, pack, "observations");
+  if (problem !== null) return { ok: false, problem };
   try {
-    return { ok: true, matrix: estimateResponse(parsed.observations) };
-  } catch (error) {
     return {
-      ok: false,
-      problem: isGimbalError(error) ? `${error.code}: ${error.message}` : String(error),
+      ok: true,
+      matrix: estimateResponse(observations.observations),
+      source: "observations",
     };
+  } catch (error) {
+    return { ok: false, problem: describeError(error) };
   }
 }
 
@@ -611,15 +705,22 @@ export function readoutTargetReport(
   };
 }
 
-/** One line about the loaded matrix: what it says, and that it is not a model run. */
-export function matrixLine(pack: AxisPack, matrix: ResponseMatrix): string {
+/** One line about the loaded matrix: what it says, where it came from, and that
+ * it is not a model run. */
+export function matrixLine(
+  pack: AxisPack,
+  matrix: ResponseMatrix,
+  source: "observations" | "matrix" = "observations",
+): string {
   const dead =
     matrix.deadKnobs.length === 0
       ? "none"
       : matrix.deadKnobs.map((index) => pack.axes[index]?.id ?? String(index)).join(", ");
+  const origin =
+    source === "matrix" ? "gimbal matrix report supplied" : "observations supplied";
   return `matrix M · κ ${Number.isFinite(matrix.kappa) ? matrix.kappa.toFixed(2) : "∞"} · leakage ${matrix.leakage.toFixed(
     3,
-  )} · dead knobs ${dead} · observations supplied, no model was run`;
+  )} · dead knobs ${dead} · ${origin}, no model was run`;
 }
 
 /**

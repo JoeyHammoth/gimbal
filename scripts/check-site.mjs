@@ -3108,6 +3108,40 @@ async function exportReport() {
     if (!/\bterse\b/.test(appliedProgram)) {
       problems.push(`applying a readout target left \"${appliedProgram}\"`);
     }
+
+    // 1e. The report `gimbal matrix --json` prints loads directly. The page must
+    // read M from the report (not re-estimate it from samples), name the source,
+    // and keep the readout-target mode. The report is built here with the built
+    // core from the observations the synthetic button left in the box.
+    const core = await import(
+      pathToFileURL(path.join(root, "packages", "core", "dist", "src", "index.js")).href
+    );
+    const observations = JSON.parse(
+      await devtools.evaluate("document.getElementById('observations').value"),
+    );
+    const response = core.estimateResponse(observations.samples);
+    const reportText = JSON.stringify(
+      { axes: observations.axes, m: response.m.map((row) => Array.from(row)) },
+      null,
+      2,
+    );
+    await devtools.evaluate(`(() => {
+      document.getElementById('observations').value = ${JSON.stringify(reportText)};
+    })()`);
+    const reportHit = await clickAt("#load-matrix");
+    await delay(250);
+    if (reportHit !== "load-matrix") problems.push(`the load-matrix click hit \"${reportHit}\"`);
+    const reportState = await devtools.evaluate(`(() => ({
+      mode: document.getElementById('target-report').dataset.mode,
+      matrix: document.getElementById('matrix-report').textContent.trim(),
+    }))()`);
+    if (reportState.mode !== "readout") {
+      problems.push(`a gimbal matrix report left the targets in mode \"${reportState.mode}\"`);
+    }
+    if (!/gimbal matrix report supplied/.test(reportState.matrix)) {
+      problems.push(`the matrix line for a report reads \"${reportState.matrix}\"`);
+    }
+
     // The solved controls can be larger than any slide the later checks set;
     // clear them and restore the coefficient target those checks assume.
     await clickAt("#load-repo");

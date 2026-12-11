@@ -78,13 +78,46 @@ export function estimateResponse(
   // `M^T` is `X+ Y`. Transposing gives `M` in the axes' own coordinates.
   const xPinv = pinv(x, { rankTolerance: options.rankTolerance ?? 1e-9 });
   const m = multiply(transposeOf(y), transposeOf(xPinv));
+  return responseFromMatrix(m);
+}
 
-  const diagonal = m.map((row, i) => row[i] ?? 0);
+/**
+ * The summary a response matrix carries, given `M` itself.
+ *
+ * `estimateResponse` computes `M` from observations; a `gimbal matrix --json`
+ * report carries `M` already. This rebuilds κ, leakage, dead knobs,
+ * unreachable targets and the effective rank from the numbers instead of
+ * trusting the labels a file supplies, and refuses a matrix that is not square
+ * or not finite.
+ */
+export function responseFromMatrix(m: readonly ArrayLike<number>[]): ResponseMatrix {
+  if (m.length === 0) fail("GIMBAL_E_RESPONSE", "responseFromMatrix: no axes");
+  const width = m[0]!.length;
+  if (width === 0) fail("GIMBAL_E_RESPONSE", "responseFromMatrix: no controls");
+  if (m.length !== width) {
+    fail(
+      "GIMBAL_E_RESPONSE",
+      `responseFromMatrix: M must be square, got ${m.length} rows and ${width} columns`,
+    );
+  }
+  for (const row of m) {
+    if (row.length !== width) {
+      fail("GIMBAL_E_RESPONSE", "responseFromMatrix: every row needs one readout per axis");
+    }
+    for (let j = 0; j < row.length; j += 1) {
+      if (!Number.isFinite(row[j]!)) {
+        fail("GIMBAL_E_RESPONSE", "responseFromMatrix: M must be finite");
+      }
+    }
+  }
+  const matrix: Mat = m.map((row) => Float64Array.from(row));
+
+  const diagonal = matrix.map((row, i) => row[i] ?? 0);
   let offDiagonal = 0;
   let diagonalMass = 0;
-  for (let i = 0; i < m.length; i += 1) {
-    for (let j = 0; j < (m[i]?.length ?? 0); j += 1) {
-      const value = m[i]![j]!;
+  for (let i = 0; i < matrix.length; i += 1) {
+    for (let j = 0; j < (matrix[i]?.length ?? 0); j += 1) {
+      const value = matrix[i]![j]!;
       if (i === j) diagonalMass += Math.abs(value);
       else offDiagonal += value * value;
     }
@@ -97,13 +130,13 @@ export function estimateResponse(
     .filter((entry) => strongest === 0 || entry.value < 0.1 * strongest)
     .map((entry) => entry.index);
 
-  const values = singularValues(m);
+  const values = singularValues(matrix);
   const largest = values[0] ?? 0;
   const effectiveRank =
     largest === 0 ? 0 : values.filter((value) => value > 1e-6 * largest).length;
-  const kappa = conditionNumber(m);
+  const kappa = conditionNumber(matrix);
 
-  const unreachable = singularValues(transposeOf(m));
+  const unreachable = singularValues(transposeOf(matrix));
   const unreachableTargets =
     unreachable.length === 0 || unreachable[0] === 0
       ? []
@@ -113,7 +146,7 @@ export function estimateResponse(
           .map((entry) => entry.index);
 
   return {
-    m,
+    m: matrix,
     kappa,
     leakage,
     deadKnobs,

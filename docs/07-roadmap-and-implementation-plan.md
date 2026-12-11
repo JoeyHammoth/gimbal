@@ -127,12 +127,13 @@ Next by dependency: a real pack (1.1–1.2, needs HF access and a
   suite, so it is not evidence about one.
   2.5's model-free reference server exists; the EasySteer-based alpha does not.
   2.6's interaction and order estimators exist (`gimbal interaction`); the
-  default probe is the exact core, and `--runner` takes readouts from a
-  runner-supplied Run Record. No model has supplied those readouts yet. 2.7's
+  default probe is the exact core, `--runner` takes readouts from a
+  runner-supplied Run Record, and `--url` takes activations from a GSP server
+  over HTTP. No model or hosted server has supplied those readouts yet. 2.7's
   program A/B/n compare lane, run drawer, targets bar, sweep strip, and flip and
   dial controls exist in the Cockpit. The lane compares compiled programs; the
-  bar measures coefficient gaps or, when the reader pastes observations, solves
-  readout targets through that matrix. The page measures nothing itself: the
+  bar measures coefficient gaps or, when the reader pastes observations or a
+  `gimbal matrix --json` report, solves readout targets through that matrix. The page measures nothing itself: the
   matrix is supplied, and the strip draws nine synthetic dose points. 2.9's signature envelope,
 Sigstore-shaped bundle and CLI sign/verify/inspect commands exist, and `axes
 check --signature` reports one beside the Gram report. A public 0.x release key

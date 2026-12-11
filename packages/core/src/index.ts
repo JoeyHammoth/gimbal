@@ -220,6 +220,7 @@ export {
 
 export {
   estimateResponse,
+  responseFromMatrix,
   solveTargets,
   closedLoopStep,
   doseResponse,

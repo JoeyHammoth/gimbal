@@ -46,8 +46,10 @@ the CLI's 20° angle threshold (`DEFAULT_MIN_ANGLE_DEG`), the same rule
 which pairs are close; the site check compares the outline count with the CLI's
 warning. That is a geometric warning, not evidence that the behaviours
 interfere. The response matrix, which measures interference, is estimated by the
-CLI; the panel can also load one a reader supplies, and then solves readout
-targets through it. The page never measures that matrix.
+CLI; the panel can load an observations file or the report
+`gimbal matrix --json` prints, and then solves readout targets through it. The
+page never measures that matrix, and it recomputes the report's summary from `M`
+rather than trusting the labels in the file.
 
 ## Controls
 
@@ -64,7 +66,7 @@ targets through it. The page never measures that matrix.
 | **rotate / angle / rot ⟨n⟩°** | The dial (G2): two axes and a 0°–90° angle in 5° steps. The button adds one `rot` term at that angle; 0° adds nothing, because it is the identity. A rotation is norm-preserving but a prompt cannot carry it, so the coverage line names it. Changing an axis or the angle updates the program without moving a slider. |
 | **pin program** | Snapshots the compiled program as A, B, …; the live program is `now`. Later slider, lock and clamp changes show as exact tick differences per axis. Reset clears the pins, and orthogonalizing clears them because the pack changes. |
 | **target field** | One number per axis. Without a matrix it is a coefficient in σ and 1/8σ steps, and the line below measures the exact tick gap. With a matrix loaded it is a readout target, and the line reports the solved controls, residual and reachability. |
-| **load matrix / synthetic matrix** | Loads observations.json into a response matrix for this pack, or fills the box with observations the page computes through the exact core (one unit push per axis, labelled synthetic). A file for other axes, in another order, is refused instead of permuted. |
+| **load matrix / synthetic matrix** | Loads observations.json or a `gimbal matrix --json` report into a response matrix for this pack, or fills the box with observations the page computes through the exact core (one unit push per axis, labelled synthetic). A file for other axes, in another order, is refused instead of permuted, and the matrix line says which input it read. |
 | **apply targets** | Sets each slider to its target (a zero target clears that axis), then the line reads `target met · residual 0 ticks`. With a matrix loaded it applies the decoupler's controls, not the readout the reader typed. |
 | **reset** | Restores the demo pack, clears coefficients, locks, flips and the dial, and re-locks `caution`. |
 | **Export .steer.yaml** | Downloads the current program as `review-bot.steer.yaml`, including the demo pack's hash. Disabled while no coefficient has moved, because an empty program is not a file `gimbal check` accepts; the [CLI reference](../cli/README.md) shows that check. |
@@ -112,7 +114,7 @@ only a colour.
   JSON is refused before a row is drawn, and moving a slider re-checks the open
   record rather than leaving a stale pass. Reset closes the drawer, because it
   changes the pack.
-- **Targets** have two modes, and the line reports which one ran in `data-mode`. Without a matrix the fields are coefficients: the line shows the exact signed tick gap per axis and the summed absolute residual, zero only when every tick matches. With a matrix they are readout targets: `solveTargets` returns the controls, the residual and whether every control fits the panel's ±2σ range. The matrix is supplied by the reader (or generated as a labelled synthetic example), never measured by the page, so a solved target is arithmetic over that matrix — not evidence about a model. Without a matrix the panel does not invent one from the pack geometry, which would turn a synthetic demo into a behavioural result.
+- **Targets** have two modes, and the line reports which one ran in `data-mode`. Without a matrix the fields are coefficients: the line shows the exact signed tick gap per axis and the summed absolute residual, zero only when every tick matches. With a matrix they are readout targets: `solveTargets` returns the controls, the residual and whether every control fits the panel's ±2σ range. The matrix is supplied by the reader as observations, as the `gimbal matrix --json` report (whose summary is recomputed from `M`), or as a labelled synthetic example; it is never measured by the page, so a solved target is arithmetic over that matrix — not evidence about a model. Without a matrix the panel does not invent one from the pack geometry, which would turn a synthetic demo into a behavioural result.
 - **Sweep strip** plots nine synthetic dose points: realization rising to a peak near 1σ and falling while fluency drops past a cliff. The front count, saturation strength and fluency cliff are computed by the core's `sweepReport`; the site check compares them with `gimbal sweep` on the committed `examples/cockpit/sweep.json`, so the strip cannot show a second arithmetic. The vertical marker is the largest coefficient on screen. The points are an illustration, not a measurement: no model was run, and the line says so.
 - **Collateral** after orthogonalization is the fraction of an axis removed to make the set orthonormal. A locked axis reports 1.000 and is not modified.
 
@@ -137,9 +139,9 @@ only a colour.
   their text before it is measured; the glyph itself is an emoji painted by the
   font, so the number is about the button's text colour, not the emoji.
 - **The panel cannot build a pack.** It ships with `demoPack()` in
-  `packages/cockpit/src/instrument.ts`. It can load observations for that pack;
-  a matrix for another pack is refused, and the page never runs a model to
-  measure one.
+  `packages/cockpit/src/instrument.ts`. It can load observations or a
+  `gimbal matrix --json` report for that pack; a matrix for another pack is
+  refused, and the page never runs a model to measure one.
 - **Orthogonalization is a preview.** It changes the panel's copy; nothing is
   written anywhere except the downloaded `.steer.yaml`.
 - **The compare lane compares files.** It shows that two compiled programs ask
