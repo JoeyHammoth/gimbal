@@ -412,11 +412,26 @@ an RFC and a migration note.
   `pnpm smoke:cockpit`), served under `/gimbal/` as Pages does. It checks the
   import map, the DOM ids `app.ts` looks up, a keyboard-only adjustment and a
   visible budget refusal. CI runs it in the `cockpit` job.
+- A file picker for the Cockpit's response matrix. A saved observations file or
+  `gimbal matrix --json` report is read in the browser through the same loader
+  as the text box; nothing is uploaded, and a refusal names the file in the
+  note.
+- Server-backed docs examples. A product page can carry
+  `<!-- replay: gsp-server 8787 -->`, and `node scripts/sync-cli-docs.mjs
+  --check` starts `gimbal serve` on that port before replaying it. The
+  `interaction --url` transcript and the full `gimbal matrix --json` report are
+  now compared with real output instead of being pasted.
 - Dependabot coverage for the Python lab (`pip` at `/python`), with the same
   seven-day cooldown and a separate security group as npm.
 
 ### Changed
 
+- `gimbal interaction --runner` and `--url` read δ(p_i, p_i) from a program the
+  probe never asked for, so the diagonal printed 0.000. Both modes now request
+  B(p_i ⊕ p_i); the URL test compares the whole map with the synthetic one, and
+  the runner test requires every diagonal entry to be positive. A program with
+  no supplied readout is refused with `GIMBAL_E_RESPONSE` (exit 4) instead of
+  being read as a zero defect.
 - The GitHub Pages site now publishes developer documentation for the product
   only — the `gimbal` CLI and the Cockpit — from `docs/product/{cli,cockpit}/`,
   plus the Cockpit demo at `/app/`. The project documents under `docs/` are no

@@ -6,6 +6,7 @@ import {
   BEGIN,
   checkExamples,
   docTableDrift,
+  gspReplayPort,
   listProductDocs,
   main,
   parseHelp,
@@ -110,6 +111,12 @@ test("checkExamples skips setup lines instead of running them", () => {
   const result = checkExamples("```console\n$ pnpm install\n$ pnpm serve\n```\n");
   assert.deepEqual(result.errors, []);
   assert.equal(result.ran, 0);
+});
+
+test("gspReplayPort reads the replay directive and refuses a bad port", () => {
+  assert.equal(gspReplayPort("# CLI\n\nNo server here.\n"), null);
+  assert.equal(gspReplayPort("<!-- replay: gsp-server 8787 -->\n"), 8787);
+  assert.throws(() => gspReplayPort("<!-- replay: gsp-server 99999 -->\n"), /usable port/);
 });
 
 test("listProductDocs covers both published sections", async () => {

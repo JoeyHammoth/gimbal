@@ -152,6 +152,7 @@ const elements = {
   observations: element<HTMLTextAreaElement>("observations"),
   loadMatrix: element<HTMLButtonElement>("load-matrix"),
   loadSynthetic: element<HTMLButtonElement>("load-synthetic"),
+  matrixFile: element<HTMLInputElement>("matrix-file"),
   matrixReport: element<HTMLElement>("matrix-report"),
   sweep: element<HTMLCanvasElement>("sweep"),
   sweepReport: element<HTMLElement>("sweep-report"),
@@ -756,22 +757,41 @@ function bindControls(): void {
     elements.targets.append(row);
   }
 
-  elements.loadMatrix.addEventListener("click", () => {
-    const loaded = loadResponseMatrix(elements.observations.value, state.pack);
+  /** The one path every matrix input takes, so typing, a paste and a picked
+   * file cannot drift apart. */
+  const loadMatrixText = (text: string): boolean => {
+    const loaded = loadResponseMatrix(text, state.pack);
     state.matrix = loaded.ok ? loaded.matrix : null;
     state.matrixSource = loaded.ok ? loaded.source : null;
     state.matrixProblem = loaded.ok ? null : loaded.problem;
     render();
+    return loaded.ok;
+  };
+
+  elements.loadMatrix.addEventListener("click", () => {
+    loadMatrixText(elements.observations.value);
   });
 
   elements.loadSynthetic.addEventListener("click", () => {
     elements.observations.value = JSON.stringify(exampleObservations(state.pack), null, 2);
-    const loaded = loadResponseMatrix(elements.observations.value, state.pack);
-    state.matrix = loaded.ok ? loaded.matrix : null;
-    state.matrixSource = loaded.ok ? loaded.source : null;
-    state.matrixProblem = loaded.ok ? null : loaded.problem;
-    render();
+    loadMatrixText(elements.observations.value);
     elements.note.textContent = "synthetic observations loaded: exact core, no model was run";
+  });
+
+  // A saved `gimbal matrix --json` report loads with one click. The browser
+  // reads the file; nothing is uploaded and the panel stays static.
+  elements.matrixFile.addEventListener("change", () => {
+    const file = elements.matrixFile.files?.[0];
+    if (file === undefined) return;
+    void file.text().then((text) => {
+      elements.observations.value = text;
+      const ok = loadMatrixText(text);
+      elements.note.textContent = ok
+        ? `loaded ${file.name}`
+        : `refused ${file.name}: see the matrix line`;
+      // Picking the same file again must fire another change event.
+      elements.matrixFile.value = "";
+    });
   });
 
   element<HTMLButtonElement>("apply-targets").addEventListener("click", () => {

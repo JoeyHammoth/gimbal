@@ -18,7 +18,7 @@
  *
  * `--check` is what CI runs. It needs `pnpm build` first.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -131,6 +131,53 @@ export function parseTranscript(block) {
   return steps;
 }
 
+/**
+ * The reference-server port a page asks the replay to start, or null.
+ *
+ * `<!-- replay: gsp-server 8787 -->` makes the docs check start `gimbal serve`
+ * on that port before replaying the page, so a transcript that talks to a
+ * server is checked rather than pasted. The command in the block still names
+ * the URL a reader would use.
+ */
+export function gspReplayPort(markdown) {
+  const match = /<!-- replay: gsp-server (\d+) -->/.exec(markdown);
+  if (match === null) return null;
+  const port = Number(match[1]);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    fail(`replay server port ${match[1]} is not a usable port`);
+  }
+  return port;
+}
+
+/** Start `gimbal serve` and wait for it to announce the port it owns. */
+async function startReferenceServer(port) {
+  const child = spawn(process.execPath, [cli, "serve", "--port", String(port)], {
+    cwd: root,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`the reference server did not start on ${port}: ${output.trim()}`));
+    }, 10_000);
+    const collect = (chunk) => {
+      output += chunk;
+      if (output.includes("serving")) {
+        clearTimeout(timer);
+        resolve();
+      }
+    };
+    child.stdout.setEncoding("utf8").on("data", collect);
+    child.stderr.setEncoding("utf8").on("data", collect);
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`the reference server exited ${code} before it was ready: ${output.trim()}`));
+    });
+  });
+  return child;
+}
+
 /** `gimbal` in an example means the checkout's entry point, not a binary on PATH. */
 function shellCommand(command) {
   if (command === "gimbal") return `node ${JSON.stringify(cli)}`;
@@ -239,35 +286,54 @@ export async function main(argv = process.argv.slice(2)) {
   const docs = await listProductDocs();
   if (docs.length === 0) fail("no pages under docs/product/; there is nothing to check");
 
+  const pages = [];
+  for (const docPath of docs) {
+    pages.push({ docPath, markdown: await readFile(docPath, "utf8") });
+  }
+
   let generated = null;
   const table = () => (generated ??= renderTable(parseHelp(runHelp())));
+
+  // A page can ask for the model-free reference server, so its `--url` example
+  // is replayed instead of only described. Start it once and stop it however
+  // the loop ends; rewriting tables does not run examples.
+  const serverPort = check
+    ? (pages.map((page) => gspReplayPort(page.markdown)).find((port) => port !== null) ?? null)
+    : null;
+  const server = serverPort === null ? null : await startReferenceServer(serverPort);
 
   const errors = [];
   let ran = 0;
 
-  for (const docPath of docs) {
-    const rel = path.relative(root, docPath);
-    const markdown = await readFile(docPath, "utf8");
+  try {
+    for (const { docPath, markdown } of pages) {
+      const rel = path.relative(root, docPath);
 
-    if (check) {
-      errors.push(...docTableDrift(markdown, table()).map((error) => `${rel}: ${error}`));
-      const replay = checkExamples(markdown);
-      errors.push(...replay.errors.map((error) => `${rel}: ${error}`));
-      ran += replay.ran;
-      continue;
-    }
+      if (check) {
+        errors.push(...docTableDrift(markdown, table()).map((error) => `${rel}: ${error}`));
+        const replay = checkExamples(markdown);
+        errors.push(...replay.errors.map((error) => `${rel}: ${error}`));
+        ran += replay.ran;
+        continue;
+      }
 
-    const range = tableRange(markdown);
-    if (range === null) continue;
-    if (range.current === table()) {
-      console.log(
-        `cli docs: ${rel}: command table already matches \`gimbal help\` (${commandCount(table())} commands)`,
-      );
-      continue;
+      const range = tableRange(markdown);
+      if (range === null) continue;
+      if (range.current === table()) {
+        console.log(
+          `cli docs: ${rel}: command table already matches \`gimbal help\` (${commandCount(table())} commands)`,
+        );
+        continue;
+      }
+      const next = `${markdown.slice(0, range.begin + BEGIN.length)}\n${table()}\n${markdown.slice(range.end)}`;
+      await writeFile(docPath, next, "utf8");
+      console.log(`cli docs: ${rel}: wrote ${commandCount(table())} commands from \`gimbal help\``);
     }
-    const next = `${markdown.slice(0, range.begin + BEGIN.length)}\n${table()}\n${markdown.slice(range.end)}`;
-    await writeFile(docPath, next, "utf8");
-    console.log(`cli docs: ${rel}: wrote ${commandCount(table())} commands from \`gimbal help\``);
+  } finally {
+    if (server !== null) {
+      server.kill();
+      await new Promise((resolve) => server.once("exit", resolve));
+    }
   }
 
   if (!check) return 0;
