@@ -44,7 +44,8 @@
  * lock state stays readable as text), alone and at 400% text in a 320px layout,
  * checks the targets bar's exact tick gap and that applying it meets the target,
  * loads a response matrix and solves a readout target through it (residual and
- * reachability, not an echoed coefficient), flips an axis (which must not move
+ * reachability, not an echoed coefficient), does the same from a
+ * `gimbal matrix --json` report and from a picked file, flips an axis (which must not move
  * the budget) and turns the dial (which must
  * name its rotation in the coverage line), and compares the sweep strip's
  * front, saturation and cliff with `gimbal
@@ -3149,6 +3150,42 @@ async function exportReport() {
     await setTarget("terse", 1);
     await clickAt("#apply-targets");
     await delay(200);
+
+    // 1f. A saved JSON file loads through the picker, not the text box. Reset
+    // left the panel in coefficient mode, so a handler that did nothing would
+    // leave it there. The File is built in the page; nothing is uploaded.
+    const beforePick = await devtools.evaluate(
+      "document.getElementById('target-report').dataset.mode",
+    );
+    if (beforePick !== "coefficient") {
+      problems.push(`the file-picker setup left the targets in mode \"${beforePick}\"`);
+    }
+    const pickedName = await devtools.evaluate(`(() => {
+      const input = document.getElementById('matrix-file');
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([${JSON.stringify(reportText)}], 'cockpit-matrix.json', { type: 'application/json' }));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return input.files[0].name;
+    })()`);
+    await delay(300);
+    const picked = await devtools.evaluate(`(() => ({
+      mode: document.getElementById('target-report').dataset.mode,
+      matrix: document.getElementById('matrix-report').textContent.trim(),
+      note: document.getElementById('note').textContent.trim(),
+    }))()`);
+    if (pickedName !== "cockpit-matrix.json") {
+      problems.push(`the picker reported \"${pickedName}\" as the file name`);
+    }
+    if (picked.mode !== "readout") {
+      problems.push(`a picked JSON file left the targets in mode \"${picked.mode}\"`);
+    }
+    if (!/gimbal matrix report supplied/.test(picked.matrix)) {
+      problems.push(`the picked file's matrix line reads \"${picked.matrix}\"`);
+    }
+    if (!picked.note.includes("cockpit-matrix.json")) {
+      problems.push(`the picked file's note reads \"${picked.note}\"`);
+    }
 
     const sweepState = () =>
       devtools.evaluate(`(() => {

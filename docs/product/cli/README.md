@@ -145,6 +145,55 @@ effective   4 degrees of freedom
 dead knobs  warm
 ```
 
+The same estimate is a JSON report the Cockpit loads as-is. The numbers are
+unrounded, which is what the panel recomputes κ, leakage and the dead knobs
+from:
+
+```console
+$ gimbal matrix examples/review-bot/observations.json --json
+{
+  "axes": [
+    "caution",
+    "terse",
+    "formal",
+    "warm"
+  ],
+  "m": [
+    [
+      1.0000000000000004,
+      0.33999999999999986,
+      0.05000000000000063,
+      -1.3877787807814457e-16
+    ],
+    [
+      0.20000000000000023,
+      0.7200000000000001,
+      0.18000000000000035,
+      -3.0357660829594124e-17
+    ],
+    [
+      5.689893001203927e-16,
+      0.09999999999999962,
+      0.9000000000000007,
+      0
+    ],
+    [
+      -1.951563910473908e-18,
+      7.282053872670709e-19,
+      -2.168404344971009e-19,
+      0.010000000000000002
+    ]
+  ],
+  "kappa": 119.8797212553118,
+  "leakage": 0.1702556135151187,
+  "deadKnobs": [
+    "warm"
+  ],
+  "unreachableTargets": [],
+  "effectiveRank": 4
+}
+```
+
 `solve` inverts M for a target readout and says whether the answer is reachable:
 
 ```console
@@ -266,6 +315,32 @@ instead.
 
 In another shell, `gimbal conformance --url http://127.0.0.1:8787` runs the same
 nine laws the in-process suite runs, over the wire, and exits 3 if any fails.
+
+The same server is what `interaction --url` measures. The docs check starts
+`gimbal serve` for this page, so the transcript below is replayed rather than
+pasted:
+
+<!-- replay: gsp-server 8787 -->
+
+```console
+$ gimbal interaction examples/review-bot/pack.json --url http://127.0.0.1:8787
+axes        caution, formal, hedging, terse, warm
+probe       server · http://127.0.0.1:8787 (activations from the server; gimbal ran no model)
+matrix      δ(p_i, p_j) = ||B(p_i + p_j) - B(p_i) - B(p_j) + B(0)||
+             caution   formal  hedging    terse     warm
+  caution      0.052    0.525    0.324    0.075    0.377
+  formal       0.525    0.397    0.192    0.699    0.521
+  hedging      0.324    0.192    0.682    0.075    1.007
+  terse        0.075    0.699    0.075    0.514    0.103
+  warm         0.377    0.521    1.007    0.103    0.083
+
+max defect  1.007
+symmetric   yes
+zero        yes
+order       not measured: the merges are for δ, not a comparison of declared orders
+note        activations returned by http://127.0.0.1:8787; gimbal ran no model
+RESULT      pass
+```
 `--tolerance <n>` declares the numeric slack (default `1e-9`) and the report
 prints it, so a pass never hides its tolerance. A real backend that rounds
 activations — bf16, or a serialization round-trip — fails the exact default and

@@ -848,6 +848,35 @@ h3 {
   margin-top: 0.5rem;
 }
 
+/* A file input owns its own button and filename text, so it gets its own row: at
+   400% text a shared row would either clip the name or widen the page. */
+.file-load {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+}
+
+.file-load input[type="file"] {
+  font: inherit;
+  font-size: 0.78rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  /* The browser's own file input is ~19px tall, under the 24px target size;
+     the height also gives the filename text room at 400%. */
+  min-height: 2.25rem;
+  color: var(--ink);
+}
+
+.file-load input[type="file"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .record-report {
   list-style: none;
   margin: 0.6rem 0 0;

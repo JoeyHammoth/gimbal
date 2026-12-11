@@ -145,7 +145,8 @@
           tick gap to the program. Load observations.json or the report from
           <code>gimbal matrix --json</code>, and the same fields become readout targets: the
           bar shows the solved controls, the residual and whether the target is reachable
-          inside the panel's ±2σ range.
+          inside the panel's ±2σ range. A saved file loads from disk; it is read in the
+          browser and never uploaded.
         </p>
         <div id="targets" class="targets"></div>
         <p id="target-report" class="target-report" data-mode="coefficient" data-differing="0" data-residual="0" aria-live="polite">target met · residual 0 ticks</p>
@@ -161,6 +162,15 @@
         <div class="drawer-actions">
           <button id="load-matrix" type="button" class="button ghost">load matrix</button>
           <button id="load-synthetic" type="button" class="button ghost">synthetic matrix</button>
+          <label class="file-load" for="matrix-file">
+            <span>load a saved JSON file</span>
+            <input
+              id="matrix-file"
+              type="file"
+              accept=".json,application/json"
+              aria-label="Load a saved observations or gimbal matrix JSON file"
+            />
+          </label>
         </div>
         <p id="matrix-report" class="hint">no response matrix loaded: coefficient targets only</p>
         <h3>Sweep strip</h3>

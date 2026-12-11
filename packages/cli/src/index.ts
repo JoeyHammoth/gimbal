@@ -27,6 +27,7 @@ import {
   emptySteerFile,
   enforceBudget,
   estimateResponse,
+  fail,
   gramReport,
   isGimbalError,
   orthogonalize,
@@ -1536,6 +1537,10 @@ async function commandInteraction(args: Args): Promise<number> {
     const needed = new Map<string, Program>();
     for (const program of [...programs, empty]) needed.set(programId(program), program);
     for (let i = 0; i < programs.length; i += 1) {
+      // δ(p_i, p_i) needs B(p_i ⊕ p_i), which is not B(p_i); without it the
+      // diagonal would silently read zero.
+      const doubled = addPrograms(programs[i]!, programs[i]!);
+      needed.set(programId(doubled), doubled);
       for (let j = i + 1; j < programs.length; j += 1) {
         // Both argument orders are asked for: the terms are the same, but the
         // reported `order` need not be, so the two ids can differ. δ is checked
@@ -1632,7 +1637,15 @@ async function commandInteraction(args: Args): Promise<number> {
       out("RESULT      fail");
       return EXIT.conformance;
     }
-    readout = (program) => supplied.get(programId(program)) ?? [];
+    // A missing readout is a broken probe, not a zero defect: say which program
+    // was never answered instead of letting the estimator print 0.000.
+    readout = (program) => {
+      const values = supplied.get(programId(program));
+      if (values === undefined) {
+        fail("GIMBAL_E_RESPONSE", `no readout was supplied for program ${programId(program)}`);
+      }
+      return values;
+    };
     if (runner !== undefined) {
       source = `runner · ${runner} (runner-supplied readouts; gimbal ran no model)`;
       note = "readouts supplied by the runner; gimbal ran no model";

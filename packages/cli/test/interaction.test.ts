@@ -75,6 +75,7 @@ test("interaction --runner measures the runner's readouts and labels their sourc
       source?: string;
       probe?: string;
       maxDefect?: number;
+      matrix?: number[][];
       symmetric?: boolean;
       zeroOnEmpty?: boolean;
       order?: { measured?: boolean };
@@ -84,8 +85,10 @@ test("interaction --runner measures the runner's readouts and labels their sourc
     assert.match(report.probe ?? "", /runner-supplied readouts/);
     assert.match(report.note ?? "", /gimbal ran no model/);
     // The runner's quadratic readout makes δ non-zero, so a matrix of zeros
-    // would mean the readouts never reached the estimator.
+    // would mean the readouts never reached the estimator. The diagonal is
+    // B(2p), not B(p): it must be measured rather than left at zero.
     assert.ok((report.maxDefect ?? 0) > 0);
+    assert.ok((report.matrix ?? []).every((row, index) => (row[index] ?? 0) > 0));
     assert.equal(report.symmetric, true);
     assert.equal(report.zeroOnEmpty, true);
     // G5 needs a readout for p ⊕ q; this runner answered for the probe programs
@@ -208,6 +211,7 @@ test("interaction --url measures G4 over a GSP server and labels the source", as
       probe?: string;
       note?: string;
       maxDefect?: number;
+      matrix?: number[][];
       symmetric?: boolean;
       zeroOnEmpty?: boolean;
       order?: { measured?: boolean };
@@ -217,12 +221,14 @@ test("interaction --url measures G4 over a GSP server and labels the source", as
     assert.match(report.note ?? "", /gimbal ran no model/);
     assert.equal(report.symmetric, true);
     assert.equal(report.zeroOnEmpty, true);
-    // The reference server runs the same exact core, so its defect is the exact
-    // number the synthetic run reports: this checks the transport, not a model.
+    // The reference server runs the same exact core, so the whole map is the
+    // synthetic one: this checks the transport, not a model. A missing self-merge
+    // would leave the diagonal at zero and fail this comparison.
     const synthetic = run(["interaction", pack, "--json"]);
     assert.equal(synthetic.status, 0, synthetic.stderr);
-    const same = JSON.parse(synthetic.stdout) as { maxDefect?: number };
+    const same = JSON.parse(synthetic.stdout) as { maxDefect?: number; matrix?: number[][] };
     assert.ok(Math.abs((report.maxDefect ?? 0) - (same.maxDefect ?? 0)) < 1e-12);
+    assert.deepEqual(report.matrix, same.matrix);
     assert.deepEqual(report.order, { measured: false });
 
     // A runner and a server are alternatives, not a combination.
