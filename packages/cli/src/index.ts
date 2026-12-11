@@ -50,6 +50,8 @@ import {
   GSP_PROTOCOL,
   unit,
   type ConformanceServer,
+  type ConformanceRequest,
+  type ConformanceResponse,
   type Vec,
   axisPackFromSource,
   parseAxisSourceJson,
@@ -232,7 +234,7 @@ COMMANDS
   compare <a> <b> [<c>…]           Compare compiled programs by exact ticks
         [--json]
   interaction <pack.json>         G4 interaction map and G5 order defect
-        [--runner "cmd"] [--timeout 10000] [--json]
+        [--runner "cmd"] [--url <gsp-server>] [--timeout 10000] [--json]
   serve                           Run the model-free GSP reference server
         [--port 8787] [--break bug-id]
   conformance --url <url>         Run the GSP suite against an HTTP server
@@ -1486,6 +1488,10 @@ async function commandInteraction(args: Args): Promise<number> {
   validatePack(pack);
   const hash = packHash(pack);
   const runner = flag(args, "runner");
+  const url = flag(args, "url");
+  if (runner !== undefined && url !== undefined) {
+    throw new UsageError("interaction takes --runner or --url, not both");
+  }
 
   // The default probe is synthetic and says so: one activation per axis, scaled
   // so a clamp at ±1σ actually fires. `--runner` replaces it with readouts the
@@ -1521,12 +1527,12 @@ async function commandInteraction(args: Args): Promise<number> {
   let readout = syntheticReadout;
   let source = "synthetic · sum of σ-scaled axis directions (no model was run)";
   let note = "exact core over a synthetic probe; no model was run";
-  if (runner !== undefined) {
-    const timeoutMs = Math.max(1, numberFlag(args, "timeout", 60_000));
+  if (runner !== undefined || url !== undefined) {
     const empty = emptyProgram(hash);
-    // δ needs B(p ⊕ q) as well as B(p) and B(q), so the runner is asked for
-    // every pairwise merge too. A merge is one program whichever order it was
-    // built in, so G5 is reported as not measured rather than as a zero.
+    // δ needs B(p ⊕ q) as well as B(p) and B(q), so the runner or server is
+    // asked for every pairwise merge too. A merge is one program whichever
+    // order it was built in, so G5 is reported as not measured rather than as
+    // a zero.
     const needed = new Map<string, Program>();
     for (const program of [...programs, empty]) needed.set(programId(program), program);
     for (let i = 0; i < programs.length; i += 1) {
@@ -1544,39 +1550,81 @@ async function commandInteraction(args: Args): Promise<number> {
     }
     const supplied = new Map<string, number[]>();
     const problems: string[] = [];
-    for (const program of needed.values()) {
+    const labelOf = (program: Program): string => {
       const probeAxis = programs.find(
         (entry) => programId(entry) === programId(program),
       )?.order[0];
-      const label =
-        probeAxis ?? (program.terms.length === 0 ? "empty" : `merge ${programId(program).slice(0, 8)}`);
-      const outcome = await runBenchCell(
-        runner,
-        { kind: "interaction", pack: JSON.parse(packToJson(pack)), position, program },
-        timeoutMs,
+      return (
+        probeAxis ??
+        (program.terms.length === 0 ? "empty" : `merge ${programId(program).slice(0, 8)}`)
       );
-      if (!outcome.ok || outcome.record === undefined) {
-        problems.push(`${label}: ${outcome.problem ?? "no Run Record"}`);
-        continue;
+    };
+    if (runner !== undefined) {
+      const timeoutMs = Math.max(1, numberFlag(args, "timeout", 60_000));
+      for (const program of needed.values()) {
+        const label = labelOf(program);
+        const outcome = await runBenchCell(
+          runner,
+          { kind: "interaction", pack: JSON.parse(packToJson(pack)), position, program },
+          timeoutMs,
+        );
+        if (!outcome.ok || outcome.record === undefined) {
+          problems.push(`${label}: ${outcome.problem ?? "no Run Record"}`);
+          continue;
+        }
+        const record = outcome.record;
+        // A record for another program or pack is not a readout for this probe.
+        if (record.programId !== programId(program)) {
+          problems.push(
+            `${label}: record is for program ${record.programId.slice(0, 12)}…, not ${programId(program).slice(0, 12)}…`,
+          );
+        } else if (record.packHash !== program.pack) {
+          problems.push(
+            `${label}: record names pack ${record.packHash.slice(0, 12)}…, not ${program.pack.slice(0, 12)}…`,
+          );
+        } else if (record.readouts.length !== pack.axes.length) {
+          problems.push(
+            `${label}: record has ${record.readouts.length} readouts, not ${pack.axes.length}`,
+          );
+        } else if (record.readouts.some((value) => !Number.isFinite(value))) {
+          problems.push(`${label}: record readouts are not all finite numbers`);
+        } else {
+          supplied.set(programId(program), [...record.readouts]);
+        }
       }
-      const record = outcome.record;
-      // A record for another program or pack is not a readout for this probe.
-      if (record.programId !== programId(program)) {
-        problems.push(
-          `${label}: record is for program ${record.programId.slice(0, 12)}…, not ${programId(program).slice(0, 12)}…`,
-        );
-      } else if (record.packHash !== program.pack) {
-        problems.push(
-          `${label}: record names pack ${record.packHash.slice(0, 12)}…, not ${program.pack.slice(0, 12)}…`,
-        );
-      } else if (record.readouts.length !== pack.axes.length) {
-        problems.push(
-          `${label}: record has ${record.readouts.length} readouts, not ${pack.axes.length}`,
-        );
-      } else if (record.readouts.some((value) => !Number.isFinite(value))) {
-        problems.push(`${label}: record readouts are not all finite numbers`);
-      } else {
-        supplied.set(programId(program), [...record.readouts]);
+    } else {
+      const base = trimSlashes(url!);
+      const timeoutMs = Math.max(1, numberFlag(args, "timeout", 10_000));
+      for (const program of needed.values()) {
+        const label = labelOf(program);
+        let response: ConformanceResponse;
+        try {
+          response = await postGspApply(base, timeoutMs, {
+            program,
+            pack,
+            activation: probe,
+            position,
+            meanNorm: 1,
+          });
+        } catch (error) {
+          problems.push(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+          continue;
+        }
+        // An answer for another program is not a readout for this probe; the
+        // conformance suite makes the same check for the same reason.
+        if (response.programId !== programId(program)) {
+          problems.push(
+            `${label}: server answered for program ${response.programId.slice(0, 12)}…, not ${programId(program).slice(0, 12)}…`,
+          );
+        } else if (response.activation.length !== dimension) {
+          problems.push(
+            `${label}: server returned ${response.activation.length} activations, not ${dimension}`,
+          );
+        } else if (Array.from(response.activation).some((value) => !Number.isFinite(value))) {
+          problems.push(`${label}: server activations are not all finite numbers`);
+        } else {
+          supplied.set(programId(program), Array.from(response.activation));
+        }
       }
     }
     if (problems.length > 0) {
@@ -1585,15 +1633,21 @@ async function commandInteraction(args: Args): Promise<number> {
       return EXIT.conformance;
     }
     readout = (program) => supplied.get(programId(program)) ?? [];
-    source = `runner · ${runner} (runner-supplied readouts; gimbal ran no model)`;
-    note = "readouts supplied by the runner; gimbal ran no model";
+    if (runner !== undefined) {
+      source = `runner · ${runner} (runner-supplied readouts; gimbal ran no model)`;
+      note = "readouts supplied by the runner; gimbal ran no model";
+    } else {
+      const base = trimSlashes(url!);
+      source = `server · ${base} (activations from the server; gimbal ran no model)`;
+      note = `activations returned by ${base}; gimbal ran no model`;
+    }
   }
 
   const map = interactionMap(readout, programs);
-  // The order defect needs a readout for `p ⊕ q`. A runner answered for the
-  // probe programs and the empty program only, so G5 is not measured in this
-  // mode rather than assumed to be zero.
-  const order = runner === undefined ? orderTest(readout, programs) : null;
+  // G5 compares two declared orders. The runner and server modes are asked for
+  // the merges δ needs, not for a pair of orders as a separate measurement, so
+  // G5 is reported as not measured rather than assumed to be zero.
+  const order = runner === undefined && url === undefined ? orderTest(readout, programs) : null;
   const axes = pack.axes.map((axis) => axis.id);
   const laws =
     order === null
@@ -1606,7 +1660,8 @@ async function commandInteraction(args: Args): Promise<number> {
         {
           pack: pack.id,
           axes,
-          source: runner === undefined ? "synthetic" : "runner",
+          source:
+            runner !== undefined ? "runner" : url !== undefined ? "server" : "synthetic",
           probe: source,
           matrix: map.matrix.map((row) => [...row]),
           maxDefect: map.maxDefect,
@@ -1643,7 +1698,7 @@ async function commandInteraction(args: Args): Promise<number> {
   out(`zero        ${map.zeroOnEmpty ? "yes" : "NO (δ(p, 0) must be 0)"}`);
   out(
     order === null
-      ? "order       not measured: the runner supplied readouts for the probe programs only"
+      ? "order       not measured: the merges are for δ, not a comparison of declared orders"
       : `order       max commutator ${fixed(order.maxCommutator, 3)} (same-site programs commute exactly)`,
   );
   out(`note        ${note}`);
@@ -1750,15 +1805,60 @@ async function commandServe(args: Args): Promise<number> {
   });
 }
 
+/**
+ * Strip trailing slashes one at a time: a regex over a long run of them is
+ * quadratic, and the URL comes from the caller.
+ */
+function trimSlashes(raw: string): string {
+  let base = raw;
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  return base;
+}
+
+/**
+ * One GSP `apply` over the wire.
+ *
+ * Both the conformance client and `interaction --url` go through this, so a
+ * transport problem reads the same in either command. The core codec decodes
+ * the answer and refuses a malformed document instead of coercing it.
+ */
+async function postGspApply(
+  base: string,
+  timeout: number,
+  request: ConformanceRequest,
+): Promise<ConformanceResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${base}/gsp/v0/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(encodeGspRequest(request)),
+      signal: AbortSignal.timeout(timeout),
+    });
+  } catch (error) {
+    throw new Error(
+      `request to ${base} failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} from ${base}: ${body.slice(0, 200)}`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    throw new Error(`${base} answered with something that is not JSON`);
+  }
+  return decodeGspResponse(parsed);
+}
+
 async function commandConformance(args: Args): Promise<number> {
   const raw = flag(args, "url");
   if (raw === undefined) {
     throw new UsageError("conformance needs --url http://host:port (start one with `gimbal serve`)");
   }
-  // Strip trailing slashes one at a time: a regex over a long run of them is
-  // quadratic, and the URL comes from the caller.
-  let base = raw;
-  while (base.endsWith("/")) base = base.slice(0, -1);
+  const base = trimSlashes(raw);
   const timeout = numberFlag(args, "timeout", 10000);
   const tolerance = numberFlag(args, "tolerance", 1e-9);
   if (!Number.isFinite(tolerance) || tolerance <= 0) {
@@ -1766,32 +1866,7 @@ async function commandConformance(args: Args): Promise<number> {
   }
   const server: ConformanceServer = {
     id: base,
-    async apply(request) {
-      let response: Response;
-      try {
-        response = await fetch(`${base}/gsp/v0/apply`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(encodeGspRequest(request)),
-          signal: AbortSignal.timeout(timeout),
-        });
-      } catch (error) {
-        throw new Error(
-          `request to ${base} failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-      const body = await response.text();
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status} from ${base}: ${body.slice(0, 200)}`);
-      }
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(body);
-      } catch {
-        throw new Error(`${base} answered with something that is not JSON`);
-      }
-      return decodeGspResponse(parsed);
-    },
+    apply: (request) => postGspApply(base, timeout, request),
   };
 
   let health: { protocol?: string; model?: string } | null = null;

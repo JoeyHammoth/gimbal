@@ -142,9 +142,10 @@
         <h3>Targets</h3>
         <p class="hint">
           Without a response matrix the fields are coefficients: the bar measures the exact
-          tick gap to the program. Paste observations.json and load it, and the same fields
-          become readout targets: the bar shows the solved controls, the residual and
-          whether the target is reachable inside the panel's ±2σ range.
+          tick gap to the program. Load observations.json or the report from
+          <code>gimbal matrix --json</code>, and the same fields become readout targets: the
+          bar shows the solved controls, the residual and whether the target is reachable
+          inside the panel's ±2σ range.
         </p>
         <div id="targets" class="targets"></div>
         <p id="target-report" class="target-report" data-mode="coefficient" data-differing="0" data-residual="0" aria-live="polite">target met · residual 0 ticks</p>
@@ -154,8 +155,8 @@
           class="record"
           rows="3"
           spellcheck="false"
-          aria-label="Response-matrix observations JSON"
-          placeholder='{"axes": ["terse", …], "samples": [{"controls": [1, 0, …], "readouts": [1, 0, …]}]}'
+          aria-label="Response-matrix observations or gimbal matrix report JSON"
+          placeholder='{"axes": ["terse", …], "samples": […]}, or the report {"axes": […], "m": [[…]]} from gimbal matrix --json'
         ></textarea>
         <div class="drawer-actions">
           <button id="load-matrix" type="button" class="button ghost">load matrix</button>

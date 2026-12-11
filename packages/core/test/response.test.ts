@@ -6,6 +6,7 @@ import {
   doseResponse,
   estimateResponse,
   matrixScale,
+  responseFromMatrix,
   solveTargets,
 } from "../src/response.js";
 import { isGimbalError } from "../src/errors.js";
@@ -148,6 +149,46 @@ test("an empty response estimate is refused", () => {
     assert.equal(error.code, "GIMBAL_E_RESPONSE");
   }
   assert.throws(() => estimateResponse([{ controls: [1], readouts: [1, 2] }]), /one control/);
+});
+
+test("a response matrix report rebuilds the same summary from M alone", () => {
+  const m = [
+    [1, 0.2],
+    [0.1, 1],
+  ];
+  const response = estimateResponse(
+    samplesFrom(m, [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ]),
+  );
+  const rebuilt = responseFromMatrix(response.m.map((row) => Array.from(row)));
+  assert.ok(Math.abs(rebuilt.kappa - response.kappa) < 1e-12);
+  assert.ok(Math.abs(rebuilt.leakage - response.leakage) < 1e-12);
+  assert.deepEqual(rebuilt.deadKnobs, response.deadKnobs);
+  assert.deepEqual(rebuilt.unreachableTargets, response.unreachableTargets);
+  assert.equal(rebuilt.effectiveRank, response.effectiveRank);
+
+  // The summary is recomputed from the numbers: a dead knob in M is a dead knob
+  // in the report, whatever a pasted label says.
+  const dead = responseFromMatrix([
+    [1, 0],
+    [0, 0.01],
+  ]);
+  assert.deepEqual(dead.deadKnobs, [1]);
+});
+
+test("a matrix report that is not square or not finite is refused", () => {
+  for (const bad of [[[1, 0]], [[1, Number.NaN]], [[1], [0, 1]]]) {
+    try {
+      responseFromMatrix(bad);
+      assert.fail("expected a coded error");
+    } catch (error) {
+      assert.ok(isGimbalError(error));
+      assert.equal(error.code, "GIMBAL_E_RESPONSE");
+    }
+  }
 });
 
 test("matrixScale is the median diagonal effect", () => {

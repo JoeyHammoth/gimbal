@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -113,4 +115,149 @@ test("the default interaction probe is still the exact core, not the runner", ()
   const report = JSON.parse(result.stdout) as { source?: string; probe?: string };
   assert.equal(report.source, "synthetic");
   assert.match(report.probe ?? "", /no model was run/);
+});
+
+interface GspTestServer {
+  readonly url: string;
+  close(): Promise<void>;
+}
+
+/**
+ * A real HTTP server over the GSP codec, not a mock of the client. `reference`
+ * answers from the exact core; `broken` adds a shift that grows with the term
+ * count so a merge is not the sum of its parts; `wrong-program` names another
+ * program in every answer.
+ */
+async function gspServer(
+  mode: "reference" | "broken" | "wrong-program",
+): Promise<GspTestServer> {
+  const core = await import(
+    pathToFileURL(path.join(root, "packages", "core", "dist", "src", "index.js")).href
+  );
+  const reference = core.createReferenceServer();
+  const server = createServer(async (request, response) => {
+    if (request.method !== "POST" || request.url !== "/gsp/v0/apply") {
+      response.statusCode = 404;
+      response.end(JSON.stringify({ error: "no route" }));
+      return;
+    }
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk as Buffer);
+      const decoded = core.decodeGspRequest(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      const answer = await reference.apply(decoded);
+      const result =
+        mode === "broken"
+          ? (() => {
+              // The answer depends on the declared order, so `p ⊕ q` and `q ⊕ p`
+              // differ and δ's symmetry law must fail. The reference server is
+              // deterministic and order-independent, so this is the bug.
+              const order = decoded.program.order as readonly string[];
+              const last = order[order.length - 1];
+              const rank =
+                last === undefined
+                  ? 0
+                  : decoded.pack.axes.findIndex((axis: { id: string }) => axis.id === last);
+              return {
+                ...answer,
+                activation: answer.activation.map(
+                  (value: number) => value + 0.001 * Math.max(0, rank),
+                ),
+              };
+            })()
+          : mode === "wrong-program"
+            ? { ...answer, programId: "0".repeat(64) }
+            : answer;
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify(core.encodeGspResponse(result)));
+    } catch (error) {
+      // A refusal, not a hang: a test server bug must fail the test quickly.
+      response.statusCode = 500;
+      response.end(JSON.stringify({ error: String(error) }));
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+/** `spawnSync` would block the in-process server, so the CLI runs asynchronously. */
+function runAsync(
+  argv: readonly string[],
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [cli, ...argv], { cwd: root });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+test("interaction --url measures G4 over a GSP server and labels the source", async () => {
+  const server = await gspServer("reference");
+  try {
+    const result = await runAsync(["interaction", pack, "--url", server.url, "--json"]);
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout) as {
+      source?: string;
+      probe?: string;
+      note?: string;
+      maxDefect?: number;
+      symmetric?: boolean;
+      zeroOnEmpty?: boolean;
+      order?: { measured?: boolean };
+    };
+    assert.equal(report.source, "server");
+    assert.match(report.probe ?? "", /activations from the server/);
+    assert.match(report.note ?? "", /gimbal ran no model/);
+    assert.equal(report.symmetric, true);
+    assert.equal(report.zeroOnEmpty, true);
+    // The reference server runs the same exact core, so its defect is the exact
+    // number the synthetic run reports: this checks the transport, not a model.
+    const synthetic = run(["interaction", pack, "--json"]);
+    assert.equal(synthetic.status, 0, synthetic.stderr);
+    const same = JSON.parse(synthetic.stdout) as { maxDefect?: number };
+    assert.ok(Math.abs((report.maxDefect ?? 0) - (same.maxDefect ?? 0)) < 1e-12);
+    assert.deepEqual(report.order, { measured: false });
+
+    // A runner and a server are alternatives, not a combination.
+    const both = run(["interaction", pack, "--runner", "node nope.mjs", "--url", server.url]);
+    assert.equal(both.status, 2);
+    assert.match(both.stderr, /not both/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("interaction --url fails on an order-dependent server and refuses another program", async () => {
+  const broken = await gspServer("broken");
+  try {
+    const result = await runAsync(["interaction", pack, "--url", broken.url, "--json"]);
+    assert.equal(result.status, 3, result.stderr);
+    const report = JSON.parse(result.stdout) as {
+      symmetric?: boolean;
+      laws?: boolean;
+      matrix?: number[][];
+    };
+    assert.equal(report.symmetric, false);
+    assert.equal(report.laws, false);
+    assert.notEqual(report.matrix?.[0]?.[1], report.matrix?.[1]?.[0]);
+  } finally {
+    await broken.close();
+  }
+
+  const wrong = await gspServer("wrong-program");
+  try {
+    const result = await runAsync(["interaction", pack, "--url", wrong.url]);
+    assert.equal(result.status, 3, result.stderr);
+    assert.match(result.stdout, /server answered for program/);
+    assert.match(result.stdout, /RESULT\s+fail/);
+  } finally {
+    await wrong.close();
+  }
 });

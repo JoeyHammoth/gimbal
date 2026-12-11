@@ -72,7 +72,7 @@ fails on a stale table and on any console example below whose output differs.
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
 | `compare <a> <b> [<c>…]` | Compare compiled programs by exact ticks | `[--json]` |
-| `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--runner "cmd"] [--timeout 10000] [--json]` |
+| `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--runner "cmd"] [--url <gsp-server>] [--timeout 10000] [--json]` |
 | `serve` | Run the model-free GSP reference server | `[--port 8787] [--break bug-id]` |
 | `conformance --url <url>` | Run the GSP suite against an HTTP server | `[--tolerance 1e-9] [--timeout 10000] [--json]` |
 | `key inspect <key.pem>` | Print a public key's type and fingerprint |  |
@@ -220,8 +220,8 @@ program on stdin as JSON (`{kind: "interaction", pack, position, program}`) and
 writes one Run Record on stdout; its readouts are what the estimator sees. The
 matrix is therefore a measurement by the runner, and the command says so. A
 record naming another program or pack is refused by name. G5 is reported as not
-measured in this mode, because the runner is asked for the probe programs and
-their pair merges, not for both declaration orders.
+measured in this mode: the merges are there for δ, and comparing two declared
+orders is a separate measurement the command does not claim.
 
 ```text
 $ gimbal interaction examples/review-bot/pack.json --runner "node runner.mjs"
@@ -229,12 +229,21 @@ probe       runner · node runner.mjs (runner-supplied readouts; gimbal ran no m
 max defect  1.007
 symmetric   yes
 zero        yes
-order       not measured: the runner supplied readouts for the probe programs only
+order       not measured: the merges are for δ, not a comparison of declared orders
 note        readouts supplied by the runner; gimbal ran no model
 ```
 
 No model has supplied readouts to this command yet; a runner that does is the
 next step, and its numbers would be measurements of that backend.
+
+`--url <base>` measures the same laws against a GSP v0 server over HTTP. It
+posts each probe program and each pairwise merge to `/gsp/v0/apply` with the
+panel's synthetic probe activation, reads δ from the activations the server
+returns, and refuses an answer that names another program, has the wrong width,
+or is not finite. `gimbal serve` is the model-free reference; a real steering
+server needs no runner script, only the route. The readouts are the server's,
+so the output names the URL and says gimbal ran no model. `--runner` and
+`--url` are alternatives, not a combination.
 
 ## A model-free GSP reference server
 
