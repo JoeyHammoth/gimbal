@@ -315,6 +315,17 @@ instead.
 
 In another shell, `gimbal conformance --url http://127.0.0.1:8787` runs the same
 nine laws the in-process suite runs, over the wire, and exits 3 if any fails.
+The docs check starts the server for this page, so the transcript is replayed:
+
+```console
+$ gimbal conformance --url http://127.0.0.1:8787
+server      http://127.0.0.1:8787
+protocol    gsp/0 · gsp/0 · none (deterministic core; no model is run)
+tolerance   1e-9
+checks      9 of 9 passed
+RESULT      pass
+note        the suite checks the wire and the laws; it runs no model
+```
 
 The same server is what `interaction --url` measures. The docs check starts
 `gimbal serve` for this page, so the transcript below is replayed rather than

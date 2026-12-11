@@ -3187,6 +3187,70 @@ async function exportReport() {
       problems.push(`the picked file's note reads \"${picked.note}\"`);
     }
 
+    // 1g. Reset to coefficient mode again, then drop a file on the box: a drop
+    // takes the same loader path as a pick. Observations here prove the drop
+    // reads the dropped file rather than re-reading the report still on screen.
+    await clickAt("#load-repo");
+    await delay(200);
+    await setTarget("terse", 1);
+    await clickAt("#apply-targets");
+    await delay(200);
+    const droppedMode = await devtools.evaluate(`(() => {
+      const box = document.getElementById('observations');
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([${JSON.stringify(JSON.stringify(observations))}], 'dropped-observations.json', { type: 'application/json' }));
+      box.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      return document.getElementById('target-report').dataset.mode;
+    })()`);
+    await delay(300);
+    const droppedState = await devtools.evaluate(`(() => ({
+      mode: document.getElementById('target-report').dataset.mode,
+      matrix: document.getElementById('matrix-report').textContent.trim(),
+      note: document.getElementById('note').textContent.trim(),
+    }))()`);
+    if (droppedMode !== "coefficient") {
+      problems.push(`the drop setup left the targets in mode \"${droppedMode}\"`);
+    }
+    if (droppedState.mode !== "readout") {
+      problems.push(`a dropped JSON file left the targets in mode \"${droppedState.mode}\"`);
+    }
+    if (!/observations supplied/.test(droppedState.matrix)) {
+      problems.push(`the dropped file's matrix line reads \"${droppedState.matrix}\"`);
+    }
+    if (!droppedState.note.includes("dropped-observations.json")) {
+      problems.push(`the dropped file's note reads \"${droppedState.note}\"`);
+    }
+
+    // 1h. A report for another pack's axes is refused, not permuted. The picker
+    // carries this case so the refusal path is the one a reader gets from disk.
+    const wrongReport = JSON.stringify(
+      { ...JSON.parse(reportText), axes: [...observations.axes].reverse() },
+      null,
+      2,
+    );
+    await devtools.evaluate(`(() => {
+      const input = document.getElementById('matrix-file');
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([${JSON.stringify(wrongReport)}], 'another-pack.json', { type: 'application/json' }));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await delay(300);
+    const refusedFile = await devtools.evaluate(`(() => ({
+      mode: document.getElementById('target-report').dataset.mode,
+      matrix: document.getElementById('matrix-report').textContent.trim(),
+      note: document.getElementById('note').textContent.trim(),
+    }))()`);
+    if (refusedFile.mode !== "refused") {
+      problems.push(`a file for other axes left the targets in mode \"${refusedFile.mode}\"`);
+    }
+    if (!/matrix refused/.test(refusedFile.matrix) || !/this pack's axes are/.test(refusedFile.matrix)) {
+      problems.push(`the refused file's matrix line reads \"${refusedFile.matrix}\"`);
+    }
+    if (!refusedFile.note.includes("another-pack.json")) {
+      problems.push(`the refused file's note reads \"${refusedFile.note}\"`);
+    }
+
     const sweepState = () =>
       devtools.evaluate(`(() => {
         const report = document.getElementById('sweep-report');

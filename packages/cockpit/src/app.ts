@@ -396,7 +396,7 @@ function renderTargets(program: Program): void {
     elements.targetReport.dataset.mode = "refused";
     elements.targetReport.dataset.differing = "0";
     elements.targetReport.dataset.residual = "0";
-    elements.matrixReport.textContent = `observations refused: ${state.matrixProblem}`;
+    elements.matrixReport.textContent = `matrix refused: ${state.matrixProblem}`;
     return;
   }
   if (state.matrix !== null) {
@@ -778,11 +778,9 @@ function bindControls(): void {
     elements.note.textContent = "synthetic observations loaded: exact core, no model was run";
   });
 
-  // A saved `gimbal matrix --json` report loads with one click. The browser
-  // reads the file; nothing is uploaded and the panel stays static.
-  elements.matrixFile.addEventListener("change", () => {
-    const file = elements.matrixFile.files?.[0];
-    if (file === undefined) return;
+  // A saved `gimbal matrix --json` report loads with one click or a drop. The
+  // browser reads the file; nothing is uploaded and the panel stays static.
+  const loadMatrixFile = (file: File): void => {
     void file.text().then((text) => {
       elements.observations.value = text;
       const ok = loadMatrixText(text);
@@ -792,6 +790,22 @@ function bindControls(): void {
       // Picking the same file again must fire another change event.
       elements.matrixFile.value = "";
     });
+  };
+
+  elements.matrixFile.addEventListener("change", () => {
+    const file = elements.matrixFile.files?.[0];
+    if (file !== undefined) loadMatrixFile(file);
+  });
+
+  // A drop takes the same path as a pick. Without preventDefault on dragover,
+  // the browser would open the file instead of letting the panel read it.
+  elements.observations.addEventListener("dragover", (event) => {
+    event.preventDefault();
+  });
+  elements.observations.addEventListener("drop", (event) => {
+    event.preventDefault();
+    const file = event.dataTransfer?.files?.[0];
+    if (file !== undefined) loadMatrixFile(file);
   });
 
   element<HTMLButtonElement>("apply-targets").addEventListener("click", () => {
