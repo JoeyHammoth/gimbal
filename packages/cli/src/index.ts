@@ -1287,10 +1287,26 @@ interface BenchGspCell {
   readonly budgetCap: number;
 }
 
+/**
+ * One axis's readouts across the answered cells. Each cell is its own program,
+ * so this describes the transport, not an effect: it is not a measurement of a
+ * model.
+ */
+interface BenchGspAxisSummary {
+  readonly axis: string;
+  readonly min: number;
+  readonly max: number;
+  readonly mean: number;
+}
+
 interface BenchGspReport {
   readonly server: string;
+  readonly axes: readonly string[];
+  readonly planned: number;
   readonly answered: number;
+  readonly complete: boolean;
   readonly cells: readonly BenchGspCell[];
+  readonly summary: readonly BenchGspAxisSummary[];
   readonly failures: readonly string[];
 }
 
@@ -1490,10 +1506,31 @@ async function commandBench(args: Args): Promise<number> {
     }
     if (gspUrl !== undefined) {
       const server = trimSlashes(gspUrl);
+      const axes = pack.axes.map((axis) => axis.id);
+      // A readout is per axis; the summary says where each axis moved across
+      // the cells that answered. It is a range over different programs, so it
+      // describes the transport, not a behavioural effect.
+      const summary = axes.map((axis, index): BenchGspAxisSummary => {
+        const values = gspCells.map((cell) => cell.readouts[index] ?? 0);
+        return {
+          axis,
+          min: values.length === 0 ? 0 : Math.min(...values),
+          max: values.length === 0 ? 0 : Math.max(...values),
+          mean: values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length,
+        };
+      });
+      // One definition of complete, used by the printed report, the file and
+      // the exit status: a grid with a cell that did not answer is not finished,
+      // whatever the report is read from.
+      const complete = gspCells.length === plan.counts.cells && failures.length === 0;
       const report: BenchGspReport = {
         server,
+        axes,
+        planned: plan.counts.cells,
         answered: gspCells.length,
+        complete,
         cells: gspCells,
+        summary,
         failures,
       };
       gsp = report;
@@ -1504,6 +1541,11 @@ async function commandBench(args: Args): Promise<number> {
             format: "gimbal-gsp-readouts/1",
             server,
             note: "readouts the server returned for each cell's program: not Run Records, and gimbal ran no model",
+            axes,
+            planned: plan.counts.cells,
+            answered: gspCells.length,
+            complete,
+            summary,
             cells: gspCells,
             failures,
           },
@@ -1577,6 +1619,20 @@ async function commandBench(args: Args): Promise<number> {
           ? "note        a reference runner produces these records; no model is run"
           : "note        the server returned readouts for each program; these are not Run Records, and no model was run",
       );
+      if (gsp !== null) {
+        out("");
+        out(`readouts    ${gsp.answered} of ${gsp.planned} cells answered`);
+        if (gsp.answered > 0) {
+          // A range across different programs is a transport summary; it is not
+          // an effect size and the header says so.
+          out("axis         min       max      mean   (across the answered cells; each is its own program)");
+          for (const entry of gsp.summary) {
+            out(
+              `${entry.axis.padEnd(10)} ${fixed(entry.min).padStart(9)} ${fixed(entry.max).padStart(9)} ${fixed(entry.mean).padStart(9)}`,
+            );
+          }
+        }
+      }
     }
     if (coverage !== null) {
       out("");
@@ -1584,6 +1640,7 @@ async function commandBench(args: Args): Promise<number> {
     }
   }
   if (failures.length > 0) return EXIT.conformance;
+  if (gsp !== null && !gsp.complete) return EXIT.conformance;
   return coverage !== null && !coverage.complete ? EXIT.conformance : EXIT.ok;
 }
 

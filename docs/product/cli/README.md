@@ -615,12 +615,49 @@ run. A real bench needs a runner that talks to a model; the seam is the same.
 `--execute --url <gsp-server>` runs the same grid over the GSP transport instead:
 each cell's program is applied by the server to the zero activation, and the
 answer is written to `gsp-readouts.json` as one readout per axis, with the
-clamps and budget the server reported. A cell the server refuses, or answers for
-a program other than the cell's, fails and the command exits 3. These are
-**readouts, not Run Records**: a GSP response carries no generation, model
-revision or timings, so nothing here is offered as an auditable run and no model
-is run. The zero activation makes each answer the program's steering vector, a
-transport check over the whole grid rather than a behavioural measurement.
+clamps and budget the server reported. The report names its axes, carries
+`planned`, `answered` and `complete`, and adds one `summary` row per axis (min,
+max and mean across the cells that answered). A cell the server refuses, or
+answers for a program other than the cell's, fails, and a grid that is not fully
+answered is `complete: false` and exits 3 — a missing cell is never read as a
+finished run. These are **readouts, not Run Records**: a GSP response carries no
+generation, model revision or timings, so nothing here is offered as an
+auditable run and no model is run. The zero activation makes each answer the
+program's steering vector, a transport check over the whole grid rather than a
+behavioural measurement; the summary's range spans different programs, so it
+describes the transport, not an effect.
+
+The transcript below is replayed by the docs check against the reference server
+this page starts, so the grid is executed rather than pasted:
+
+```console
+$ gimbal bench research/bench/gsp.yaml --execute --url http://127.0.0.1:8787 --pack examples/review-bot/pack.json --out /tmp/gimbal-bench-gsp-docs
+cell        sigma_gs/seed 7/-1σ/L14 → readouts from http://127.0.0.1:8787
+cell        sigma_gs/seed 7/1σ/L14 → readouts from http://127.0.0.1:8787
+wrote       /tmp/gimbal-bench-gsp-docs/gsp-readouts.json
+bench       gsp-001
+backend     prompt
+pack        sha256:dcbb729c6863…
+cells       2 (1 models × 1 conditions × 1 seeds × 2 coefficients × 1 layers)
+metrics     fluency
+note        plan only; no model was run
+
+executed    2 of 2 cells
+note        the server returned readouts for each program; these are not Run Records, and no model was run
+
+readouts    2 of 2 cells answered
+axis         min       max      mean   (across the answered cells; each is its own program)
+caution       -0.038     0.038     0.000
+formal        -0.364     0.364     0.000
+hedging       -0.036     0.036     0.000
+terse         -1.080     1.080     0.000
+warm          -0.061     0.061     0.000
+```
+
+`terse` spans ±1.08 because it is the axis the grid pushes: the remaining axes
+only pick up the pack's own overlap with it, and their range is the same overlap
+seen from the other side. CI runs this grid over HTTP in
+`scripts/check-bench.mjs`, so a cell that stops answering fails the build.
 
 ## Exit codes
 

@@ -1,0 +1,15 @@
+# gsp.yaml — the two-cell sigma plan the CLI docs replay and the GSP coverage
+# gate execute. Every cell is in sigma units, so every cell becomes a program the
+# server can apply; no model is run and no Run Record is written.
+id: gsp-001
+seed_set: [7]
+models:
+  - { id: "toy-review-2b (synthetic)", revision: "0000000" }
+backend: prompt
+axes_pack: sha256:dcbb729c68637cb20dfcea93c26787ad6da436fc16be48e1329f5949c5e0b84b
+conditions:
+  - { name: sigma_gs, units: sigma, ortho: gs, order: [caution, terse, formal], axis: terse }
+grid:
+  coeff_sigma: [-1, 1]
+  layers: [14]
+metrics: [fluency]

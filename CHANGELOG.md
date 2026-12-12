@@ -10,6 +10,16 @@ an RFC and a migration note.
 
 ### Added
 
+- `gimbal bench --execute --url` reports a per-axis readout summary: `gsp-readouts.json`
+  now carries `axes`, `planned`, `answered`, `complete` and one `summary` row
+  (min, max, mean across the answered cells) per axis, and the terminal prints
+  `readouts <answered> of <planned> cells answered` plus that table. The range
+  is labelled as spanning different programs, so it describes the transport, not
+  an effect. A grid the server does not fully answer is `complete: false` and
+  exits 3 instead of reading as a finished run. `scripts/check-bench.mjs` gates
+  CI on the whole sigma grid answering over HTTP, and the CLI page replays a
+  `bench --url` transcript against the reference server.
+
 - A declared tolerance for GSP conformance. `runConformance(server, { tolerance })`
   and `gimbal conformance --url <url> --tolerance <n>` state the numeric slack,
   default `1e-9`, and the report carries it, so a pass cannot hide one. The new

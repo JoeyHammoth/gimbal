@@ -120,6 +120,11 @@ test("bench --execute --url writes the server's readouts, not Run Records", asyn
         format: string;
         server: string;
         note: string;
+        axes: string[];
+        planned: number;
+        answered: number;
+        complete: boolean;
+        summary: { axis: string; min: number; max: number; mean: number }[];
         cells: { cell: string; programId: string; readouts: number[] }[];
         failures: string[];
       };
@@ -135,6 +140,58 @@ test("bench --execute --url writes the server's readouts, not Run Records", asyn
         assert.match(cell.programId, /^[0-9a-f]{64}$/);
       }
       assert.notEqual(report.cells[0]!.programId, report.cells[1]!.programId);
+
+      // The report names its axes, so a readout column is never anonymous, and
+      // a grid where every cell answered is the only thing called complete.
+      assert.deepEqual(report.axes, ["caution", "formal", "hedging", "terse", "warm"]);
+      assert.equal(report.planned, 2);
+      assert.equal(report.answered, 2);
+      assert.equal(report.complete, true);
+      assert.equal(report.summary.length, 5);
+      const terse = report.summary.find((entry) => entry.axis === "terse")!;
+      assert.ok(terse.min < 0 && terse.max > 0, JSON.stringify(terse));
+      assert.match(result.stdout, /readouts {4}2 of 2 cells answered/);
+    } finally {
+      await served.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a grid the server only partly answers is incomplete, not a pass", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  const outDir = path.join(dir, "out");
+  try {
+    // The committed smoke plan mixes one sigma condition with one raw-units
+    // condition; a raw cell cannot become a program, so two of four answer.
+    const config = path.join(root, "research", "bench", "smoke.yaml");
+    const served = await serve(createReferenceServer());
+    try {
+      const result = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        served.url,
+        "--pack",
+        packFile,
+        "--out",
+        outDir,
+      ]);
+      assert.equal(result.status, 3);
+      const report = JSON.parse(readFileSync(path.join(outDir, "gsp-readouts.json"), "utf8")) as {
+        planned: number;
+        answered: number;
+        complete: boolean;
+        cells: unknown[];
+        failures: string[];
+      };
+      assert.equal(report.planned, 4);
+      assert.equal(report.answered, 2);
+      assert.equal(report.complete, false);
+      assert.equal(report.cells.length, 2);
+      assert.equal(report.failures.length, 2);
     } finally {
       await served.close();
     }
