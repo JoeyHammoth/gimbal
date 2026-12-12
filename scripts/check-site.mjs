@@ -3186,6 +3186,34 @@ async function exportReport() {
     if (!picked.note.includes("cockpit-matrix.json")) {
       problems.push(`the picked file's note reads \"${picked.note}\"`);
     }
+    // The name lives in the matrix line as well as the note, so the line stays
+    // clear about which file the numbers came from after the note changes.
+    if (!picked.matrix.includes("cockpit-matrix.json")) {
+      problems.push(`the picked file's matrix line reads \"${picked.matrix}\"`);
+    }
+
+    // 1f2. Clear drops the matrix without resetting the panel: the targets go
+    // back to coefficients, the box keeps its text so it can be loaded again.
+    await clickAt("#clear-matrix");
+    await delay(200);
+    const cleared = await devtools.evaluate(`(() => ({
+      mode: document.getElementById('target-report').dataset.mode,
+      matrix: document.getElementById('matrix-report').textContent.trim(),
+      note: document.getElementById('note').textContent.trim(),
+      box: document.getElementById('observations').value.length,
+    }))()`);
+    if (cleared.mode !== "coefficient") {
+      problems.push(`clear left the targets in mode \"${cleared.mode}\"`);
+    }
+    if (!/no response matrix loaded/.test(cleared.matrix)) {
+      problems.push(`the cleared matrix line reads \"${cleared.matrix}\"`);
+    }
+    if (!cleared.note.includes("matrix cleared")) {
+      problems.push(`the clear note reads \"${cleared.note}\"`);
+    }
+    if (cleared.box === 0) {
+      problems.push("clear emptied the matrix box instead of keeping its text");
+    }
 
     // 1g. Reset to coefficient mode again, then drop a file on the box: a drop
     // takes the same loader path as a pick. Observations here prove the drop
@@ -3219,6 +3247,9 @@ async function exportReport() {
     }
     if (!droppedState.note.includes("dropped-observations.json")) {
       problems.push(`the dropped file's note reads \"${droppedState.note}\"`);
+    }
+    if (!droppedState.matrix.includes("dropped-observations.json")) {
+      problems.push(`the dropped file's matrix line reads \"${droppedState.matrix}\"`);
     }
 
     // 1h. A report for another pack's axes is refused, not permuted. The picker

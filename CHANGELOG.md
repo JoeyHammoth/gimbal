@@ -426,6 +426,12 @@ an RFC and a migration note.
   loader as a pick. The site check now drops observations on the box and loads a
   report for another pack, requiring the panel to refuse it; the refusal line
   says `matrix refused` for either input shape.
+- A loaded matrix names its source file in the matrix line, not only in the note,
+  and `clear matrix` drops the matrix while keeping the panel and the box.
+- `bench --execute --url <gsp-server>` runs the planned cells' programs through
+  the GSP transport and writes `gsp-readouts.json`. A cell the server refuses or
+  answers for another program fails the command. The file is readouts, not Run
+  Records: a GSP response has no generation, model revision or timings.
 - Dependabot coverage for the Python lab (`pip` at `/python`), with the same
   seven-day cooldown and a separate security group as npm.
 

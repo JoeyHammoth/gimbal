@@ -192,6 +192,12 @@ test("a gimbal matrix report loads as a matrix, not as a label to trust", () => 
   const line = matrixLine(pack, loaded.matrix, loaded.source);
   assert.match(line, /gimbal matrix report supplied/);
   assert.match(line, /no model was run/);
+  // A supplied file's name travels with the line, so the note is not the only
+  // record of which file the reader loaded.
+  const named = matrixLine(pack, loaded.matrix, loaded.source, "cockpit-matrix.json");
+  assert.match(named, /gimbal matrix report supplied from cockpit-matrix\.json/);
+  // No name means no dangling `from`, so a typed matrix reads as before.
+  assert.doesNotMatch(matrixLine(pack, loaded.matrix, loaded.source, ""), / from /);
 
   // The report is still for this pack's axes, in this pack's order.
   const reversed = loadResponseMatrix(
