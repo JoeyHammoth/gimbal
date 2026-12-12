@@ -251,6 +251,7 @@ COMMANDS
   bench <config.yaml>             Plan an experiment from a prereg config
         [--runs dir] [--out plan.json] [--json]
         [--execute (--runner "cmd" | --url <gsp-server>) --pack pack.json --out dir]
+        [--compare <gsp-server>]
 
 EXIT CODES
   0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
@@ -1299,6 +1300,28 @@ interface BenchGspAxisSummary {
   readonly mean: number;
 }
 
+/** One cell's answer from the second server, and its signed difference from the first. */
+interface BenchGspCompareCell {
+  readonly cell: string;
+  readonly label: string;
+  readonly readouts: readonly number[];
+  readonly deltas: readonly number[];
+}
+
+/** One axis's spread of differences between two servers, over the cells both answered. */
+interface BenchGspAxisDelta {
+  readonly axis: string;
+  readonly maxAbs: number;
+  readonly mean: number;
+}
+
+interface BenchGspCompare {
+  readonly server: string;
+  readonly matched: number;
+  readonly cells: readonly BenchGspCompareCell[];
+  readonly summary: readonly BenchGspAxisDelta[];
+}
+
 interface BenchGspReport {
   readonly server: string;
   readonly axes: readonly string[];
@@ -1307,7 +1330,35 @@ interface BenchGspReport {
   readonly complete: boolean;
   readonly cells: readonly BenchGspCell[];
   readonly summary: readonly BenchGspAxisSummary[];
+  readonly compare: BenchGspCompare | null;
   readonly failures: readonly string[];
+}
+
+/**
+ * A table of readouts: one row per cell, one column per axis. `corner` labels
+ * the row header, so a printed table cannot have an anonymous value column.
+ */
+function readoutTable(
+  axes: readonly string[],
+  rows: readonly { readonly label: string; readonly values: readonly number[] }[],
+  corner: string,
+): string[] {
+  const labelWidth = Math.max(corner.length, ...rows.map((row) => row.label.length));
+  const widths = axes.map((axis, index) =>
+    Math.max(axis.length, ...rows.map((row) => fixed(row.values[index] ?? 0).length)),
+  );
+  // The header names each column; only the data rows carry values, so a header
+  // can never print a readout that no cell answered.
+  const line = (label: string, values: readonly (string | number)[]): string =>
+    [
+      label.padEnd(labelWidth),
+      ...axes.map((axis, index) => {
+        const value = values[index];
+        const text = typeof value === "number" ? fixed(value) : String(value ?? "");
+        return text.padStart(widths[index]!);
+      }),
+    ].join("  ");
+  return [line(corner, axes), ...rows.map((row) => line(row.label, row.values))];
 }
 
 /** Run one cell through a runner command, with the job on stdin. */
@@ -1375,8 +1426,14 @@ async function commandBench(args: Args): Promise<number> {
   const execute = has(args, "execute");
   const runsDir = flag(args, "runs");
   const gspUrl = flag(args, "url");
+  const compareUrl = flag(args, "compare");
   if (gspUrl !== undefined && !execute) {
     throw new UsageError("bench --url only makes sense with --execute");
+  }
+  // A comparison is between the two servers the same cells went to; without
+  // --url there is no first server to differ from.
+  if (compareUrl !== undefined && gspUrl === undefined) {
+    throw new UsageError("bench --compare needs --url <gsp-server>");
   }
 
 
@@ -1409,6 +1466,7 @@ async function commandBench(args: Args): Promise<number> {
     const records: RunRecord[] = [];
 
     const gspCells: BenchGspCell[] = [];
+    const comparedCells: BenchGspCompareCell[] = [];
     // A GSP server applies a program to an activation; it generates nothing.
     // The grid's question here is whether the transport takes every cell's
     // program, so the probe is the zero activation and the answer is the
@@ -1444,20 +1502,58 @@ async function commandBench(args: Args): Promise<number> {
           );
           continue;
         }
+        const readouts = pack.axes.map((axis) => {
+          const direction = unit(axis.direction);
+          return direction === undefined ? 0 : dot(answer.activation, direction);
+        });
         gspCells.push({
           cell: cell.cellId,
           label,
           programId: programId(program),
-          readouts: pack.axes.map((axis) => {
-            const direction = unit(axis.direction);
-            return direction === undefined ? 0 : dot(answer.activation, direction);
-          }),
+          readouts,
           clamped: [...answer.clamped],
           budgetUsed: answer.budgetUsed,
           budgetCap: answer.budgetCap,
         });
         executed += 1;
         if (!has(args, "json")) out(`cell        ${label} → readouts from ${base}`);
+        if (compareUrl !== undefined) {
+          // The second server gets the same program and probe. A difference is
+          // an observation about the two transports; a cell only one server
+          // answers leaves the grid incomplete rather than reading as equal.
+          const otherBase = trimSlashes(compareUrl);
+          let other: ConformanceResponse;
+          try {
+            other = await postGspApply(otherBase, timeoutMs, {
+              program,
+              pack,
+              activation: gspProbe,
+              position: { index: 0, phase: "decode", role: "user" },
+              meanNorm: 1,
+            });
+          } catch (error) {
+            failures.push(
+              `${label}: compare server ${otherBase}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            continue;
+          }
+          if (other.programId !== programId(program)) {
+            failures.push(
+              `${label}: compare server ${otherBase} answered for program ${other.programId.slice(0, 12)}…, not ${programId(program).slice(0, 12)}…`,
+            );
+            continue;
+          }
+          const otherReadouts = pack.axes.map((axis) => {
+            const direction = unit(axis.direction);
+            return direction === undefined ? 0 : dot(other.activation, direction);
+          });
+          comparedCells.push({
+            cell: cell.cellId,
+            label,
+            readouts: otherReadouts,
+            deltas: otherReadouts.map((value, index) => value - (readouts[index] ?? 0)),
+          });
+        }
         continue;
       }
       // The guard above refuses --execute with neither, and the GSP branch
@@ -1522,6 +1618,32 @@ async function commandBench(args: Args): Promise<number> {
       // One definition of complete, used by the printed report, the file and
       // the exit status: a grid with a cell that did not answer is not finished,
       // whatever the report is read from.
+      const compare: BenchGspCompare | null =
+        compareUrl === undefined
+          ? null
+          : (() => {
+              // A cell both servers answered is what the difference is over.
+              // The per-axis row is the largest absolute difference (where the
+              // two transports disagree most) and the mean signed difference.
+              const deltaSummary = axes.map((axis, index): BenchGspAxisDelta => {
+                const values = comparedCells.map((cell) => cell.deltas[index] ?? 0);
+                return {
+                  axis,
+                  maxAbs:
+                    values.length === 0 ? 0 : Math.max(...values.map((value) => Math.abs(value))),
+                  mean:
+                    values.length === 0
+                      ? 0
+                      : values.reduce((sum, value) => sum + value, 0) / values.length,
+                };
+              });
+              return {
+                server: trimSlashes(compareUrl),
+                matched: comparedCells.length,
+                cells: comparedCells,
+                summary: deltaSummary,
+              };
+            })();
       const complete = gspCells.length === plan.counts.cells && failures.length === 0;
       const report: BenchGspReport = {
         server,
@@ -1531,6 +1653,7 @@ async function commandBench(args: Args): Promise<number> {
         complete,
         cells: gspCells,
         summary,
+        compare,
         failures,
       };
       gsp = report;
@@ -1546,6 +1669,7 @@ async function commandBench(args: Args): Promise<number> {
             answered: gspCells.length,
             complete,
             summary,
+            compare,
             cells: gspCells,
             failures,
           },
@@ -1630,6 +1754,40 @@ async function commandBench(args: Args): Promise<number> {
             out(
               `${entry.axis.padEnd(10)} ${fixed(entry.min).padStart(9)} ${fixed(entry.max).padStart(9)} ${fixed(entry.mean).padStart(9)}`,
             );
+          }
+          // The range says where an axis travelled; the per-cell values say
+          // what each program answered, so a range is not the only number a
+          // reader can see and re-check.
+          out("");
+          out("readouts    per cell (each row is its own program, each column is one axis)");
+          for (const line of readoutTable(
+            gsp.axes,
+            gsp.cells.map((cell) => ({ label: cell.label, values: cell.readouts })),
+            "cell",
+          )) {
+            out(line);
+          }
+        }
+        if (gsp.compare !== null) {
+          const largest =
+            gsp.compare.summary.length === 0
+              ? 0
+              : Math.max(...gsp.compare.summary.map((entry) => entry.maxAbs));
+          out("");
+          out(
+            `compare     ${gsp.compare.server} · ${gsp.compare.matched} of ${gsp.planned} cells matched · largest |Δ| ${fixed(largest)}`,
+          );
+          if (gsp.compare.cells.length > 0) {
+            out(
+              "delta       second server − first server per cell (each row is its own program; a difference is not an effect)",
+            );
+            for (const line of readoutTable(
+              gsp.axes,
+              gsp.compare.cells.map((cell) => ({ label: cell.label, values: cell.deltas })),
+              "cell",
+            )) {
+              out(line);
+            }
           }
         }
       }

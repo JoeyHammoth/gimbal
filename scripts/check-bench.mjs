@@ -167,9 +167,11 @@ metrics: [fluency]
   }
 
   // 3. CI gate on GSP grid coverage: the whole sigma grid answers over the
-  // wire, and every axis is named in the readout summary. A cell that silently
-  // fails to answer makes the plan incomplete and the command exits 3.
+  // wire, every axis is named in the readout summary, and every cell's readouts
+  // are printed. A cell that silently fails to answer makes the plan incomplete
+  // and the command exits 3.
   const served = await startReferenceServer();
+  let peer = null;
   try {
     const gspDir = path.join(directory, "gsp");
     const answered = spawnSync(
@@ -184,13 +186,69 @@ metrics: [fluency]
     assert.equal(report.complete, true, "a cell that did not answer must not read as complete");
     assert.deepEqual(report.axes, ["caution", "formal", "hedging", "terse", "warm"]);
     assert.equal(report.summary.length, 5, "one summary row per axis");
+    assert.equal(report.cells.length, 2);
+    for (const cell of report.cells) {
+      assert.equal(cell.readouts.length, 5, "one readout per axis in each cell");
+    }
     assert.deepEqual(report.failures, []);
     assert.match(answered.stdout, /readouts {4}2 of 2 cells answered/);
+    assert.match(answered.stdout, /readouts {4}per cell/);
+    // The values, not only the header: a table that printed no cell would
+    // otherwise pass on the summary alone.
+    assert.match(
+      answered.stdout,
+      /sigma_gs\/seed 7\/-1σ\/L14\s+-0\.038\s+-0\.364\s+-0\.036\s+-1\.080\s+-0\.061/,
+    );
     // Readouts are not Run Records: the directory holds the plan and the
     // readouts, and nothing that claims a generation.
     const wroteFiles = readdirSync(gspDir).sort();
     assert.deepEqual(wroteFiles, ["gsp-readouts.json", "plan.json"]);
+
+    // 4. Compare two servers over one grid. Two reference servers are the
+    // same transport, so every difference must be exactly zero; a non-zero
+    // number here would mean the diff is not reading the second server. A
+    // difference is reported, not failed: the exit status stays 0.
+    peer = await startReferenceServer();
+    const compareDir = path.join(directory, "gsp-compare");
+    const compared = spawnSync(
+      process.execPath,
+      [
+        cli,
+        "bench",
+        gspConfig,
+        "--execute",
+        "--url",
+        served.url,
+        "--compare",
+        peer.url,
+        "--pack",
+        pack,
+        "--out",
+        compareDir,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(compared.status, 0, `${compared.stdout}${compared.stderr}`);
+    const diff = JSON.parse(readFileSync(path.join(compareDir, "gsp-readouts.json"), "utf8"));
+    assert.equal(diff.compare.server, peer.url);
+    assert.equal(diff.compare.matched, 2, "both servers answered every cell");
+    assert.equal(diff.compare.cells.length, 2);
+    assert.equal(diff.compare.summary.length, 5, "one delta row per axis");
+    for (const entry of diff.compare.summary) {
+      assert.equal(entry.maxAbs, 0, `${entry.axis} differs between two identical servers`);
+    }
+    for (const cell of diff.compare.cells) {
+      assert.equal(cell.deltas.length, 5);
+      assert.ok(cell.deltas.every((value) => value === 0));
+    }
+    assert.match(compared.stdout, /compare {5}\S+ · 2 of 2 cells matched/);
+    assert.match(compared.stdout, /largest \|Δ\| 0\.000/);
+    assert.match(compared.stdout, /sigma_gs\/seed 7\/-1σ\/L14\s+0\.000/);
   } finally {
+    if (peer !== null) {
+      peer.child.kill();
+      await new Promise((resolve) => peer.child.once("exit", resolve));
+    }
     served.child.kill();
     await new Promise((resolve) => served.child.once("exit", resolve));
   }
@@ -198,7 +256,7 @@ metrics: [fluency]
   process.stdout.write(
     `bench smoke: ${product} cells planned, ${files.length - 1} executed by ${path.basename(
       runner,
-    )}, raw units refused, GSP grid complete\n`,
+    )}, raw units refused, GSP grid complete, two servers agree\n`,
   );
 } finally {
   rmSync(directory, { recursive: true, force: true });

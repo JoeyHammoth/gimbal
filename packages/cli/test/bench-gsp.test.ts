@@ -11,6 +11,7 @@ import {
   decodeGspRequest,
   encodeGspResponse,
   gspHealth,
+  programId,
   type ConformanceServer,
 } from "@gimbal/core";
 
@@ -151,6 +152,14 @@ test("bench --execute --url writes the server's readouts, not Run Records", asyn
       const terse = report.summary.find((entry) => entry.axis === "terse")!;
       assert.ok(terse.min < 0 && terse.max > 0, JSON.stringify(terse));
       assert.match(result.stdout, /readouts {4}2 of 2 cells answered/);
+
+      // The range is not the only number printed: each cell's readouts are,
+      // in the pack's axis order, so a reader can re-check the range.
+      assert.match(result.stdout, /readouts {4}per cell/);
+      assert.match(
+        result.stdout,
+        /sigma_gs\/seed 7\/-1σ\/L14\s+-0\.038\s+-0\.364\s+-0\.036\s+-1\.080\s+-0\.061/,
+      );
     } finally {
       await served.close();
     }
@@ -239,6 +248,155 @@ test("a server that answers for another program fails the cell", async () => {
     } finally {
       await served.close();
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("bench --compare diffs the same grid across two servers without failing on a difference", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  const outDir = path.join(dir, "out");
+  try {
+    const config = writeConfig(dir);
+    const served = await serve(createReferenceServer());
+    // The second server answers correctly but returns the zero activation, so
+    // every readout is 0 and the difference is exactly minus the first server's
+    // readout. A difference is a transport observation, not a failed cell.
+    const quiet: ConformanceServer = {
+      id: "zeroed",
+      apply: (request) => ({
+        programId: programId(request.program),
+        activation: new Float64Array(request.activation.length),
+        clamped: [],
+        budgetUsed: 0,
+        budgetCap: 1,
+      }),
+    };
+    const peer = await serve(quiet);
+    try {
+      const result = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        served.url,
+        "--compare",
+        peer.url,
+        "--pack",
+        packFile,
+        "--out",
+        outDir,
+      ]);
+      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+      const report = JSON.parse(readFileSync(path.join(outDir, "gsp-readouts.json"), "utf8")) as {
+        cells: { readouts: number[] }[];
+        complete: boolean;
+        compare: {
+          server: string;
+          matched: number;
+          cells: { deltas: number[]; readouts: number[] }[];
+          summary: { axis: string; maxAbs: number; mean: number }[];
+        };
+      };
+      assert.equal(report.complete, true);
+      assert.equal(report.compare.server, peer.url);
+      assert.equal(report.compare.matched, 2);
+      assert.equal(report.compare.cells.length, 2);
+      assert.deepEqual(report.compare.summary.map((entry) => entry.axis), [
+        "caution",
+        "formal",
+        "hedging",
+        "terse",
+        "warm",
+      ]);
+      for (const [index, cell] of report.compare.cells.entries()) {
+        assert.deepEqual(cell.readouts, [0, 0, 0, 0, 0]);
+        assert.deepEqual(cell.deltas, report.cells[index]!.readouts.map((value) => -value));
+      }
+      const terse = report.compare.summary.find((entry) => entry.axis === "terse")!;
+      assert.ok(terse.maxAbs > 1, JSON.stringify(terse));
+      assert.match(result.stdout, /compare {5}\S+ · 2 of 2 cells matched · largest \|Δ\| 1\.080/);
+      assert.match(result.stdout, /delta {7}second server − first server per cell/);
+    } finally {
+      await peer.close();
+      await served.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a compare server that answers for another program fails the cell", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  const outDir = path.join(dir, "out");
+  try {
+    const config = writeConfig(dir);
+    const served = await serve(createReferenceServer());
+    const wrong: ConformanceServer = {
+      id: "wrong-program",
+      apply: (request) => ({
+        programId: "0".repeat(64),
+        activation: request.activation,
+        clamped: [],
+        budgetUsed: 0,
+        budgetCap: 1,
+      }),
+    };
+    const peer = await serve(wrong);
+    try {
+      const result = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        served.url,
+        "--compare",
+        peer.url,
+        "--pack",
+        packFile,
+        "--out",
+        outDir,
+      ]);
+      assert.equal(result.status, 3);
+      const report = JSON.parse(readFileSync(path.join(outDir, "gsp-readouts.json"), "utf8")) as {
+        answered: number;
+        complete: boolean;
+        compare: { matched: number };
+        failures: string[];
+      };
+      // The first server answered every cell, so the grid is answered but not
+      // complete: the comparison cell is missing and the exit status says so.
+      assert.equal(report.answered, 2);
+      assert.equal(report.compare.matched, 0);
+      assert.equal(report.complete, false);
+      assert.equal(report.failures.length, 2);
+      assert.match(report.failures[0]!, /compare server .* answered for program 000000000000/);
+    } finally {
+      await peer.close();
+      await served.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("bench --compare without --url is a usage error, not a one-server diff", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  try {
+    const config = writeConfig(dir);
+    const result = await run([
+      "bench",
+      config,
+      "--execute",
+      "--compare",
+      "http://127.0.0.1:1",
+      "--pack",
+      packFile,
+      "--out",
+      path.join(dir, "out"),
+    ]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /--compare needs --url/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
