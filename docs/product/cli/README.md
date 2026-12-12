@@ -78,7 +78,7 @@ fails on a stale table and on any console example below whose output differs.
 | `key inspect <key.pem>` | Print a public key's type and fingerprint |  |
 | `pack sign <pack>` | Sign a pack with an Ed25519 key | `--key <key.pem> [--key-id name] [--out pack.sig.json] [--sigstore bundle.json]` |
 | `pack verify <pack>` | Check a pack's signature against a key | `--public-key <key.pem> [--signature pack.sig.json] [--sigstore bundle.json] [--allow-unsigned] [--json]` |
-| `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json] [--execute --runner "cmd" --pack pack.json --out dir]` |
+| `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json] [--execute (--runner "cmd" \| --url <gsp-server>) --pack pack.json --out dir]` |
 <!-- commands:end -->
 
 Conformance failures exit `3` from `axes check`, `solve`, `check`, `run verify`,
@@ -612,6 +612,16 @@ backend: it applies the compiled program to a synthetic activation with the same
 core the conformance suite uses, and every record it writes says no model was
 run. A real bench needs a runner that talks to a model; the seam is the same.
 
+`--execute --url <gsp-server>` runs the same grid over the GSP transport instead:
+each cell's program is applied by the server to the zero activation, and the
+answer is written to `gsp-readouts.json` as one readout per axis, with the
+clamps and budget the server reported. A cell the server refuses, or answers for
+a program other than the cell's, fails and the command exits 3. These are
+**readouts, not Run Records**: a GSP response carries no generation, model
+revision or timings, so nothing here is offered as an auditable run and no model
+is run. The zero activation makes each answer the program's steering vector, a
+transport check over the whole grid rather than a behavioural measurement.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -651,9 +661,10 @@ the JSON for the report and the status for the gate.
 - **No private signing key.** A public release key and a fingerprint are
   published, and signing works, but the private half is not here and no pack in
   the repository is signed with it. `cosign` compatibility is unverified.
-- **No model runs a bench.** `--execute` runs a runner command and checks its
-  records; the shipped runner is synthetic. A real bench needs a backend and a
-  real pack, and a raw-units condition is refused rather than guessed at.
+- **No model runs a bench.** `--execute --runner` runs a runner command and
+  checks its records; the shipped runner is synthetic. `--execute --url` writes
+  the server's readouts, not Run Records. A real bench needs a backend and a real
+  pack, and a raw-units condition is refused rather than guessed at.
 - **No `run record` command exists.** Records are produced by the evaluation
   harness, not the CLI.
 

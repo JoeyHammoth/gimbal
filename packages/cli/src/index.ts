@@ -47,6 +47,7 @@ import {
   decodeGspRequest,
   encodeGspResponse,
   decodeGspResponse,
+  dot,
   gspHealth,
   GSP_PROTOCOL,
   unit,
@@ -249,7 +250,7 @@ COMMANDS
         [--sigstore bundle.json] [--allow-unsigned] [--json]
   bench <config.yaml>             Plan an experiment from a prereg config
         [--runs dir] [--out plan.json] [--json]
-        [--execute --runner "cmd" --pack pack.json --out dir]
+        [--execute (--runner "cmd" | --url <gsp-server>) --pack pack.json --out dir]
 
 EXIT CODES
   0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
@@ -1275,6 +1276,24 @@ interface BenchCellOutcome {
   readonly problem?: string;
 }
 
+/** One cell's answer from a GSP server: readouts, not a Run Record. */
+interface BenchGspCell {
+  readonly cell: string;
+  readonly label: string;
+  readonly programId: string;
+  readonly readouts: readonly number[];
+  readonly clamped: readonly string[];
+  readonly budgetUsed: number;
+  readonly budgetCap: number;
+}
+
+interface BenchGspReport {
+  readonly server: string;
+  readonly answered: number;
+  readonly cells: readonly BenchGspCell[];
+  readonly failures: readonly string[];
+}
+
 /** Run one cell through a runner command, with the job on stdin. */
 function runBenchCell(command: string, job: unknown, timeoutMs: number): Promise<BenchCellOutcome> {
   return new Promise((resolve) => {
@@ -1339,8 +1358,14 @@ async function commandBench(args: Args): Promise<number> {
   const plan = planBench(config);
   const execute = has(args, "execute");
   const runsDir = flag(args, "runs");
+  const gspUrl = flag(args, "url");
+  if (gspUrl !== undefined && !execute) {
+    throw new UsageError("bench --url only makes sense with --execute");
+  }
+
 
   let coverage = null;
+  let gsp: BenchGspReport | null = null;
   let failures: string[] = [];
   let executed = 0;
 
@@ -1348,7 +1373,12 @@ async function commandBench(args: Args): Promise<number> {
     const runner = flag(args, "runner");
     const packFile = flag(args, "pack");
     const outDir = flag(args, "out");
-    if (runner === undefined) throw new UsageError('bench --execute needs --runner "cmd"');
+    if (runner !== undefined && gspUrl !== undefined) {
+      throw new UsageError("bench --execute takes --runner or --url, not both");
+    }
+    if (runner === undefined && gspUrl === undefined) {
+      throw new UsageError('bench --execute needs --runner "cmd" or --url <gsp-server>');
+    }
     if (packFile === undefined) throw new UsageError("bench --execute needs --pack <pack.json>");
     if (outDir === undefined) {
       throw new UsageError("bench --execute needs --out <dir> for the Run Records");
@@ -1362,6 +1392,12 @@ async function commandBench(args: Args): Promise<number> {
     const timeoutMs = Math.max(1, numberFlag(args, "timeout", 60_000));
     const records: RunRecord[] = [];
 
+    const gspCells: BenchGspCell[] = [];
+    // A GSP server applies a program to an activation; it generates nothing.
+    // The grid's question here is whether the transport takes every cell's
+    // program, so the probe is the zero activation and the answer is the
+    // program's steering vector, projected onto the pack's axes.
+    const gspProbe: Vec = new Float64Array(pack.axes[0]?.direction.length ?? 0);
     for (const cell of plan.cells) {
       const label = `${cell.condition}/seed ${cell.seed}/${cell.coeffSigma}σ/L${cell.layer}`;
       let program: Program;
@@ -1371,8 +1407,47 @@ async function commandBench(args: Args): Promise<number> {
         failures.push(`${label}: ${isGimbalError(error) ? error.message : String(error)}`);
         continue;
       }
+      if (gspUrl !== undefined) {
+        const base = trimSlashes(gspUrl);
+        let answer: ConformanceResponse;
+        try {
+          answer = await postGspApply(base, timeoutMs, {
+            program,
+            pack,
+            activation: gspProbe,
+            position: { index: 0, phase: "decode", role: "user" },
+            meanNorm: 1,
+          });
+        } catch (error) {
+          failures.push(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+          continue;
+        }
+        if (answer.programId !== programId(program)) {
+          failures.push(
+            `${label}: the server answered for program ${answer.programId.slice(0, 12)}…, not ${programId(program).slice(0, 12)}…`,
+          );
+          continue;
+        }
+        gspCells.push({
+          cell: cell.cellId,
+          label,
+          programId: programId(program),
+          readouts: pack.axes.map((axis) => {
+            const direction = unit(axis.direction);
+            return direction === undefined ? 0 : dot(answer.activation, direction);
+          }),
+          clamped: [...answer.clamped],
+          budgetUsed: answer.budgetUsed,
+          budgetCap: answer.budgetCap,
+        });
+        executed += 1;
+        if (!has(args, "json")) out(`cell        ${label} → readouts from ${base}`);
+        continue;
+      }
+      // The guard above refuses --execute with neither, and the GSP branch
+      // continues before this line, so a runner is present here.
       const outcome = await runBenchCell(
-        runner,
+        runner!,
         { bench: plan.id, cell, program, pack: JSON.parse(packToJson(pack)) },
         timeoutMs,
       );
@@ -1413,7 +1488,33 @@ async function commandBench(args: Args): Promise<number> {
       executed += 1;
       if (!has(args, "json")) out(`cell        ${label} → ${record.runId}`);
     }
-    coverage = benchCoverage(plan, records);
+    if (gspUrl !== undefined) {
+      const server = trimSlashes(gspUrl);
+      const report: BenchGspReport = {
+        server,
+        answered: gspCells.length,
+        cells: gspCells,
+        failures,
+      };
+      gsp = report;
+      await writeFile(
+        path.join(outDir, "gsp-readouts.json"),
+        `${JSON.stringify(
+          {
+            format: "gimbal-gsp-readouts/1",
+            server,
+            note: "readouts the server returned for each cell's program: not Run Records, and gimbal ran no model",
+            cells: gspCells,
+            failures,
+          },
+          null,
+          2,
+        )}\n`,
+        "utf8",
+      );
+      if (!has(args, "json")) out(`wrote       ${path.join(outDir, "gsp-readouts.json")}`);
+    }
+    coverage = gspUrl === undefined ? benchCoverage(plan, records) : null;
   } else if (runsDir !== undefined) {
     let names: string[];
     try {
@@ -1457,9 +1558,9 @@ async function commandBench(args: Args): Promise<number> {
   if (has(args, "json")) {
     out(
       JSON.stringify(
-        coverage === null
+        coverage === null && gsp === null
           ? plan
-          : { plan, coverage, executed, failures },
+          : { plan, coverage, ...(gsp === null ? {} : { gsp }), executed, failures },
         null,
         2,
       ),
@@ -1471,7 +1572,11 @@ async function commandBench(args: Args): Promise<number> {
       out("");
       out(`executed    ${executed} of ${plan.counts.cells} cells`);
       for (const failure of failures) out(`problem     ${failure}`);
-      out("note        a reference runner produces these records; no model is run");
+      out(
+        gsp === null
+          ? "note        a reference runner produces these records; no model is run"
+          : "note        the server returned readouts for each program; these are not Run Records, and no model was run",
+      );
     }
     if (coverage !== null) {
       out("");

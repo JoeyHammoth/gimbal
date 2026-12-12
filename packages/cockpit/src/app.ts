@@ -67,6 +67,8 @@ interface State extends Omit<PanelState, "flips" | "rotation"> {
   matrix: ResponseMatrix | null;
   /** Which input produced the matrix: observations or a `gimbal matrix` report. */
   matrixSource: "observations" | "matrix" | null;
+  /** The file the matrix came from, when it came from one. */
+  matrixName: string | null;
   /** Why the pasted input was refused, or null. */
   matrixProblem: string | null;
   /** Axes the reader flipped; each compiles to one `flip` term. */
@@ -98,6 +100,7 @@ const state: State = {
   targets: new Map(),
   matrix: null,
   matrixSource: null,
+  matrixName: null,
   matrixProblem: null,
   flips: new Set(),
   rotationOn: false,
@@ -152,6 +155,7 @@ const elements = {
   observations: element<HTMLTextAreaElement>("observations"),
   loadMatrix: element<HTMLButtonElement>("load-matrix"),
   loadSynthetic: element<HTMLButtonElement>("load-synthetic"),
+  clearMatrix: element<HTMLButtonElement>("clear-matrix"),
   matrixFile: element<HTMLInputElement>("matrix-file"),
   matrixReport: element<HTMLElement>("matrix-report"),
   sweep: element<HTMLCanvasElement>("sweep"),
@@ -409,6 +413,7 @@ function renderTargets(program: Program): void {
       state.pack,
       state.matrix,
       state.matrixSource ?? "observations",
+      state.matrixName ?? undefined,
     );
     return;
   }
@@ -759,10 +764,11 @@ function bindControls(): void {
 
   /** The one path every matrix input takes, so typing, a paste and a picked
    * file cannot drift apart. */
-  const loadMatrixText = (text: string): boolean => {
+  const loadMatrixText = (text: string, name: string | null = null): boolean => {
     const loaded = loadResponseMatrix(text, state.pack);
     state.matrix = loaded.ok ? loaded.matrix : null;
     state.matrixSource = loaded.ok ? loaded.source : null;
+    state.matrixName = loaded.ok ? name : null;
     state.matrixProblem = loaded.ok ? null : loaded.problem;
     render();
     return loaded.ok;
@@ -783,7 +789,7 @@ function bindControls(): void {
   const loadMatrixFile = (file: File): void => {
     void file.text().then((text) => {
       elements.observations.value = text;
-      const ok = loadMatrixText(text);
+      const ok = loadMatrixText(text, file.name);
       elements.note.textContent = ok
         ? `loaded ${file.name}`
         : `refused ${file.name}: see the matrix line`;
@@ -806,6 +812,21 @@ function bindControls(): void {
     event.preventDefault();
     const file = event.dataTransfer?.files?.[0];
     if (file !== undefined) loadMatrixFile(file);
+  });
+
+  // Clearing drops the matrix, not the panel: coefficients, targets and the
+  // text in the box stay, so a reader can edit and load it again.
+  elements.clearMatrix.addEventListener("click", () => {
+    if (state.matrix === null && state.matrixProblem === null) {
+      elements.note.textContent = "nothing to clear: no matrix is loaded";
+      return;
+    }
+    state.matrix = null;
+    state.matrixSource = null;
+    state.matrixName = null;
+    state.matrixProblem = null;
+    render();
+    elements.note.textContent = "matrix cleared: targets are coefficients again";
   });
 
   element<HTMLButtonElement>("apply-targets").addEventListener("click", () => {
@@ -889,6 +910,7 @@ function bindControls(): void {
     }
     state.matrix = null;
     state.matrixSource = null;
+    state.matrixName = null;
     state.matrixProblem = null;
     elements.observations.value = "";
     elements.clampAxis.value = DEFAULT_CLAMP_AXIS;

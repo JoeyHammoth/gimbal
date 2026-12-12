@@ -146,7 +146,8 @@
           <code>gimbal matrix --json</code>, and the same fields become readout targets: the
           bar shows the solved controls, the residual and whether the target is reachable
           inside the panel's ±2σ range. Pick or drop a saved file; it is read in the
-          browser and never uploaded.
+          browser and never uploaded, and the matrix line names the file. Clear drops the
+          matrix and keeps the text, so it can be loaded again.
         </p>
         <div id="targets" class="targets"></div>
         <p id="target-report" class="target-report" data-mode="coefficient" data-differing="0" data-residual="0" aria-live="polite">target met · residual 0 ticks</p>
@@ -162,6 +163,7 @@
         <div class="drawer-actions">
           <button id="load-matrix" type="button" class="button ghost">load matrix</button>
           <button id="load-synthetic" type="button" class="button ghost">synthetic matrix</button>
+          <button id="clear-matrix" type="button" class="button ghost">clear matrix</button>
           <label class="file-load" for="matrix-file">
             <span>load a saved JSON file</span>
             <input

@@ -705,19 +705,20 @@ export function readoutTargetReport(
   };
 }
 
-/** One line about the loaded matrix: what it says, where it came from, and that
- * it is not a model run. */
+/** One line about the loaded matrix: what it says, where it came from (naming
+ * the file when there was one), and that it is not a model run. */
 export function matrixLine(
   pack: AxisPack,
   matrix: ResponseMatrix,
   source: "observations" | "matrix" = "observations",
+  name?: string,
 ): string {
   const dead =
     matrix.deadKnobs.length === 0
       ? "none"
       : matrix.deadKnobs.map((index) => pack.axes[index]?.id ?? String(index)).join(", ");
-  const origin =
-    source === "matrix" ? "gimbal matrix report supplied" : "observations supplied";
+  const origin = (source === "matrix" ? "gimbal matrix report supplied" : "observations supplied")
+    + (name === undefined || name === "" ? "" : ` from ${name}`);
   return `matrix M · κ ${Number.isFinite(matrix.kappa) ? matrix.kappa.toFixed(2) : "∞"} · leakage ${matrix.leakage.toFixed(
     3,
   )} · dead knobs ${dead} · ${origin}, no model was run`;
