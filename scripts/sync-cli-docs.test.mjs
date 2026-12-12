@@ -6,12 +6,13 @@ import {
   BEGIN,
   checkExamples,
   docTableDrift,
-  gspReplayPort,
+  gspReplayPorts,
   listProductDocs,
   main,
   parseHelp,
   parseTranscript,
   renderTable,
+  replayServerDrift,
   runHelp,
   tableRange,
 } from "./sync-cli-docs.mjs";
@@ -113,10 +114,61 @@ test("checkExamples skips setup lines instead of running them", () => {
   assert.equal(result.ran, 0);
 });
 
-test("gspReplayPort reads the replay directive and refuses a bad port", () => {
-  assert.equal(gspReplayPort("# CLI\n\nNo server here.\n"), null);
-  assert.equal(gspReplayPort("<!-- replay: gsp-server 8787 -->\n"), 8787);
-  assert.throws(() => gspReplayPort("<!-- replay: gsp-server 99999 -->\n"), /usable port/);
+test("gspReplayPorts reads every replay directive and refuses a bad port", () => {
+  assert.deepEqual(gspReplayPorts("# CLI\n\nNo server here.\n"), []);
+  assert.deepEqual(gspReplayPorts("<!-- replay: gsp-server 8787 -->\n"), [8787]);
+  assert.deepEqual(
+    gspReplayPorts("<!-- replay: gsp-server 8787 -->\n<!-- replay: gsp-server 8788 -->\n"),
+    [8787, 8788],
+  );
+  assert.throws(() => gspReplayPorts("<!-- replay: gsp-server 99999 -->\n"), /usable port/);
+});
+
+const BLOCK = (command) => "```console\n$ " + command + "\n```\n";
+
+test("replayServerDrift accepts a block whose server is annotated", () => {
+  const markdown = `<!-- replay: gsp-server 8787 -->\n${BLOCK(
+    "gimbal bench plan.yaml --execute --url http://127.0.0.1:8787 --pack pack.json --out out",
+  )}`;
+  assert.deepEqual(replayServerDrift(markdown), []);
+});
+
+test("replayServerDrift refuses a server the page never starts, naming the port", () => {
+  const markdown = BLOCK("gimbal conformance --url http://127.0.0.1:8787");
+  const errors = replayServerDrift(markdown);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /:8787/);
+  assert.match(errors[0], /replay: gsp-server 8787/);
+});
+
+test("replayServerDrift refuses an annotation no block calls", () => {
+  const errors = replayServerDrift("<!-- replay: gsp-server 8788 -->\n");
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /8788.*no console block calls/);
+});
+
+test("replayServerDrift requires an annotation for each compared server", () => {
+  const command =
+    "gimbal bench plan.yaml --execute --url http://127.0.0.1:8787 --compare http://127.0.0.1:8788 --pack pack.json --out out";
+  const one = replayServerDrift(`<!-- replay: gsp-server 8787 -->\n${BLOCK(command)}`);
+  assert.equal(one.length, 1);
+  assert.match(one[0], /:8788/);
+
+  const both = replayServerDrift(
+    `<!-- replay: gsp-server 8787 -->\n<!-- replay: gsp-server 8788 -->\n${BLOCK(command)}`,
+  );
+  assert.deepEqual(both, []);
+});
+
+test("replayServerDrift refuses a remote URL it cannot start", () => {
+  const errors = replayServerDrift(
+    "<!-- replay: gsp-server 8787 -->\n" +
+      BLOCK(
+        "gimbal bench plan.yaml --execute --url http://127.0.0.1:8787 --compare https://steering.example.com --pack p --out o",
+      ),
+  );
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /not a local server/);
 });
 
 test("listProductDocs covers both published sections", async () => {
@@ -140,4 +192,10 @@ test("docTableDrift accepts the published table and rejects a changed cell", asy
 
 test("--check passes on the pages this repository publishes", async () => {
   assert.equal(await main(["--check"]), 0);
+});
+
+test("the published pages annotate every server their blocks call", async () => {
+  for (const file of await listProductDocs()) {
+    assert.deepEqual(replayServerDrift(await readFile(file, "utf8")), [], file);
+  }
 });

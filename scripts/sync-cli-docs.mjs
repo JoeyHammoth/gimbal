@@ -132,21 +132,86 @@ export function parseTranscript(block) {
 }
 
 /**
- * The reference-server port a page asks the replay to start, or null.
+ * The reference-server ports a page asks the replay to start.
  *
  * `<!-- replay: gsp-server 8787 -->` makes the docs check start `gimbal serve`
  * on that port before replaying the page, so a transcript that talks to a
- * server is checked rather than pasted. The command in the block still names
- * the URL a reader would use.
+ * server is checked rather than pasted. A page that compares two servers
+ * carries one annotation per port. The commands in the block still name the
+ * URLs a reader would use.
  */
-export function gspReplayPort(markdown) {
-  const match = /<!-- replay: gsp-server (\d+) -->/.exec(markdown);
-  if (match === null) return null;
-  const port = Number(match[1]);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    fail(`replay server port ${match[1]} is not a usable port`);
+export function gspReplayPorts(markdown) {
+  const ports = [];
+  for (const match of markdown.matchAll(/<!-- replay: gsp-server (\d+) -->/g)) {
+    const port = Number(match[1]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      fail(`replay server port ${match[1]} is not a usable port`);
+    }
+    if (!ports.includes(port)) ports.push(port);
   }
-  return port;
+  return ports;
+}
+
+/** The local URLs a page's console blocks will call with `--url` or `--compare`. */
+export function replayTargets(markdown) {
+  const targets = [];
+  for (const block of parseConsoleBlocks(markdown)) {
+    for (const step of parseTranscript(block)) {
+      for (const match of step.command.matchAll(/--(?:url|compare)\s+(\S+)/g)) {
+        let url;
+        try {
+          url = new URL(match[1]);
+        } catch {
+          fail(`\`${step.command}\` passes \`${match[1]}\`, which is not a URL`);
+        }
+        const local = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+        targets.push({
+          raw: match[1],
+          hostname: url.hostname,
+          port: url.port === "" ? (url.protocol === "https:" ? 443 : 80) : Number(url.port),
+          local,
+          flag: match[0].startsWith("--compare") ? "--compare" : "--url",
+        });
+      }
+    }
+  }
+  return targets;
+}
+
+/**
+ * Drift between a page's replay annotations and the servers its blocks call.
+ *
+ * Both directions fail: a block that calls a server no annotation starts would
+ * otherwise fail with a bare connection error (or, worse, pass because its
+ * output happened to match), and an annotation no block uses would keep a
+ * server alive for nothing. A remote URL cannot be replayed at all, so the
+ * check says that rather than trying it.
+ */
+export function replayServerDrift(markdown) {
+  const annotated = gspReplayPorts(markdown);
+  const targets = replayTargets(markdown);
+  const errors = [];
+  for (const target of targets) {
+    if (!target.local) {
+      errors.push(
+        `\`${target.flag} ${target.raw}\` is not a local server; the docs check can only replay the reference server it starts`,
+      );
+      continue;
+    }
+    if (!annotated.includes(target.port)) {
+      errors.push(
+        `\`${target.flag} ${target.raw}\` has no \`<!-- replay: gsp-server ${target.port} -->\` annotation, so the replay has no server to call`,
+      );
+    }
+  }
+  for (const port of annotated) {
+    if (!targets.some((target) => target.local && target.port === port)) {
+      errors.push(
+        `\`<!-- replay: gsp-server ${port} -->\` starts a server that no console block calls`,
+      );
+    }
+  }
+  return errors;
 }
 
 /** Start `gimbal serve` and wait for it to announce the port it owns. */
@@ -294,13 +359,18 @@ export async function main(argv = process.argv.slice(2)) {
   let generated = null;
   const table = () => (generated ??= renderTable(parseHelp(runHelp())));
 
-  // A page can ask for the model-free reference server, so its `--url` example
-  // is replayed instead of only described. Start it once and stop it however
-  // the loop ends; rewriting tables does not run examples.
-  const serverPort = check
-    ? (pages.map((page) => gspReplayPort(page.markdown)).find((port) => port !== null) ?? null)
-    : null;
-  const server = serverPort === null ? null : await startReferenceServer(serverPort);
+  // A page can ask for the model-free reference server(s), so its `--url`
+  // example is replayed instead of only described. Each annotated port is
+  // started once and all are stopped however the loop ends; rewriting tables
+  // does not run examples.
+  const servers = new Map();
+  if (check) {
+    for (const { markdown } of pages) {
+      for (const port of gspReplayPorts(markdown)) {
+        if (!servers.has(port)) servers.set(port, await startReferenceServer(port));
+      }
+    }
+  }
 
   const errors = [];
   let ran = 0;
@@ -311,6 +381,7 @@ export async function main(argv = process.argv.slice(2)) {
 
       if (check) {
         errors.push(...docTableDrift(markdown, table()).map((error) => `${rel}: ${error}`));
+        errors.push(...replayServerDrift(markdown).map((error) => `${rel}: ${error}`));
         const replay = checkExamples(markdown);
         errors.push(...replay.errors.map((error) => `${rel}: ${error}`));
         ran += replay.ran;
@@ -330,7 +401,7 @@ export async function main(argv = process.argv.slice(2)) {
       console.log(`cli docs: ${rel}: wrote ${commandCount(table())} commands from \`gimbal help\``);
     }
   } finally {
-    if (server !== null) {
+    for (const server of servers.values()) {
       server.kill();
       await new Promise((resolve) => server.once("exit", resolve));
     }

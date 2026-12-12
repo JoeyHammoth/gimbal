@@ -10,6 +10,18 @@ an RFC and a migration note.
 
 ### Added
 
+- `gimbal bench --execute --url <a> --compare <b>` sends each cell's program to a
+  second GSP server and reports the signed readout difference per cell and, per
+  axis, the largest absolute and mean signed difference over the cells both
+  answered. A difference is reported, not failed: two servers that disagree exit
+  0. A cell the second server does not answer, or answers for another program,
+  fails, so `complete` is false and the command exits 3. Bench's terminal output
+  now prints each cell's readouts in a table as well as the per-axis range. The
+  docs replay check now refuses a page whose console block calls a local server
+  with `--url`/`--compare` without a `<!-- replay: gsp-server <port> -->`
+  annotation (and an annotation no block uses), and starts one server per
+  annotated port, so the two-server transcript is replayed rather than pasted.
+
 - `gimbal bench --execute --url` reports a per-axis readout summary: `gsp-readouts.json`
   now carries `axes`, `planned`, `answered`, `complete` and one `summary` row
   (min, max, mean across the answered cells) per axis, and the terminal prints

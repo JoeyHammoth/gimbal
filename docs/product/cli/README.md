@@ -78,7 +78,7 @@ fails on a stale table and on any console example below whose output differs.
 | `key inspect <key.pem>` | Print a public key's type and fingerprint |  |
 | `pack sign <pack>` | Sign a pack with an Ed25519 key | `--key <key.pem> [--key-id name] [--out pack.sig.json] [--sigstore bundle.json]` |
 | `pack verify <pack>` | Check a pack's signature against a key | `--public-key <key.pem> [--signature pack.sig.json] [--sigstore bundle.json] [--allow-unsigned] [--json]` |
-| `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json] [--execute (--runner "cmd" \| --url <gsp-server>) --pack pack.json --out dir]` |
+| `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json] [--execute (--runner "cmd" \| --url <gsp-server>) --pack pack.json --out dir] [--compare <gsp-server>]` |
 <!-- commands:end -->
 
 Conformance failures exit `3` from `axes check`, `solve`, `check`, `run verify`,
@@ -627,6 +627,21 @@ program's steering vector, a transport check over the whole grid rather than a
 behavioural measurement; the summary's range spans different programs, so it
 describes the transport, not an effect.
 
+Terminal output carries each cell's readouts as well as that range: one row per
+cell and one column per axis, in the pack's order. The range is a summary a
+reader should be able to re-check against the values, so the values are printed
+rather than only the summary.
+
+`--compare <gsp-server>` sends the same program and probe to a second server and
+reports two things: the signed difference per cell (second server − first) and,
+per axis, the largest absolute difference and the mean signed difference across
+the cells both answered. Both are labelled as spanning different programs, so a
+difference describes how two transports disagree, not a behavioural effect. A
+difference is **reported, not failed**: two servers that disagree still exit 0,
+because the disagreement is the measurement. A cell the second server does not
+answer, or answers for another program, is a failure: it leaves `complete: false`
+and exits 3, so a comparison that only half ran cannot read as agreement.
+
 The transcript below is replayed by the docs check against the reference server
 this page starts, so the grid is executed rather than pasted:
 
@@ -652,12 +667,62 @@ formal        -0.364     0.364     0.000
 hedging       -0.036     0.036     0.000
 terse         -1.080     1.080     0.000
 warm          -0.061     0.061     0.000
+
+readouts    per cell (each row is its own program, each column is one axis)
+cell                     caution  formal  hedging   terse    warm
+sigma_gs/seed 7/-1σ/L14   -0.038  -0.364   -0.036  -1.080  -0.061
+sigma_gs/seed 7/1σ/L14     0.038   0.364    0.036   1.080   0.061
 ```
 
 `terse` spans ±1.08 because it is the axis the grid pushes: the remaining axes
 only pick up the pack's own overlap with it, and their range is the same overlap
 seen from the other side. CI runs this grid over HTTP in
 `scripts/check-bench.mjs`, so a cell that stops answering fails the build.
+
+The same grid against two servers shows what `--compare` adds. Here both are the
+reference server, so the difference must be exactly zero; a page below shows the
+number rather than claiming the transports agree:
+
+<!-- replay: gsp-server 8788 -->
+
+```console
+$ gimbal bench research/bench/gsp.yaml --execute --url http://127.0.0.1:8787 --compare http://127.0.0.1:8788 --pack examples/review-bot/pack.json --out /tmp/gimbal-bench-gsp-compare
+cell        sigma_gs/seed 7/-1σ/L14 → readouts from http://127.0.0.1:8787
+cell        sigma_gs/seed 7/1σ/L14 → readouts from http://127.0.0.1:8787
+wrote       /tmp/gimbal-bench-gsp-compare/gsp-readouts.json
+bench       gsp-001
+backend     prompt
+pack        sha256:dcbb729c6863…
+cells       2 (1 models × 1 conditions × 1 seeds × 2 coefficients × 1 layers)
+metrics     fluency
+note        plan only; no model was run
+
+executed    2 of 2 cells
+note        the server returned readouts for each program; these are not Run Records, and no model was run
+
+readouts    2 of 2 cells answered
+axis         min       max      mean   (across the answered cells; each is its own program)
+caution       -0.038     0.038     0.000
+formal        -0.364     0.364     0.000
+hedging       -0.036     0.036     0.000
+terse         -1.080     1.080     0.000
+warm          -0.061     0.061     0.000
+
+readouts    per cell (each row is its own program, each column is one axis)
+cell                     caution  formal  hedging   terse    warm
+sigma_gs/seed 7/-1σ/L14   -0.038  -0.364   -0.036  -1.080  -0.061
+sigma_gs/seed 7/1σ/L14     0.038   0.364    0.036   1.080   0.061
+
+compare     http://127.0.0.1:8788 · 2 of 2 cells matched · largest |Δ| 0.000
+delta       second server − first server per cell (each row is its own program; a difference is not an effect)
+cell                     caution  formal  hedging  terse   warm
+sigma_gs/seed 7/-1σ/L14    0.000   0.000    0.000  0.000  0.000
+sigma_gs/seed 7/1σ/L14     0.000   0.000    0.000  0.000  0.000
+```
+
+CI runs the same comparison between two reference servers in
+`scripts/check-bench.mjs`: every delta must be exactly zero, so a compare that
+never reads the second answer fails rather than passing as agreement.
 
 ## Exit codes
 
