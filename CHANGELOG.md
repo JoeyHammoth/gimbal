@@ -10,6 +10,13 @@ an RFC and a migration note.
 
 ### Added
 
+- The README, wiki and Pages site were rebuilt around the `terminal` preset in
+  one `site.config.mjs` manifest: a generated light/dark banner and 1280 × 640
+  social preview, a three-step quick start, an on-this-page rail, a CSS-only
+  terminal hero, a 404 page, `llms.txt`, wiki sources in `docs/wiki/` and a
+  guarded sync workflow. Published URLs are unchanged and the site still ships
+  no client-side JavaScript.
+
 - `interaction --compare` counts a difference that is only the clamp set on one
   `clamps` line instead of one `report` row per program: the clamp sets differ
   from program to program, so the rows stated one fact many times. A budget

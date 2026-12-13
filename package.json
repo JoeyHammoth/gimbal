@@ -10,6 +10,7 @@
     "typecheck": "pnpm -r typecheck",
     "site": "node scripts/build-site.mjs",
     "docs:cli": "node scripts/sync-cli-docs.mjs",
+    "docs:assets": "node scripts/make-banner.mjs",
     "docs:test": "node --test scripts/sync-cli-docs.test.mjs",
     "filter:test": "node --test scripts/filter-model.test.mjs",
     "colour:test": "node --test scripts/colour.test.mjs",
