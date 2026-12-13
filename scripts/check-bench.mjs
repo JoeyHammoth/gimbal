@@ -25,9 +25,11 @@ const PACK_HASH = "dcbb729c68637cb20dfcea93c26787ad6da436fc16be48e1329f5949c5e0b
  * `spawnSync`; the server prints the port it actually bound, which is how the
  * gate follows an ephemeral port instead of racing for a fixed one.
  */
-function startReferenceServer() {
+function startReferenceServer(bug) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, "serve", "--port", "0"], {
+    const argv = [cli, "serve", "--port", "0"];
+    if (bug !== undefined) argv.push("--break", bug);
+    const child = spawn(process.execPath, argv, {
       cwd: root,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -172,6 +174,7 @@ metrics: [fluency]
   // and the command exits 3.
   const served = await startReferenceServer();
   let peer = null;
+  let rounded = null;
   try {
     const gspDir = path.join(directory, "gsp");
     const answered = spawnSync(
@@ -244,19 +247,64 @@ metrics: [fluency]
     assert.match(compared.stdout, /compare {5}\S+ · 2 of 2 cells matched/);
     assert.match(compared.stdout, /largest \|Δ\| 0\.000/);
     assert.match(compared.stdout, /sigma_gs\/seed 7\/-1σ\/L14\s+0\.000/);
+
+    // 5. A deliberately rounded server must not compare as agreement. The
+    // seeded `quantized-activation` bug rounds every activation to 1/1024, so
+    // each difference is below the three decimals the delta table prints: a
+    // gate that read the formatted text would pass here. With `--max-delta 0`
+    // the command must exit 3, keep `complete` true (every cell answered) and
+    // print the difference at six decimals.
+    rounded = await startReferenceServer("quantized-activation");
+    const roundedDir = path.join(directory, "gsp-rounded");
+    const gated = spawnSync(
+      process.execPath,
+      [
+        cli,
+        "bench",
+        gspConfig,
+        "--execute",
+        "--url",
+        served.url,
+        "--compare",
+        rounded.url,
+        "--max-delta",
+        "0",
+        "--pack",
+        pack,
+        "--out",
+        roundedDir,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(gated.status, 3, `${gated.stdout}${gated.stderr}`);
+    const quantized = JSON.parse(readFileSync(path.join(roundedDir, "gsp-readouts.json"), "utf8"));
+    assert.equal(quantized.complete, true, "the grid was answered; the gate is about agreement");
+    assert.equal(quantized.compare.maxDelta, 0);
+    assert.equal(quantized.compare.within, false);
+    const differing = quantized.compare.summary.filter((entry) => entry.maxAbs > 0);
+    assert.equal(differing.length, 5, "a rounded server differs on every axis");
+    assert.ok(
+      differing.every((entry) => entry.maxAbs < 0.001),
+      `the rounding difference should be below display precision: ${JSON.stringify(differing)}`,
+    );
+    assert.match(gated.stdout, /largest \|Δ\| 0\.000/);
+    assert.match(
+      gated.stdout,
+      /tolerance {3}--max-delta 0 · largest \|Δ\| 0\.000323 \(formal\) · outside/,
+    );
+    assert.match(gated.stdout, /RESULT {6}fail/);
   } finally {
-    if (peer !== null) {
-      peer.child.kill();
-      await new Promise((resolve) => peer.child.once("exit", resolve));
+    for (const child of [rounded, peer, served]) {
+      if (child === null) continue;
+      child.child.kill();
+      await new Promise((resolve) => child.child.once("exit", resolve));
     }
-    served.child.kill();
-    await new Promise((resolve) => served.child.once("exit", resolve));
   }
 
   process.stdout.write(
-    `bench smoke: ${product} cells planned, ${files.length - 1} executed by ${path.basename(
-      runner,
-    )}, raw units refused, GSP grid complete, two servers agree\n`,
+          `bench smoke: ${product} cells planned, ${files.length - 1} executed by ${path.basename(
+        runner,
+      )}, raw units refused, GSP grid complete, two servers agree, a rounded server is caught by --max-delta\n`,
   );
 } finally {
   rmSync(directory, { recursive: true, force: true });

@@ -132,24 +132,42 @@ export function parseTranscript(block) {
 }
 
 /**
- * The reference-server ports a page asks the replay to start.
+ * The servers a page asks the replay to start.
  *
  * `<!-- replay: gsp-server 8787 -->` makes the docs check start `gimbal serve`
  * on that port before replaying the page, so a transcript that talks to a
  * server is checked rather than pasted. A page that compares two servers
- * carries one annotation per port. The commands in the block still name the
- * URLs a reader would use.
+ * carries one annotation per port. `break=<bug-id>` starts one of the seeded
+ * broken servers instead (`gimbal serve --break`), so a page can replay a
+ * transcript that is supposed to fail. The commands in the block still name
+ * the URLs a reader would use.
  */
-export function gspReplayPorts(markdown) {
-  const ports = [];
-  for (const match of markdown.matchAll(/<!-- replay: gsp-server (\d+) -->/g)) {
+export function gspReplayServers(markdown) {
+  const servers = [];
+  for (const match of markdown.matchAll(
+    /<!-- replay: gsp-server (\d+)(?: break=([a-z0-9-]+))? -->/g,
+  )) {
     const port = Number(match[1]);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       fail(`replay server port ${match[1]} is not a usable port`);
     }
-    if (!ports.includes(port)) ports.push(port);
+    const bug = match[2] ?? null;
+    const found = servers.find((server) => server.port === port);
+    if (found !== undefined) {
+      // One port is one process; two annotations must describe the same one.
+      if (found.bug !== bug) {
+        fail(`replay server port ${port} is annotated with two different servers`);
+      }
+      continue;
+    }
+    servers.push({ port, bug });
   }
-  return ports;
+  return servers;
+}
+
+/** The ports alone, which is what the drift check compares against. */
+export function gspReplayPorts(markdown) {
+  return gspReplayServers(markdown).map((server) => server.port);
 }
 
 /** The local URLs a page's console blocks will call with `--url` or `--compare`. */
@@ -215,8 +233,11 @@ export function replayServerDrift(markdown) {
 }
 
 /** Start `gimbal serve` and wait for it to announce the port it owns. */
-async function startReferenceServer(port) {
-  const child = spawn(process.execPath, [cli, "serve", "--port", String(port)], {
+async function startReferenceServer(port, bug) {
+  const argv = [cli, "serve", "--port", String(port)];
+  if (bug !== null) argv.push("--break", bug);
+  const label = bug === null ? "reference server" : `server --break ${bug}`;
+  const child = spawn(process.execPath, argv, {
     cwd: root,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -224,7 +245,7 @@ async function startReferenceServer(port) {
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`the reference server did not start on ${port}: ${output.trim()}`));
+      reject(new Error(`the ${label} did not start on ${port}: ${output.trim()}`));
     }, 10_000);
     const collect = (chunk) => {
       output += chunk;
@@ -237,7 +258,7 @@ async function startReferenceServer(port) {
     child.stderr.setEncoding("utf8").on("data", collect);
     child.once("exit", (code) => {
       clearTimeout(timer);
-      reject(new Error(`the reference server exited ${code} before it was ready: ${output.trim()}`));
+      reject(new Error(`the ${label} exited ${code} before it was ready: ${output.trim()}`));
     });
   });
   return child;
@@ -359,15 +380,17 @@ export async function main(argv = process.argv.slice(2)) {
   let generated = null;
   const table = () => (generated ??= renderTable(parseHelp(runHelp())));
 
-  // A page can ask for the model-free reference server(s), so its `--url`
+    // A page can ask for the model-free reference server(s), so its `--url`
   // example is replayed instead of only described. Each annotated port is
-  // started once and all are stopped however the loop ends; rewriting tables
-  // does not run examples.
+  // started once, with its seeded bug if the annotation names one, and all are
+  // stopped however the loop ends; rewriting tables does not run examples.
   const servers = new Map();
   if (check) {
     for (const { markdown } of pages) {
-      for (const port of gspReplayPorts(markdown)) {
-        if (!servers.has(port)) servers.set(port, await startReferenceServer(port));
+      for (const target of gspReplayServers(markdown)) {
+        if (!servers.has(target.port)) {
+          servers.set(target.port, await startReferenceServer(target.port, target.bug));
+        }
       }
     }
   }

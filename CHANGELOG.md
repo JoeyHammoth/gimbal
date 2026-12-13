@@ -22,6 +22,17 @@ an RFC and a migration note.
   annotation (and an annotation no block uses), and starts one server per
   annotated port, so the two-server transcript is replayed rather than pasted.
 
+- `gimbal bench --compare --max-delta <n>` gates a comparison on agreement
+  instead of only reporting it: the command exits 3 when any axis's largest
+  absolute difference is above the declared tolerance, while `complete` still
+  describes a fully answered grid. `gsp-readouts.json` carries `compare.maxDelta`
+  and `compare.within`, and the terminal prints a tolerance line with the
+  largest difference at six decimals plus `RESULT pass|fail`. The docs replay
+  check accepts `<!-- replay: gsp-server <port> break=<bug-id> -->`, so a page
+  can replay a comparison against a deliberately broken server; the CLI page
+  now shows `--break quantized-activation` failing at `--max-delta 0`, and
+  `scripts/check-bench.mjs` gates the same rounded server.
+
 - `gimbal bench --execute --url` reports a per-axis readout summary: `gsp-readouts.json`
   now carries `axes`, `planned`, `answered`, `complete` and one `summary` row
   (min, max, mean across the answered cells) per axis, and the terminal prints

@@ -326,6 +326,133 @@ test("bench --compare diffs the same grid across two servers without failing on 
   }
 });
 
+test("bench --compare --max-delta fails a difference above the tolerance", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  try {
+    const config = writeConfig(dir);
+    const served = await serve(createReferenceServer());
+    // Every readout against this server is zero, so the difference is the
+    // first server's own readouts and terse is the largest at 1.080.
+    const quiet: ConformanceServer = {
+      id: "zeroed",
+      apply: (request) => ({
+        programId: programId(request.program),
+        activation: new Float64Array(request.activation.length),
+        clamped: [],
+        budgetUsed: 0,
+        budgetCap: 1,
+      }),
+    };
+    const peer = await serve(quiet);
+    try {
+      const gated = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        served.url,
+        "--compare",
+        peer.url,
+        "--max-delta",
+        "0.001",
+        "--pack",
+        packFile,
+        "--out",
+        path.join(dir, "gated"),
+      ]);
+      // The grid is fully answered; what failed is agreement.
+      assert.equal(gated.status, 3, `${gated.stdout}${gated.stderr}`);
+      assert.match(
+        gated.stdout,
+        /tolerance {3}--max-delta 0\.001 · largest \|Δ\| 1\.080000 \(terse\) · outside/,
+      );
+      assert.match(gated.stdout, /RESULT {6}fail/);
+      const report = JSON.parse(
+        readFileSync(path.join(dir, "gated", "gsp-readouts.json"), "utf8"),
+      ) as {
+        complete: boolean;
+        compare: { maxDelta: number | null; within: boolean };
+      };
+      assert.equal(report.complete, true);
+      assert.equal(report.compare.maxDelta, 0.001);
+      assert.equal(report.compare.within, false);
+
+      const allowed = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        served.url,
+        "--compare",
+        peer.url,
+        "--max-delta",
+        "2",
+        "--pack",
+        packFile,
+        "--out",
+        path.join(dir, "allowed"),
+      ]);
+      assert.equal(allowed.status, 0, `${allowed.stdout}${allowed.stderr}`);
+      assert.match(allowed.stdout, /· within/);
+      assert.match(allowed.stdout, /RESULT {6}pass/);
+      const permitted = JSON.parse(
+        readFileSync(path.join(dir, "allowed", "gsp-readouts.json"), "utf8"),
+      ) as { compare: { maxDelta: number | null; within: boolean } };
+      assert.equal(permitted.compare.maxDelta, 2);
+      assert.equal(permitted.compare.within, true);
+    } finally {
+      await peer.close();
+      await served.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("bench --max-delta without --compare, or without a number, is a usage error", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  try {
+    const config = writeConfig(dir);
+    const alone = await run([
+      "bench",
+      config,
+      "--execute",
+      "--url",
+      "http://127.0.0.1:1",
+      "--max-delta",
+      "0.001",
+      "--pack",
+      packFile,
+      "--out",
+      path.join(dir, "alone"),
+    ]);
+    assert.equal(alone.status, 2);
+    assert.match(alone.stderr, /--max-delta needs --compare/);
+
+    // A tolerance has to be a number a check can gate on; `auto` is refused
+    // rather than silently treated as zero or infinity.
+    const word = await run([
+      "bench",
+      config,
+      "--execute",
+      "--url",
+      "http://127.0.0.1:1",
+      "--compare",
+      "http://127.0.0.1:2",
+      "--max-delta",
+      "auto",
+      "--pack",
+      packFile,
+      "--out",
+      path.join(dir, "word"),
+    ]);
+    assert.equal(word.status, 2);
+    assert.match(word.stderr, /finite non-negative number, got "auto"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a compare server that answers for another program fails the cell", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
   const outDir = path.join(dir, "out");
