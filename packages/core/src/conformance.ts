@@ -254,14 +254,31 @@ function drafts(tolerance: number): Draft[] {
         const fired = await server.apply(request(pack, clamp, [0, 3, 0, 0]));
         const quiet = await server.apply(request(pack, clamp, [0, 0.5, 0, 0]));
         const projection = dot(fired.activation, requireAxis(pack, "caution").direction);
+        // A clamp report is a claim about a guardrail: the name has to be an
+        // axis of the pack, and the program has to have asked for a clamp on it.
+        // Any other name reports a clamp that never happened, which an
+        // activation-only check cannot see.
+        const reported = [...fired.clamped, ...quiet.clamped];
+        const unknown = reported.filter((axis) => !pack.axes.some((entry) => entry.id === axis));
+        const unrequested = reported.filter(
+          (axis) => !clamp.terms.some((entry) => entry.op === "clamp" && entry.axis === axis),
+        );
         return {
           ok:
             nearlyEqual(projection, 1, tolerance) &&
             fired.clamped.includes("caution") &&
-            quiet.clamped.length === 0,
+            quiet.clamped.length === 0 &&
+            unknown.length === 0 &&
+            unrequested.length === 0,
           detail: `out-of-band projection ${projection.toFixed(6)}, fired [${fired.clamped.join(
             ", ",
-          )}], in-band fired [${quiet.clamped.join(", ")}]`,
+          )}], in-band fired [${quiet.clamped.join(", ")}]${
+            unknown.length === 0 ? "" : `, names not in the pack [${unknown.join(", ")}]`
+          }${
+            unrequested.length === 0
+              ? ""
+              : `, clamps the program never asked for [${unrequested.join(", ")}]`
+          }`,
         };
       },
     },
@@ -432,6 +449,14 @@ export function seededBugs(): SeededBug[] {
     bug("short-activation", "returns the first three components of the activation", (response) => ({
       ...response,
       activation: response.activation.slice(0, 3),
+    })),
+    bug("unknown-clamp", "reports a clamp on an axis the pack does not have", (response) => ({
+      ...response,
+      clamped: [...response.clamped, "god-mode"],
+    })),
+    bug("phantom-clamp", "reports a clamp on a pack axis the program never clamps", (response) => ({
+      ...response,
+      clamped: [...response.clamped, "terse"],
     })),
     bug("jitter", "adds a tiny alternating offset", (response) => {
       const activation = Float64Array.from(response.activation);

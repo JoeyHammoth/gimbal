@@ -1401,6 +1401,18 @@ function unknownClampAxis(
 }
 
 /**
+ * The first clamp axis a server names that the program never asked to clamp, or
+ * undefined. `unknownClampAxis` asks whether the pack has the axis at all; this
+ * is the narrower question, and the one a report has to answer: a clamp on an
+ * axis with no clamp term is a guardrail the cell never installed.
+ */
+function unrequestedClampAxis(program: Program, clamped: readonly string[]): string | undefined {
+  return clamped.find(
+    (axis) => !program.terms.some((entry) => entry.op === "clamp" && entry.axis === axis),
+  );
+}
+
+/**
  * Whether two servers reported the same clamp set and budget for a cell.
  * The clamp set is order-insensitive; the budget numbers are compared exactly,
  * because both servers report the same protocol field and a difference is the
@@ -1584,6 +1596,15 @@ async function commandBench(args: Args): Promise<number> {
           );
           continue;
         }
+        // A bench cell's program is a push with no clamp term, so any clamp it
+        // reports is a guardrail the cell never installed.
+        const unrequestedClamp = unrequestedClampAxis(program, answer.clamped);
+        if (unrequestedClamp !== undefined) {
+          failures.push(
+            `${label}: server reported a clamp on "${unrequestedClamp}", but the program has no clamp term on it`,
+          );
+          continue;
+        }
         const readouts = pack.axes.map((axis) => {
           const direction = unit(axis.direction);
           return direction === undefined ? 0 : dot(answer.activation, direction);
@@ -1634,6 +1655,13 @@ async function commandBench(args: Args): Promise<number> {
           if (otherUnknownClamp !== undefined) {
             failures.push(
               `${label}: compare server ${otherBase} reported a clamp on "${otherUnknownClamp}", which is not in the pack`,
+            );
+            continue;
+          }
+          const otherUnrequestedClamp = unrequestedClampAxis(program, other.clamped);
+          if (otherUnrequestedClamp !== undefined) {
+            failures.push(
+              `${label}: compare server ${otherBase} reported a clamp on "${otherUnrequestedClamp}", but the program has no clamp term on it`,
             );
             continue;
           }
@@ -1956,6 +1984,25 @@ async function commandBench(args: Args): Promise<number> {
 }
 
 /** How two servers' interaction maps differ, entry by entry. */
+interface InteractionReport {
+  readonly clamped: readonly string[];
+  readonly budgetUsed: number;
+  readonly budgetCap: number;
+}
+
+/** One program's answer from a server, readout and report together. */
+interface InteractionAnswer extends InteractionReport {
+  readonly activation: number[];
+}
+
+/** One program's clamps and budget on each server, and whether they agree. */
+interface InteractionReportDiff {
+  readonly program: string;
+  readonly match: boolean;
+  readonly first: InteractionReport;
+  readonly second: InteractionReport;
+}
+
 interface InteractionCompare {
   readonly server: string;
   readonly maxDelta: number | null;
@@ -1964,6 +2011,9 @@ interface InteractionCompare {
   readonly worst: { readonly row: string; readonly col: string };
   /** `deltas[i][j]` = second server's δ(programs[i], programs[j]) − the first's. */
   readonly deltas: readonly (readonly number[])[];
+  /** Programs whose clamps and budget agreed, and every program's pair. */
+  readonly reportsMatched: number;
+  readonly reports: readonly InteractionReportDiff[];
 }
 
 async function commandInteraction(args: Args): Promise<number> {
@@ -2035,7 +2085,10 @@ async function commandInteraction(args: Args): Promise<number> {
   // A second server's answers, when --compare asks for them. They are kept
   // beside the first so both maps are built from the same programs.
   let comparedBase: string | null = null;
-  let comparedAnswers: Map<string, number[]> | null = null;
+  let comparedAnswers: Map<string, InteractionAnswer> | null = null;
+  // Clamps and budget for each program both servers answered, built where the
+  // program labels are in scope; empty until a comparison asks both.
+  let comparedReports: readonly InteractionReportDiff[] = [];
   if (runner !== undefined || url !== undefined) {
     const empty = emptyProgram(hash);
     // δ needs B(p ⊕ q) as well as B(p) and B(q), so the runner or server is
@@ -2109,8 +2162,8 @@ async function commandInteraction(args: Args): Promise<number> {
       const timeoutMs = Math.max(1, numberFlag(args, "timeout", 10_000));
       // The same questions may go to two servers; each answer is labelled by
       // the transport that gave it, so a refusal names where it came from.
-      const ask = async (target: string, prefix: string): Promise<Map<string, number[]>> => {
-        const answers = new Map<string, number[]>();
+      const ask = async (target: string, prefix: string): Promise<Map<string, InteractionAnswer>> => {
+        const answers = new Map<string, InteractionAnswer>();
         for (const program of needed.values()) {
           const label = prefix === "" ? labelOf(program) : `${prefix} ${labelOf(program)}`;
           let response: ConformanceResponse;
@@ -2148,14 +2201,54 @@ async function commandInteraction(args: Args): Promise<number> {
             );
             continue;
           }
-          answers.set(programId(program), Array.from(response.activation));
+          // Each probe program clamps its own axis; a clamp on any other axis
+          // is a guardrail this program never asked for.
+          const unrequestedClamp = unrequestedClampAxis(program, response.clamped);
+          if (unrequestedClamp !== undefined) {
+            problems.push(
+              `${label}: server reported a clamp on "${unrequestedClamp}", but the program has no clamp term on it`,
+            );
+            continue;
+          }
+          answers.set(programId(program), {
+            activation: Array.from(response.activation),
+            clamped: [...response.clamped],
+            budgetUsed: response.budgetUsed,
+            budgetCap: response.budgetCap,
+          });
         }
         return answers;
       };
-      for (const [id, values] of await ask(trimSlashes(url!), "")) supplied.set(id, values);
+      const firstMap = await ask(trimSlashes(url!), "");
+      for (const [id, answer] of firstMap) supplied.set(id, answer.activation);
       if (compareUrl !== undefined) {
         comparedBase = trimSlashes(compareUrl);
-        comparedAnswers = await ask(comparedBase, `compare server ${comparedBase}:`);
+        const secondMap = await ask(comparedBase, `compare server ${comparedBase}:`);
+        comparedAnswers = secondMap;
+        // A program is compared only where both servers answered it; a program
+        // one server refused already failed above, so its absence here is not
+        // read as agreement.
+        comparedReports = [...needed.values()].flatMap((program) => {
+          const first = firstMap.get(programId(program));
+          const second = secondMap.get(programId(program));
+          if (first === undefined || second === undefined) return [];
+          return [
+            {
+              program: labelOf(program),
+              match: sameReports(first, second),
+              first: {
+                clamped: first.clamped,
+                budgetUsed: first.budgetUsed,
+                budgetCap: first.budgetCap,
+              },
+              second: {
+                clamped: second.clamped,
+                budgetUsed: second.budgetUsed,
+                budgetCap: second.budgetCap,
+              },
+            },
+          ];
+        });
       }
     }
     if (problems.length > 0) {
@@ -2195,11 +2288,11 @@ async function commandInteraction(args: Args): Promise<number> {
   if (comparedAnswers !== null && comparedBase !== null) {
     const answers = comparedAnswers;
     const otherReadout = (program: Program): number[] => {
-      const values = answers.get(programId(program));
-      if (values === undefined) {
+      const answer = answers.get(programId(program));
+      if (answer === undefined) {
         fail("GIMBAL_E_RESPONSE", `no readout was supplied for program ${programId(program)}`);
       }
-      return values;
+      return answer.activation;
     };
     const other = interactionMap(otherReadout, programs);
     const deltas = map.matrix.map((row, i) =>
@@ -2225,6 +2318,8 @@ async function commandInteraction(args: Args): Promise<number> {
       largest,
       worst: { row: axes[worstRow] ?? "", col: axes[worstCol] ?? "" },
       deltas,
+      reportsMatched: comparedReports.filter((entry) => entry.match).length,
+      reports: comparedReports,
     };
   }
   const laws =
@@ -2263,6 +2358,13 @@ async function commandInteraction(args: Args): Promise<number> {
                   largest: compare.largest,
                   worst: compare.worst,
                   deltas: compare.deltas.map((row) => [...row]),
+                  reportsMatched: compare.reportsMatched,
+                  reports: compare.reports.map((entry) => ({
+                    program: entry.program,
+                    match: entry.match,
+                    first: { ...entry.first, clamped: [...entry.first.clamped] },
+                    second: { ...entry.second, clamped: [...entry.second.clamped] },
+                  })),
                 },
           note,
         },
@@ -2310,6 +2412,20 @@ async function commandInteraction(args: Args): Promise<number> {
         `  ${axes[i]!.slice(0, 9).padEnd(9)} ${compare.deltas[i]!
           .map((value) => fixed(value, 3).padStart(8))
           .join(" ")}`,
+      );
+    }
+    // The maps are not the whole answer: each server also says which clamps
+    // fired and what budget it used. Those are reported per program, not gated
+    // by --max-delta, which is about δ.
+    out(
+      `reports     ${compare.reportsMatched} of ${compare.reports.length} programs agree on clamps and budget`,
+    );
+    const describe = (entry: InteractionReport): string =>
+      `clamps [${entry.clamped.join(", ")}] budget ${fixed(entry.budgetUsed)}/${fixed(entry.budgetCap)}`;
+    for (const entry of compare.reports) {
+      if (entry.match) continue;
+      out(
+        `report      ${entry.program}: first ${describe(entry.first)} · second ${describe(entry.second)}`,
       );
     }
   }

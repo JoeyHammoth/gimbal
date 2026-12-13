@@ -10,6 +10,21 @@ an RFC and a migration note.
 
 ### Added
 
+- `gimbal bench --execute --url` and `interaction --url` refuse a clamp report on
+  an axis the program has no `clamp` term for. The pack check asks whether the
+  axis exists; this asks whether the program installed a guardrail on it, so a
+  report cannot describe a clamp no cell asked for. `clamp-bounds-and-reports`
+  asserts both, and two seeded servers name the guarantees separately:
+  `unknown-clamp` reports an axis outside the pack and `phantom-clamp` reports a
+  pack axis the program never clamps. The CLI page replays `--break
+  unknown-clamp` as a compare server.
+
+- `gimbal interaction --url <a> --compare <b>` reports each program's clamps and
+  budget on both servers beside the map difference: `compare.reportsMatched`
+  counts the programs that agree and `compare.reports` carries both values for
+  every program both servers answered. These are reported, not gated by
+  `--max-delta`, which stays about δ.
+
 - `gimbal bench --execute --url <a> --compare <b>` sends each cell's program to a
   second GSP server and reports the signed readout difference per cell and, per
   axis, the largest absolute and mean signed difference over the cells both

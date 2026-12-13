@@ -132,7 +132,7 @@ interface GspTestServer {
  * program in every answer.
  */
 async function gspServer(
-  mode: "reference" | "broken" | "wrong-program",
+  mode: "reference" | "broken" | "wrong-program" | "report-only",
 ): Promise<GspTestServer> {
   const core = await import(
     pathToFileURL(path.join(root, "packages", "core", "dist", "src", "index.js")).href
@@ -170,7 +170,11 @@ async function gspServer(
             })()
           : mode === "wrong-program"
             ? { ...answer, programId: "0".repeat(64) }
-            : answer;
+            : mode === "report-only"
+              // Same activation, different budget: a report disagreement that
+              // the readout comparison cannot see.
+              ? { ...answer, budgetUsed: 0 }
+              : answer;
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(core.encodeGspResponse(result)));
     } catch (error) {
@@ -337,6 +341,114 @@ test("interaction --compare --max-delta fails when the second server's map diffe
   } finally {
     await second.close();
     await first.close();
+  }
+});
+
+test("interaction --compare reports clamp and budget differences without gating on them", async () => {
+  const first = await gspServer("reference");
+  const second = await gspServer("report-only");
+  try {
+    const result = await runAsync([
+      "interaction",
+      pack,
+      "--url",
+      first.url,
+      "--compare",
+      second.url,
+      "--max-delta",
+      "0",
+    ]);
+    // The activations agree exactly, so the tolerance gate passes; the second
+    // server's budget does not, and that is reported rather than gated.
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /tolerance {3}--max-delta 0 · largest \|Δ\| 0\.000000 \(\w+\/\w+\) · within/);
+    // The empty program uses no budget on either server, so it is the one
+    // program that agrees; every other program is reported and none is gated.
+    assert.match(result.stdout, /reports {5}1 of 31 programs agree on clamps and budget/);
+    assert.match(
+      result.stdout,
+      /report {6}(caution|formal|hedging|terse|warm): first clamps \[\w+\] budget \d\.\d{3}\/\d\.\d{3} · second clamps \[\w+\] budget 0\.000\/\d\.\d{3}/,
+    );
+    assert.match(result.stdout, /RESULT {6}pass/);
+
+    const json = await runAsync([
+      "interaction",
+      pack,
+      "--url",
+      first.url,
+      "--compare",
+      second.url,
+      "--max-delta",
+      "0",
+      "--json",
+    ]);
+    const report = JSON.parse(json.stdout) as {
+      compare: {
+        within: boolean;
+        reportsMatched: number;
+        reports: {
+          program: string;
+          match: boolean;
+          first: { clamped: string[]; budgetUsed: number; budgetCap: number };
+          second: { clamped: string[]; budgetUsed: number };
+        }[];
+      } | null;
+    };
+    assert.equal(report.compare!.within, true);
+    assert.equal(report.compare!.reportsMatched, 1);
+    // Every program both servers answered is in the comparison, so a program
+    // missing from it cannot silently count as agreeing.
+    assert.equal(report.compare!.reports.length, 31);
+    const mismatched = report.compare!.reports.filter((entry) => entry.program !== "empty");
+    assert.equal(mismatched.length, 30);
+    for (const entry of mismatched) {
+      assert.equal(entry.match, false, entry.program);
+      assert.equal(entry.second.budgetUsed, 0, entry.program);
+      assert.notEqual(entry.first.budgetUsed, 0, entry.program);
+    }
+    assert.deepEqual(
+      report.compare!.reports.slice(0, 5).map((entry) => entry.program),
+      ["caution", "formal", "hedging", "terse", "warm"],
+    );
+  } finally {
+    await second.close();
+    await first.close();
+  }
+});
+
+/** An answer that reports a pack axis the program has no clamp term on. */
+test("interaction --url refuses a clamp the program never asked for", async () => {
+  const core = await import(
+    pathToFileURL(path.join(root, "packages", "core", "dist", "src", "index.js")).href
+  );
+  const reference = core.createReferenceServer();
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    const decoded = core.decodeGspRequest(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    const answer = reference.apply(decoded);
+    response.setHeader("content-type", "application/json");
+    response.end(
+      JSON.stringify(core.encodeGspResponse({ ...answer, clamped: ["caution"] })),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address() as AddressInfo;
+  try {
+    const result = await runAsync([
+      "interaction",
+      pack,
+      "--url",
+      `http://127.0.0.1:${address.port}`,
+    ]);
+    assert.equal(result.status, 3, result.stderr);
+    assert.match(
+      result.stdout,
+      /server reported a clamp on "caution", but the program has no clamp term on it/,
+    );
+    assert.match(result.stdout, /RESULT\s+fail/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
 
