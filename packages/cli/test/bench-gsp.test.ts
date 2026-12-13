@@ -393,10 +393,13 @@ test("bench --compare diffs the same grid across two servers without failing on 
         assert.equal(cell.budgetCap, 1);
       }
       assert.match(result.stdout, /reports {5}0 of 2 cells agree on clamps and budget/);
+      // The clamps agree (both empty), so the line names the budget, the one
+      // field that changed, rather than repeating an equal clamp set.
       assert.match(
         result.stdout,
-        /report {6}.*: first clamps \[\] budget 1\.080\/1\.500 · second clamps \[\] budget 0\.000\/1\.000/,
+        /report {6}.*: budget first 1\.080\/1\.500 · second 0\.000\/1\.000/,
       );
+      assert.doesNotMatch(result.stdout, /report {6}.*: clamps/);
       assert.deepEqual(report.compare.summary.map((entry) => entry.axis), [
         "caution",
         "formal",
@@ -415,6 +418,54 @@ test("bench --compare diffs the same grid across two servers without failing on 
     } finally {
       await peer.close();
       await served.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a budget over its cap is flagged on both servers, not gated", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  try {
+    const config = writeConfig(dir);
+    // Both servers spend 2.000 against the same 1.500 cap, so the reports agree
+    // and no per-cell line is printed: the aggregate `over` line is the only
+    // place an over-cap budget appears, and it does not change the exit status.
+    const over: ConformanceServer = {
+      id: "over-cap",
+      apply: (request) => ({ ...createReferenceServer().apply(request), budgetUsed: 2 }),
+    };
+    const first = await serve(over);
+    const second = await serve(over);
+    try {
+      const result = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        first.url,
+        "--compare",
+        second.url,
+        "--pack",
+        packFile,
+        "--out",
+        path.join(dir, "out"),
+      ]);
+      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+      assert.match(result.stdout, /reports {5}2 of 2 cells agree on clamps and budget/);
+      assert.match(
+        result.stdout,
+        /over {8}2 of 2 cells report a budget over its cap on the first server, 2 on the second/,
+      );
+      assert.doesNotMatch(result.stdout, /report {6}sigma_gs/);
+      const report = JSON.parse(
+        readFileSync(path.join(dir, "out", "gsp-readouts.json"), "utf8"),
+      ) as { compare: { reportsMatched: number; cells: { budgetUsed: number }[] } };
+      assert.equal(report.compare.reportsMatched, 2);
+      assert.equal(report.compare.cells[0]!.budgetUsed, 2);
+    } finally {
+      await second.close();
+      await first.close();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

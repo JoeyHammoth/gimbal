@@ -289,8 +289,9 @@ next step, and its numbers would be measurements of that backend.
 posts each probe program and each pairwise merge to `/gsp/v0/apply` with the
 panel's synthetic probe activation, reads δ from the activations the server
 returns, and refuses an answer that names another program, has the wrong width,
-reports a clamp on an axis the pack does not have, or is not finite. `gimbal serve` is the model-free reference; a real steering
-server needs no runner script, only the route. The readouts are the server's,
+reports a clamp on an axis the pack does not have or on one the program has no
+`clamp` term for, or is not finite. `gimbal serve` is the model-free reference;
+a real steering server needs no runner script, only the route. The readouts are the server's,
 so the output names the URL and says gimbal ran no model. `--runner` and
 `--url` are alternatives, not a combination.
 
@@ -304,10 +305,13 @@ agree exactly, so every entry is zero.
 
 Every answer also carries the clamps that fired and the budget the server used.
 Those are compared per program — one entry per probe program, per merge and for
-the empty program — and the command says how many agree (`reports`) and lists
-every disagreement with both values. They are reported, not gated by
-`--max-delta`, which is about δ: two servers can agree on every map entry and
-still report different budgets.
+the empty program — and the command says how many agree (`reports`) and prints
+each disagreement as the field that changed, with both values. A budget above
+its own cap is marked `(over cap)`, and an `over` line counts those programs on
+each server even when the two agree: an overrun is one server's claim about
+itself, not a difference. These fields are reported, not gated by `--max-delta`,
+which is about δ: two servers can agree on every map entry and still report
+different budgets.
 
 ```console
 $ gimbal interaction examples/review-bot/pack.json --url http://127.0.0.1:8787 --compare http://127.0.0.1:8788 --max-delta 0
@@ -336,6 +340,7 @@ delta       second server − first server per matrix entry (each entry is δ fo
   terse        0.000    0.000    0.000    0.000    0.000
   warm         0.000    0.000    0.000    0.000    0.000
 reports     31 of 31 programs agree on clamps and budget
+over        29 of 31 programs report a budget over its cap on the first server, 29 on the second
 note        activations returned by http://127.0.0.1:8787; gimbal ran no model
 RESULT      pass
 ```
@@ -726,9 +731,13 @@ table rounds to zero.
 
 The second server's answer is more than its activation. Each cell also reports
 the clamps that fired and the budget it used, so the comparison says how many
-cells agree on those (`reports`) and lists every disagreement with both numbers.
-Those fields are reported, not gated by `--max-delta`, which is about readouts:
-a transport can agree on the numbers and still report a different budget.
+cells agree on those (`reports`) and prints each disagreement as the field that
+changed — `clamps`, `budget`, or both — with each server's value. A budget above
+its own cap is marked `(over cap)`, and an `over` line counts those cells on each
+server; it is printed even when the two agree, because the overrun is one
+server's claim about itself. These fields are reported, not gated by
+`--max-delta`, which is about readouts: a transport can agree on the numbers and
+still report a different budget.
 
 A clamp report is checked against the program, not only the pack. A bench cell's
 program is a push with no clamp term, so any axis a server calls clamped is a
@@ -770,6 +779,48 @@ sigma_gs/seed 7/-1σ/L14   -0.038  -0.364   -0.036  -1.080  -0.061
 sigma_gs/seed 7/1σ/L14     0.038   0.364    0.036   1.080   0.061
 
 compare     http://127.0.0.1:8792 · 0 of 2 cells matched · largest |Δ| 0.000
+$ echo $?
+3
+```
+
+The same rule holds for a name the pack does know: `--break phantom-clamp`
+appends `terse` to every report, and a cell's program has no `clamp` term on
+`terse`, so the comparison refuses the cell for a guardrail the program never
+installed. The transcript is replayed against that server:
+
+<!-- replay: gsp-server 8793 break=phantom-clamp -->
+
+```console
+$ gimbal bench research/bench/gsp.yaml --execute --url http://127.0.0.1:8787 --compare http://127.0.0.1:8793 --pack examples/review-bot/pack.json --out /tmp/gimbal-bench-gsp-phantom
+cell        sigma_gs/seed 7/-1σ/L14 → readouts from http://127.0.0.1:8787
+cell        sigma_gs/seed 7/1σ/L14 → readouts from http://127.0.0.1:8787
+wrote       /tmp/gimbal-bench-gsp-phantom/gsp-readouts.json
+bench       gsp-001
+backend     prompt
+pack        sha256:dcbb729c6863…
+cells       2 (1 models × 1 conditions × 1 seeds × 2 coefficients × 1 layers)
+metrics     fluency
+note        plan only; no model was run
+
+executed    2 of 2 cells
+problem     sigma_gs/seed 7/-1σ/L14: compare server http://127.0.0.1:8793 reported a clamp on "terse", but the program has no clamp term on it
+problem     sigma_gs/seed 7/1σ/L14: compare server http://127.0.0.1:8793 reported a clamp on "terse", but the program has no clamp term on it
+note        the server returned readouts for each program; these are not Run Records, and no model was run
+
+readouts    2 of 2 cells answered
+axis         min       max      mean   (across the answered cells; each is its own program)
+caution       -0.038     0.038     0.000
+formal        -0.364     0.364     0.000
+hedging       -0.036     0.036     0.000
+terse         -1.080     1.080     0.000
+warm          -0.061     0.061     0.000
+
+readouts    per cell (each row is its own program, each column is one axis)
+cell                     caution  formal  hedging   terse    warm
+sigma_gs/seed 7/-1σ/L14   -0.038  -0.364   -0.036  -1.080  -0.061
+sigma_gs/seed 7/1σ/L14     0.038   0.364    0.036   1.080   0.061
+
+compare     http://127.0.0.1:8793 · 0 of 2 cells matched · largest |Δ| 0.000
 $ echo $?
 3
 ```

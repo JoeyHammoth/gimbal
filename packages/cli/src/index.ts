@@ -1412,20 +1412,65 @@ function unrequestedClampAxis(program: Program, clamped: readonly string[]): str
   );
 }
 
+/** The fields of an answer that a comparison reports beside the readouts. */
+interface ReportFields {
+  readonly clamped: readonly string[];
+  readonly budgetUsed: number;
+  readonly budgetCap: number;
+}
+
+/** The clamp set as order-insensitive: how a report is compared, not printed. */
+function sameClampSet(first: readonly string[], second: readonly string[]): boolean {
+  const left = [...first].sort();
+  const right = [...second].sort();
+  return left.length === right.length && left.every((axis, index) => axis === right[index]);
+}
+
 /**
  * Whether two servers reported the same clamp set and budget for a cell.
  * The clamp set is order-insensitive; the budget numbers are compared exactly,
  * because both servers report the same protocol field and a difference is the
  * observation, not a rounding tolerance to hide.
  */
-function sameReports(
-  first: { readonly clamped: readonly string[]; readonly budgetUsed: number; readonly budgetCap: number },
-  second: { readonly clamped: readonly string[]; readonly budgetUsed: number; readonly budgetCap: number },
-): boolean {
-  if (first.budgetUsed !== second.budgetUsed || first.budgetCap !== second.budgetCap) return false;
-  const left = [...first.clamped].sort();
-  const right = [...second.clamped].sort();
-  return left.length === right.length && left.every((axis, index) => axis === right[index]);
+function sameReports(first: ReportFields, second: ReportFields): boolean {
+  return (
+    first.budgetUsed === second.budgetUsed &&
+    first.budgetCap === second.budgetCap &&
+    sameClampSet(first.clamped, second.clamped)
+  );
+}
+
+/**
+ * Whether a server says it spent more than its own cap. The reference core can
+ * answer a synthetic probe above the pack's budget, so this is a claim to mark,
+ * not a gate: a budget over its cap is reported as the server gave it.
+ */
+function budgetOverrun(entry: { readonly budgetUsed: number; readonly budgetCap: number }): boolean {
+  return entry.budgetUsed > entry.budgetCap;
+}
+
+/** One budget as a report line writes it, with an over-cap spend marked. */
+function budgetText(entry: { readonly budgetUsed: number; readonly budgetCap: number }): string {
+  return `${fixed(entry.budgetUsed)}/${fixed(entry.budgetCap)}${budgetOverrun(entry) ? " (over cap)" : ""}`;
+}
+
+/**
+ * The fields two reports disagree on, each named with both values. A field
+ * they agree on is left out: the line exists because something changed, and
+ * printing equal values beside the change invites reading them as the
+ * observation.
+ */
+function changedReportFields(first: ReportFields, second: ReportFields): string[] {
+  const fields: string[] = [];
+  if (!sameClampSet(first.clamped, second.clamped)) {
+    fields.push(
+      `clamps first [${first.clamped.join(", ")}] · second [${second.clamped.join(", ")}]`,
+    );
+  }
+  if (first.budgetUsed !== second.budgetUsed || first.budgetCap !== second.budgetCap) {
+    fields.push(`budget first ${budgetText(first)} · second ${budgetText(second)}`);
+  }
+  return fields;
 }
 
 /** Run one cell through a runner command, with the job on stdin. */
@@ -1950,18 +1995,26 @@ async function commandBench(args: Args): Promise<number> {
             out(
               `reports     ${gsp.compare.reportsMatched} of ${gsp.compare.cells.length} cells agree on clamps and budget`,
             );
-            const describeReport = (
-              clamped: readonly string[],
-              used: number,
-              cap: number,
-            ): string => `clamps [${clamped.join(", ")}] budget ${fixed(used)}/${fixed(cap)}`;
+            // An over-cap budget is one server's claim about itself, so it is
+            // counted even where the two servers agree: nothing else would
+            // print a number above the cap both of them reported.
+            let overFirst = 0;
+            let overSecond = 0;
+            for (const cell of gsp.compare.cells) {
+              const first = gsp.cells.find((entry) => entry.cell === cell.cell);
+              if (first !== undefined && budgetOverrun(first)) overFirst += 1;
+              if (budgetOverrun(cell)) overSecond += 1;
+            }
+            if (overFirst > 0 || overSecond > 0) {
+              out(
+                `over        ${overFirst} of ${gsp.compare.cells.length} cells report a budget over its cap on the first server, ${overSecond} on the second`,
+              );
+            }
             for (const cell of gsp.compare.cells) {
               if (cell.reportsMatch) continue;
               const first = gsp.cells.find((entry) => entry.cell === cell.cell);
               if (first === undefined) continue;
-              out(
-                `report      ${cell.label}: first ${describeReport(first.clamped, first.budgetUsed, first.budgetCap)} · second ${describeReport(cell.clamped, cell.budgetUsed, cell.budgetCap)}`,
-              );
+              out(`report      ${cell.label}: ${changedReportFields(first, cell).join(" · ")}`);
             }
           }
           if (gsp.compare.maxDelta !== null) {
@@ -2420,12 +2473,20 @@ async function commandInteraction(args: Args): Promise<number> {
     out(
       `reports     ${compare.reportsMatched} of ${compare.reports.length} programs agree on clamps and budget`,
     );
-    const describe = (entry: InteractionReport): string =>
-      `clamps [${entry.clamped.join(", ")}] budget ${fixed(entry.budgetUsed)}/${fixed(entry.budgetCap)}`;
+    // A budget over its own cap is a claim about one server, so it is counted
+    // on an `over` line rather than folded into the difference or gated: the
+    // synthetic probe can legitimately ask for more than the pack's cap.
+    const overFirst = compare.reports.filter((entry) => budgetOverrun(entry.first)).length;
+    const overSecond = compare.reports.filter((entry) => budgetOverrun(entry.second)).length;
+    if (overFirst > 0 || overSecond > 0) {
+      out(
+        `over        ${overFirst} of ${compare.reports.length} programs report a budget over its cap on the first server, ${overSecond} on the second`,
+      );
+    }
     for (const entry of compare.reports) {
       if (entry.match) continue;
       out(
-        `report      ${entry.program}: first ${describe(entry.first)} · second ${describe(entry.second)}`,
+        `report      ${entry.program}: ${changedReportFields(entry.first, entry.second).join(" · ")}`,
       );
     }
   }

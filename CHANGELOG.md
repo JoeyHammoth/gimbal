@@ -10,6 +10,17 @@ an RFC and a migration note.
 
 ### Added
 
+- `gimbal bench --compare` and `interaction --compare` mark a budget above its own
+  cap (`(over cap)`) and count those cells or programs on an `over` line, which is
+  printed even when both servers agree: an overrun is one server's claim about
+  itself, so it is reported rather than gated. Report lines now name only the
+  field that changed — `clamps`, `budget`, or both — with each server's value,
+  instead of always printing both fields.
+
+- The CLI page replays `--break phantom-clamp` as a compare server, so the
+  program-level clamp rule has a transcript beside the pack-level
+  `unknown-clamp` one.
+
 - `gimbal bench --execute --url` and `interaction --url` refuse a clamp report on
   an axis the program has no `clamp` term for. The pack check asks whether the
   axis exists; this asks whether the program installed a guardrail on it, so a
