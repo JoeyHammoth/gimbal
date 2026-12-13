@@ -78,7 +78,7 @@ fails on a stale table and on any console example below whose output differs.
 | `key inspect <key.pem>` | Print a public key's type and fingerprint |  |
 | `pack sign <pack>` | Sign a pack with an Ed25519 key | `--key <key.pem> [--key-id name] [--out pack.sig.json] [--sigstore bundle.json]` |
 | `pack verify <pack>` | Check a pack's signature against a key | `--public-key <key.pem> [--signature pack.sig.json] [--sigstore bundle.json] [--allow-unsigned] [--json]` |
-| `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json] [--execute (--runner "cmd" \| --url <gsp-server>) --pack pack.json --out dir] [--compare <gsp-server>]` |
+| `bench <config.yaml>` | Plan an experiment from a prereg config | `[--runs dir] [--out plan.json] [--json] [--execute (--runner "cmd" \| --url <gsp-server>) --pack pack.json --out dir] [--compare <gsp-server> [--max-delta <n>]]` |
 <!-- commands:end -->
 
 Conformance failures exit `3` from `axes check`, `solve`, `check`, `run verify`,
@@ -637,10 +637,16 @@ reports two things: the signed difference per cell (second server − first) and
 per axis, the largest absolute difference and the mean signed difference across
 the cells both answered. Both are labelled as spanning different programs, so a
 difference describes how two transports disagree, not a behavioural effect. A
-difference is **reported, not failed**: two servers that disagree still exit 0,
-because the disagreement is the measurement. A cell the second server does not
-answer, or answers for another program, is a failure: it leaves `complete: false`
-and exits 3, so a comparison that only half ran cannot read as agreement.
+difference is **reported, not failed** unless a tolerance is declared: two
+servers that disagree still exit 0 by default, because the disagreement is the
+measurement. A cell the second server does not answer, or answers for another
+program, is a failure: it leaves `complete: false` and exits 3, so a comparison
+that only half ran cannot read as agreement. `--max-delta <n>` turns the report
+into a gate: the comparison exits 3 when any axis's largest absolute difference
+is above `n`, while `complete` still says whether every cell answered. It needs
+`--compare`, and the tolerance line prints the largest difference at six
+decimals, so a gate at `0` can fail on a difference the three-decimal delta
+table rounds to zero.
 
 The transcript below is replayed by the docs check against the reference server
 this page starts, so the grid is executed rather than pasted:
@@ -720,9 +726,59 @@ sigma_gs/seed 7/-1σ/L14    0.000   0.000    0.000  0.000  0.000
 sigma_gs/seed 7/1σ/L14     0.000   0.000    0.000  0.000  0.000
 ```
 
+The server below is deliberately broken: `--break quantized-activation` rounds
+every activation component to 1/1024, the same bug `conformance --tolerance`
+checks both ways. Comparing it with the reference server at `--max-delta 0`
+fails on a difference the delta table prints as `0.000`, so the gate is reading
+the values rather than the formatted text:
+
+<!-- replay: gsp-server 8789 break=quantized-activation -->
+
+```console
+$ gimbal bench research/bench/gsp.yaml --execute --url http://127.0.0.1:8787 --compare http://127.0.0.1:8789 --max-delta 0 --pack examples/review-bot/pack.json --out /tmp/gimbal-bench-gsp-rounded
+cell        sigma_gs/seed 7/-1σ/L14 → readouts from http://127.0.0.1:8787
+cell        sigma_gs/seed 7/1σ/L14 → readouts from http://127.0.0.1:8787
+wrote       /tmp/gimbal-bench-gsp-rounded/gsp-readouts.json
+bench       gsp-001
+backend     prompt
+pack        sha256:dcbb729c6863…
+cells       2 (1 models × 1 conditions × 1 seeds × 2 coefficients × 1 layers)
+metrics     fluency
+note        plan only; no model was run
+
+executed    2 of 2 cells
+note        the server returned readouts for each program; these are not Run Records, and no model was run
+
+readouts    2 of 2 cells answered
+axis         min       max      mean   (across the answered cells; each is its own program)
+caution       -0.038     0.038     0.000
+formal        -0.364     0.364     0.000
+hedging       -0.036     0.036     0.000
+terse         -1.080     1.080     0.000
+warm          -0.061     0.061     0.000
+
+readouts    per cell (each row is its own program, each column is one axis)
+cell                     caution  formal  hedging   terse    warm
+sigma_gs/seed 7/-1σ/L14   -0.038  -0.364   -0.036  -1.080  -0.061
+sigma_gs/seed 7/1σ/L14     0.038   0.364    0.036   1.080   0.061
+
+compare     http://127.0.0.1:8789 · 2 of 2 cells matched · largest |Δ| 0.000
+tolerance   --max-delta 0 · largest |Δ| 0.000323 (formal) · outside
+delta       second server − first server per cell (each row is its own program; a difference is not an effect)
+cell                     caution  formal  hedging   terse    warm
+sigma_gs/seed 7/-1σ/L14   -0.000  -0.000   -0.000   0.000  -0.000
+sigma_gs/seed 7/1σ/L14     0.000   0.000    0.000  -0.000   0.000
+RESULT      fail
+$ echo $?
+3
+```
+
 CI runs the same comparison between two reference servers in
 `scripts/check-bench.mjs`: every delta must be exactly zero, so a compare that
-never reads the second answer fails rather than passing as agreement.
+never reads the second answer fails rather than passing as agreement. It also
+compares the reference server with the rounded one at `--max-delta 0`, which
+must exit 3 on a difference below the printed precision; a gate that read the
+table text instead of the values would pass there.
 
 ## Exit codes
 

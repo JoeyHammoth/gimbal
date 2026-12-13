@@ -7,6 +7,7 @@ import {
   checkExamples,
   docTableDrift,
   gspReplayPorts,
+  gspReplayServers,
   listProductDocs,
   main,
   parseHelp,
@@ -114,6 +115,23 @@ test("checkExamples skips setup lines instead of running them", () => {
   assert.equal(result.ran, 0);
 });
 
+test("gspReplayServers keeps the seeded bug an annotation names", () => {
+  assert.deepEqual(gspReplayServers("<!-- replay: gsp-server 8787 -->\n"), [
+    { port: 8787, bug: null },
+  ]);
+  assert.deepEqual(
+    gspReplayServers("<!-- replay: gsp-server 8789 break=quantized-activation -->\n"),
+    [{ port: 8789, bug: "quantized-activation" }],
+  );
+});
+
+test("gspReplayServers refuses one port annotated as two different servers", () => {
+  const markdown =
+    "<!-- replay: gsp-server 8789 break=quantized-activation -->\n" +
+    "<!-- replay: gsp-server 8789 -->\n";
+  assert.throws(() => gspReplayServers(markdown), /annotated with two different servers/);
+});
+
 test("gspReplayPorts reads every replay directive and refuses a bad port", () => {
   assert.deepEqual(gspReplayPorts("# CLI\n\nNo server here.\n"), []);
   assert.deepEqual(gspReplayPorts("<!-- replay: gsp-server 8787 -->\n"), [8787]);
@@ -198,4 +216,15 @@ test("the published pages annotate every server their blocks call", async () => 
   for (const file of await listProductDocs()) {
     assert.deepEqual(replayServerDrift(await readFile(file, "utf8")), [], file);
   }
+});
+
+test("the published CLI page replays a failing comparison against a broken server", async () => {
+  const cliDoc = (await listProductDocs()).find((file) => file.endsWith("cli/README.md"));
+  const servers = gspReplayServers(await readFile(cliDoc, "utf8"));
+  // A page that shows a comparison failing has to start the server it failed
+  // against; an annotation without a break would replay as agreement.
+  assert.ok(
+    servers.some((server) => server.bug === "quantized-activation"),
+    JSON.stringify(servers),
+  );
 });

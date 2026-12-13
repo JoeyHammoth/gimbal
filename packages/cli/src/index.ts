@@ -251,7 +251,7 @@ COMMANDS
   bench <config.yaml>             Plan an experiment from a prereg config
         [--runs dir] [--out plan.json] [--json]
         [--execute (--runner "cmd" | --url <gsp-server>) --pack pack.json --out dir]
-        [--compare <gsp-server>]
+        [--compare <gsp-server> [--max-delta <n>]]
 
 EXIT CODES
   0 ok · 2 usage error · 3 conformance failure · 4 coded Gimbal error
@@ -1318,6 +1318,10 @@ interface BenchGspAxisDelta {
 interface BenchGspCompare {
   readonly server: string;
   readonly matched: number;
+  /** The declared tolerance, or null when the comparison only reports. */
+  readonly maxDelta: number | null;
+  /** Whether every axis's largest difference is within `maxDelta`. */
+  readonly within: boolean;
   readonly cells: readonly BenchGspCompareCell[];
   readonly summary: readonly BenchGspAxisDelta[];
 }
@@ -1434,6 +1438,21 @@ async function commandBench(args: Args): Promise<number> {
   // --url there is no first server to differ from.
   if (compareUrl !== undefined && gspUrl === undefined) {
     throw new UsageError("bench --compare needs --url <gsp-server>");
+  }
+  const maxDeltaFlag = flag(args, "max-delta");
+  if (has(args, "max-delta") && maxDeltaFlag === undefined) {
+    throw new UsageError("bench --max-delta needs a value, for example --max-delta 1e-9");
+  }
+  let maxDelta: number | null = null;
+  if (maxDeltaFlag !== undefined) {
+    // The gate is about a comparison; on its own it has nothing to measure.
+    if (compareUrl === undefined) {
+      throw new UsageError("bench --max-delta needs --compare <gsp-server>");
+    }
+    maxDelta = maxDeltaFlag.trim() === "" ? Number.NaN : Number(maxDeltaFlag);
+    if (!Number.isFinite(maxDelta) || maxDelta < 0) {
+      throw new UsageError(`--max-delta needs a finite non-negative number, got "${maxDeltaFlag}"`);
+    }
   }
 
 
@@ -1637,9 +1656,15 @@ async function commandBench(args: Args): Promise<number> {
                       : values.reduce((sum, value) => sum + value, 0) / values.length,
                 };
               });
+              // A declared tolerance gates the comparison without changing
+              // what was measured: `within` is about agreement, `complete` is
+              // about the grid having been answered.
+              const largest = deltaSummary.reduce((max, entry) => Math.max(max, entry.maxAbs), 0);
               return {
                 server: trimSlashes(compareUrl),
                 matched: comparedCells.length,
+                maxDelta,
+                within: maxDelta === null || largest <= maxDelta,
                 cells: comparedCells,
                 summary: deltaSummary,
               };
@@ -1777,6 +1802,18 @@ async function commandBench(args: Args): Promise<number> {
           out(
             `compare     ${gsp.compare.server} · ${gsp.compare.matched} of ${gsp.planned} cells matched · largest |Δ| ${fixed(largest)}`,
           );
+          if (gsp.compare.maxDelta !== null) {
+            const worst = gsp.compare.summary.reduce<BenchGspAxisDelta | null>(
+              (found, entry) => (found === null || entry.maxAbs > found.maxAbs ? entry : found),
+              null,
+            );
+            // The delta table prints three decimals, so the tolerance line
+            // prints the number it gates on at six: a difference too small for
+            // the table is still named rather than rounded away.
+            out(
+              `tolerance   --max-delta ${maxDeltaFlag} · largest |Δ| ${fixed(largest, 6)}${worst === null ? "" : ` (${worst.axis})`} · ${gsp.compare.within ? "within" : "outside"}`,
+            );
+          }
           if (gsp.compare.cells.length > 0) {
             out(
               "delta       second server − first server per cell (each row is its own program; a difference is not an effect)",
@@ -1789,6 +1826,9 @@ async function commandBench(args: Args): Promise<number> {
               out(line);
             }
           }
+          if (gsp.compare.maxDelta !== null) {
+            out(`RESULT      ${gsp.compare.within ? "pass" : "fail"}`);
+          }
         }
       }
     }
@@ -1799,6 +1839,9 @@ async function commandBench(args: Args): Promise<number> {
   }
   if (failures.length > 0) return EXIT.conformance;
   if (gsp !== null && !gsp.complete) return EXIT.conformance;
+  // A declared tolerance is a gate: the grid is answered, but the two servers
+  // did not agree closely enough for this run to pass.
+  if (gsp !== null && gsp.compare !== null && !gsp.compare.within) return EXIT.conformance;
   return coverage !== null && !coverage.complete ? EXIT.conformance : EXIT.ok;
 }
 
