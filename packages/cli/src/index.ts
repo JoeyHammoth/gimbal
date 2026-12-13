@@ -237,6 +237,7 @@ COMMANDS
         [--json]
   interaction <pack.json>         G4 interaction map and G5 order defect
         [--runner "cmd"] [--url <gsp-server>] [--timeout 10000] [--json]
+        [--compare <gsp-server> [--max-delta <n>]]
   serve                           Run the model-free GSP reference server
         [--port 8787] [--break bug-id]
   conformance --url <url>         Run the GSP suite against an HTTP server
@@ -1365,6 +1366,20 @@ function readoutTable(
   return [line(corner, axes), ...rows.map((row) => line(row.label, row.values))];
 }
 
+/**
+ * Why an activation cannot be projected onto the pack's axes, or undefined.
+ * The GSP codec already refuses a non-finite number; the width is what a server
+ * can get wrong, and a dot product over a short activation would print a
+ * readout no cell actually answered.
+ */
+function activationProblem(activation: Float64Array, width: number): string | undefined {
+  if (activation.length !== width) return `returned ${activation.length} activations, not ${width}`;
+  if (Array.from(activation).some((value) => !Number.isFinite(value))) {
+    return "activations are not all finite numbers";
+  }
+  return undefined;
+}
+
 /** Run one cell through a runner command, with the job on stdin. */
 function runBenchCell(command: string, job: unknown, timeoutMs: number): Promise<BenchCellOutcome> {
   return new Promise((resolve) => {
@@ -1521,6 +1536,11 @@ async function commandBench(args: Args): Promise<number> {
           );
           continue;
         }
+        const wrongWidth = activationProblem(answer.activation, gspProbe.length);
+        if (wrongWidth !== undefined) {
+          failures.push(`${label}: server ${wrongWidth}`);
+          continue;
+        }
         const readouts = pack.axes.map((axis) => {
           const direction = unit(axis.direction);
           return direction === undefined ? 0 : dot(answer.activation, direction);
@@ -1560,6 +1580,11 @@ async function commandBench(args: Args): Promise<number> {
             failures.push(
               `${label}: compare server ${otherBase} answered for program ${other.programId.slice(0, 12)}…, not ${programId(program).slice(0, 12)}…`,
             );
+            continue;
+          }
+          const otherWrongWidth = activationProblem(other.activation, gspProbe.length);
+          if (otherWrongWidth !== undefined) {
+            failures.push(`${label}: compare server ${otherBase} ${otherWrongWidth}`);
             continue;
           }
           const otherReadouts = pack.axes.map((axis) => {
@@ -1845,6 +1870,17 @@ async function commandBench(args: Args): Promise<number> {
   return coverage !== null && !coverage.complete ? EXIT.conformance : EXIT.ok;
 }
 
+/** How two servers' interaction maps differ, entry by entry. */
+interface InteractionCompare {
+  readonly server: string;
+  readonly maxDelta: number | null;
+  readonly within: boolean;
+  readonly largest: number;
+  readonly worst: { readonly row: string; readonly col: string };
+  /** `deltas[i][j]` = second server's δ(programs[i], programs[j]) − the first's. */
+  readonly deltas: readonly (readonly number[])[];
+}
+
 async function commandInteraction(args: Args): Promise<number> {
   const file = args.positionals[1];
   if (file === undefined) throw new UsageError("interaction needs a pack.json");
@@ -1855,6 +1891,26 @@ async function commandInteraction(args: Args): Promise<number> {
   const url = flag(args, "url");
   if (runner !== undefined && url !== undefined) {
     throw new UsageError("interaction takes --runner or --url, not both");
+  }
+  const compareUrl = flag(args, "compare");
+  // A comparison is between two transports; a runner and a server are not the
+  // same kind of answer, and one runner is not compared with itself.
+  if (compareUrl !== undefined && url === undefined) {
+    throw new UsageError("interaction --compare needs --url <gsp-server>");
+  }
+  const maxDeltaFlag = flag(args, "max-delta");
+  if (has(args, "max-delta") && maxDeltaFlag === undefined) {
+    throw new UsageError("interaction --max-delta needs a value, for example --max-delta 0");
+  }
+  let maxDelta: number | null = null;
+  if (maxDeltaFlag !== undefined) {
+    if (compareUrl === undefined) {
+      throw new UsageError("interaction --max-delta needs --compare <gsp-server>");
+    }
+    maxDelta = maxDeltaFlag.trim() === "" ? Number.NaN : Number(maxDeltaFlag);
+    if (!Number.isFinite(maxDelta) || maxDelta < 0) {
+      throw new UsageError(`--max-delta needs a finite non-negative number, got "${maxDeltaFlag}"`);
+    }
   }
 
   // The default probe is synthetic and says so: one activation per axis, scaled
@@ -1891,6 +1947,10 @@ async function commandInteraction(args: Args): Promise<number> {
   let readout = syntheticReadout;
   let source = "synthetic · sum of σ-scaled axis directions (no model was run)";
   let note = "exact core over a synthetic probe; no model was run";
+  // A second server's answers, when --compare asks for them. They are kept
+  // beside the first so both maps are built from the same programs.
+  let comparedBase: string | null = null;
+  let comparedAnswers: Map<string, number[]> | null = null;
   if (runner !== undefined || url !== undefined) {
     const empty = emptyProgram(hash);
     // δ needs B(p ⊕ q) as well as B(p) and B(q), so the runner or server is
@@ -1961,38 +2021,49 @@ async function commandInteraction(args: Args): Promise<number> {
         }
       }
     } else {
-      const base = trimSlashes(url!);
       const timeoutMs = Math.max(1, numberFlag(args, "timeout", 10_000));
-      for (const program of needed.values()) {
-        const label = labelOf(program);
-        let response: ConformanceResponse;
-        try {
-          response = await postGspApply(base, timeoutMs, {
-            program,
-            pack,
-            activation: probe,
-            position,
-            meanNorm: 1,
-          });
-        } catch (error) {
-          problems.push(`${label}: ${error instanceof Error ? error.message : String(error)}`);
-          continue;
+      // The same questions may go to two servers; each answer is labelled by
+      // the transport that gave it, so a refusal names where it came from.
+      const ask = async (target: string, prefix: string): Promise<Map<string, number[]>> => {
+        const answers = new Map<string, number[]>();
+        for (const program of needed.values()) {
+          const label = prefix === "" ? labelOf(program) : `${prefix} ${labelOf(program)}`;
+          let response: ConformanceResponse;
+          try {
+            response = await postGspApply(target, timeoutMs, {
+              program,
+              pack,
+              activation: probe,
+              position,
+              meanNorm: 1,
+            });
+          } catch (error) {
+            problems.push(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+            continue;
+          }
+          // An answer for another program is not a readout for this probe; the
+          // conformance suite makes the same check for the same reason.
+          if (response.programId !== programId(program)) {
+            problems.push(
+              `${label}: server answered for program ${response.programId.slice(0, 12)}…, not ${programId(program).slice(0, 12)}…`,
+            );
+            continue;
+          }
+          // A short or non-finite activation would make δ a function of a
+          // readout the server never returned.
+          const wrongWidth = activationProblem(response.activation, dimension);
+          if (wrongWidth !== undefined) {
+            problems.push(`${label}: server ${wrongWidth}`);
+            continue;
+          }
+          answers.set(programId(program), Array.from(response.activation));
         }
-        // An answer for another program is not a readout for this probe; the
-        // conformance suite makes the same check for the same reason.
-        if (response.programId !== programId(program)) {
-          problems.push(
-            `${label}: server answered for program ${response.programId.slice(0, 12)}…, not ${programId(program).slice(0, 12)}…`,
-          );
-        } else if (response.activation.length !== dimension) {
-          problems.push(
-            `${label}: server returned ${response.activation.length} activations, not ${dimension}`,
-          );
-        } else if (Array.from(response.activation).some((value) => !Number.isFinite(value))) {
-          problems.push(`${label}: server activations are not all finite numbers`);
-        } else {
-          supplied.set(programId(program), Array.from(response.activation));
-        }
+        return answers;
+      };
+      for (const [id, values] of await ask(trimSlashes(url!), "")) supplied.set(id, values);
+      if (compareUrl !== undefined) {
+        comparedBase = trimSlashes(compareUrl);
+        comparedAnswers = await ask(comparedBase, `compare server ${comparedBase}:`);
       }
     }
     if (problems.length > 0) {
@@ -2025,10 +2096,52 @@ async function commandInteraction(args: Args): Promise<number> {
   // G5 is reported as not measured rather than assumed to be zero.
   const order = runner === undefined && url === undefined ? orderTest(readout, programs) : null;
   const axes = pack.axes.map((axis) => axis.id);
+  // The second server is asked the same programs, so the comparison is of two
+  // maps over one sample. A difference is a transport observation; the first
+  // server's laws are checked exactly as they were.
+  let compare: InteractionCompare | null = null;
+  if (comparedAnswers !== null && comparedBase !== null) {
+    const answers = comparedAnswers;
+    const otherReadout = (program: Program): number[] => {
+      const values = answers.get(programId(program));
+      if (values === undefined) {
+        fail("GIMBAL_E_RESPONSE", `no readout was supplied for program ${programId(program)}`);
+      }
+      return values;
+    };
+    const other = interactionMap(otherReadout, programs);
+    const deltas = map.matrix.map((row, i) =>
+      row.map((value, j) => (other.matrix[i]?.[j] ?? 0) - value),
+    );
+    let largest = 0;
+    let worstRow = 0;
+    let worstCol = 0;
+    for (let i = 0; i < deltas.length; i += 1) {
+      for (let j = 0; j < deltas[i]!.length; j += 1) {
+        const magnitude = Math.abs(deltas[i]![j]!);
+        if (magnitude > largest) {
+          largest = magnitude;
+          worstRow = i;
+          worstCol = j;
+        }
+      }
+    }
+    compare = {
+      server: comparedBase,
+      maxDelta,
+      within: maxDelta === null || largest <= maxDelta,
+      largest,
+      worst: { row: axes[worstRow] ?? "", col: axes[worstCol] ?? "" },
+      deltas,
+    };
+  }
   const laws =
     order === null
       ? map.symmetric && map.zeroOnEmpty
       : map.symmetric && map.zeroOnEmpty && order.maxCommutator <= 1e-9;
+  // A declared tolerance is a gate on agreement; the laws remain their own
+  // gate, so a report can fail for either reason and the line says which.
+  const pass = laws && (compare === null || compare.within);
 
   if (has(args, "json")) {
     out(
@@ -2048,13 +2161,24 @@ async function commandInteraction(args: Args): Promise<number> {
               ? { measured: false }
               : { measured: true, maxCommutator: order.maxCommutator },
           laws,
+          compare:
+            compare === null
+              ? null
+              : {
+                  server: compare.server,
+                  maxDelta: compare.maxDelta,
+                  within: compare.within,
+                  largest: compare.largest,
+                  worst: compare.worst,
+                  deltas: compare.deltas.map((row) => [...row]),
+                },
           note,
         },
         null,
         2,
       ),
     );
-    return laws ? EXIT.ok : EXIT.conformance;
+    return pass ? EXIT.ok : EXIT.conformance;
   }
 
   out(`axes        ${axes.join(", ")}`);
@@ -2077,9 +2201,29 @@ async function commandInteraction(args: Args): Promise<number> {
       ? "order       not measured: the merges are for δ, not a comparison of declared orders"
       : `order       max commutator ${fixed(order.maxCommutator, 3)} (same-site programs commute exactly)`,
   );
+  if (compare !== null) {
+    out("");
+    out(`compare     ${compare.server} · largest |Δ| ${fixed(compare.largest, 3)}`);
+    if (compare.maxDelta !== null) {
+      out(
+        `tolerance   --max-delta ${maxDeltaFlag} · largest |Δ| ${fixed(compare.largest, 6)} (${compare.worst.row}/${compare.worst.col}) · ${compare.within ? "within" : "outside"}`,
+      );
+    }
+    out(
+      "delta       second server − first server per matrix entry (each entry is δ for its own pair; a difference is not an effect)",
+    );
+    out(`            ${axes.map((axis) => axis.slice(0, 8).padStart(8)).join(" ")}`);
+    for (let i = 0; i < compare.deltas.length; i += 1) {
+      out(
+        `  ${axes[i]!.slice(0, 9).padEnd(9)} ${compare.deltas[i]!
+          .map((value) => fixed(value, 3).padStart(8))
+          .join(" ")}`,
+      );
+    }
+  }
   out(`note        ${note}`);
-  out(`RESULT      ${laws ? "pass" : "fail"}`);
-  return laws ? EXIT.ok : EXIT.conformance;
+  out(`RESULT      ${pass ? "pass" : "fail"}`);
+  return pass ? EXIT.ok : EXIT.conformance;
 }
 
 async function readJsonBody(request: IncomingMessage): Promise<unknown> {

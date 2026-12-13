@@ -72,7 +72,7 @@ fails on a stale table and on any console example below whose output differs.
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
 | `compare <a> <b> [<c>…]` | Compare compiled programs by exact ticks | `[--json]` |
-| `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--runner "cmd"] [--url <gsp-server>] [--timeout 10000] [--json]` |
+| `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--runner "cmd"] [--url <gsp-server>] [--timeout 10000] [--json] [--compare <gsp-server> [--max-delta <n>]]` |
 | `serve` | Run the model-free GSP reference server | `[--port 8787] [--break bug-id]` |
 | `conformance --url <url>` | Run the GSP suite against an HTTP server | `[--tolerance 1e-9] [--timeout 10000] [--json]` |
 | `key inspect <key.pem>` | Print a public key's type and fingerprint |  |
@@ -293,6 +293,44 @@ or is not finite. `gimbal serve` is the model-free reference; a real steering
 server needs no runner script, only the route. The readouts are the server's,
 so the output names the URL and says gimbal ran no model. `--runner` and
 `--url` are alternatives, not a combination.
+
+`--compare <base>` asks a second server the same programs and diffs the two
+interaction maps entry by entry (`second − first`), naming the pair with the
+largest difference. `--max-delta <n>` gates that comparison: the command exits 3
+when the largest entry difference is above `n`, and `RESULT` reports the gate
+together with the estimator's own symmetry and zero-on-empty laws. A difference
+is a fact about two transports, not an effect; the two reference servers below
+agree exactly, so every entry is zero.
+
+```console
+$ gimbal interaction examples/review-bot/pack.json --url http://127.0.0.1:8787 --compare http://127.0.0.1:8788 --max-delta 0
+axes        caution, formal, hedging, terse, warm
+probe       server · http://127.0.0.1:8787 (activations from the server; gimbal ran no model)
+matrix      δ(p_i, p_j) = ||B(p_i + p_j) - B(p_i) - B(p_j) + B(0)||
+             caution   formal  hedging    terse     warm
+  caution      0.052    0.525    0.324    0.075    0.377
+  formal       0.525    0.397    0.192    0.699    0.521
+  hedging      0.324    0.192    0.682    0.075    1.007
+  terse        0.075    0.699    0.075    0.514    0.103
+  warm         0.377    0.521    1.007    0.103    0.083
+
+max defect  1.007
+symmetric   yes
+zero        yes
+order       not measured: the merges are for δ, not a comparison of declared orders
+
+compare     http://127.0.0.1:8788 · largest |Δ| 0.000
+tolerance   --max-delta 0 · largest |Δ| 0.000000 (caution/caution) · within
+delta       second server − first server per matrix entry (each entry is δ for its own pair; a difference is not an effect)
+             caution   formal  hedging    terse     warm
+  caution      0.000    0.000    0.000    0.000    0.000
+  formal       0.000    0.000    0.000    0.000    0.000
+  hedging      0.000    0.000    0.000    0.000    0.000
+  terse        0.000    0.000    0.000    0.000    0.000
+  warm         0.000    0.000    0.000    0.000    0.000
+note        activations returned by http://127.0.0.1:8787; gimbal ran no model
+RESULT      pass
+```
 
 ## A model-free GSP reference server
 
@@ -617,9 +655,10 @@ each cell's program is applied by the server to the zero activation, and the
 answer is written to `gsp-readouts.json` as one readout per axis, with the
 clamps and budget the server reported. The report names its axes, carries
 `planned`, `answered` and `complete`, and adds one `summary` row per axis (min,
-max and mean across the cells that answered). A cell the server refuses, or
-answers for a program other than the cell's, fails, and a grid that is not fully
-answered is `complete: false` and exits 3 — a missing cell is never read as a
+max and mean across the cells that answered). A cell the server refuses, answers for a program other than the cell's, or
+answers with an activation of the wrong width, fails by name rather than being
+projected onto the pack's axes; a grid that is not fully answered is
+`complete: false` and exits 3 — a missing cell is never read as a
 finished run. These are **readouts, not Run Records**: a GSP response carries no
 generation, model revision or timings, so nothing here is offered as an
 auditable run and no model is run. The zero activation makes each answer the
@@ -769,6 +808,48 @@ cell                     caution  formal  hedging   terse    warm
 sigma_gs/seed 7/-1σ/L14   -0.000  -0.000   -0.000   0.000  -0.000
 sigma_gs/seed 7/1σ/L14     0.000   0.000    0.000  -0.000   0.000
 RESULT      fail
+$ echo $?
+3
+```
+
+A comparison can also fail on the second server's name for a program rather than
+on its numbers. `--break stale-program-id` answers with the id of an empty
+program; the first server answers every cell, so the readout table is complete,
+but no cell matches the second server and the command exits 3:
+
+<!-- replay: gsp-server 8790 break=stale-program-id -->
+
+```console
+$ gimbal bench research/bench/gsp.yaml --execute --url http://127.0.0.1:8787 --compare http://127.0.0.1:8790 --pack examples/review-bot/pack.json --out /tmp/gimbal-bench-gsp-mismatch
+cell        sigma_gs/seed 7/-1σ/L14 → readouts from http://127.0.0.1:8787
+cell        sigma_gs/seed 7/1σ/L14 → readouts from http://127.0.0.1:8787
+wrote       /tmp/gimbal-bench-gsp-mismatch/gsp-readouts.json
+bench       gsp-001
+backend     prompt
+pack        sha256:dcbb729c6863…
+cells       2 (1 models × 1 conditions × 1 seeds × 2 coefficients × 1 layers)
+metrics     fluency
+note        plan only; no model was run
+
+executed    2 of 2 cells
+problem     sigma_gs/seed 7/-1σ/L14: compare server http://127.0.0.1:8790 answered for program a452933281c9…, not a1be8e967b56…
+problem     sigma_gs/seed 7/1σ/L14: compare server http://127.0.0.1:8790 answered for program a452933281c9…, not 8f1034922405…
+note        the server returned readouts for each program; these are not Run Records, and no model was run
+
+readouts    2 of 2 cells answered
+axis         min       max      mean   (across the answered cells; each is its own program)
+caution       -0.038     0.038     0.000
+formal        -0.364     0.364     0.000
+hedging       -0.036     0.036     0.000
+terse         -1.080     1.080     0.000
+warm          -0.061     0.061     0.000
+
+readouts    per cell (each row is its own program, each column is one axis)
+cell                     caution  formal  hedging   terse    warm
+sigma_gs/seed 7/-1σ/L14   -0.038  -0.364   -0.036  -1.080  -0.061
+sigma_gs/seed 7/1σ/L14     0.038   0.364    0.036   1.080   0.061
+
+compare     http://127.0.0.1:8790 · 0 of 2 cells matched · largest |Δ| 0.000
 $ echo $?
 3
 ```

@@ -253,6 +253,79 @@ test("a server that answers for another program fails the cell", async () => {
   }
 });
 
+test("a server whose activation is too short fails the cell instead of being projected", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  try {
+    const config = writeConfig(dir);
+    const reference = await serve(createReferenceServer());
+    // A dot product over three components would print a readout the server never
+    // returned; the width is checked before the projection.
+    const short: ConformanceServer = {
+      id: "short-activation",
+      apply: (request) => ({
+        programId: programId(request.program),
+        activation: new Float64Array(3),
+        clamped: [],
+        budgetUsed: 0,
+        budgetCap: 1,
+      }),
+    };
+    const served = await serve(short);
+    try {
+      const first = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        served.url,
+        "--pack",
+        packFile,
+        "--out",
+        path.join(dir, "first"),
+      ]);
+      assert.equal(first.status, 3, `${first.stdout}${first.stderr}`);
+      assert.match(first.stdout, /server returned 3 activations, not \d+/);
+      const report = JSON.parse(
+        readFileSync(path.join(dir, "first", "gsp-readouts.json"), "utf8"),
+      ) as { cells: unknown[]; complete: boolean; failures: string[] };
+      assert.equal(report.cells.length, 0);
+      assert.equal(report.complete, false);
+      assert.equal(report.failures.length, 2);
+
+      // The second server's answer is checked the same way, and the failure
+      // names the server rather than only the cell.
+      const compared = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        reference.url,
+        "--compare",
+        served.url,
+        "--pack",
+        packFile,
+        "--out",
+        path.join(dir, "compared"),
+      ]);
+      assert.equal(compared.status, 3, `${compared.stdout}${compared.stderr}`);
+      assert.match(compared.stdout, /compare server \S+ returned 3 activations, not \d+/);
+      const second = JSON.parse(
+        readFileSync(path.join(dir, "compared", "gsp-readouts.json"), "utf8"),
+      ) as { answered: number; compare: { matched: number }; failures: string[] };
+      assert.equal(second.answered, 2);
+      assert.equal(second.compare.matched, 0);
+      assert.equal(second.failures.length, 2);
+    } finally {
+      // Both servers close however the assertions end: an open handle would
+      // keep the test process alive instead of reporting the failure.
+      await served.close();
+      await reference.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("bench --compare diffs the same grid across two servers without failing on a difference", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
   const outDir = path.join(dir, "out");
