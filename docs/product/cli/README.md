@@ -302,6 +302,13 @@ together with the estimator's own symmetry and zero-on-empty laws. A difference
 is a fact about two transports, not an effect; the two reference servers below
 agree exactly, so every entry is zero.
 
+Every answer also carries the clamps that fired and the budget the server used.
+Those are compared per program — one entry per probe program, per merge and for
+the empty program — and the command says how many agree (`reports`) and lists
+every disagreement with both values. They are reported, not gated by
+`--max-delta`, which is about δ: two servers can agree on every map entry and
+still report different budgets.
+
 ```console
 $ gimbal interaction examples/review-bot/pack.json --url http://127.0.0.1:8787 --compare http://127.0.0.1:8788 --max-delta 0
 axes        caution, formal, hedging, terse, warm
@@ -328,6 +335,7 @@ delta       second server − first server per matrix entry (each entry is δ fo
   hedging      0.000    0.000    0.000    0.000    0.000
   terse        0.000    0.000    0.000    0.000    0.000
   warm         0.000    0.000    0.000    0.000    0.000
+reports     31 of 31 programs agree on clamps and budget
 note        activations returned by http://127.0.0.1:8787; gimbal ran no model
 RESULT      pass
 ```
@@ -721,6 +729,50 @@ the clamps that fired and the budget it used, so the comparison says how many
 cells agree on those (`reports`) and lists every disagreement with both numbers.
 Those fields are reported, not gated by `--max-delta`, which is about readouts:
 a transport can agree on the numbers and still report a different budget.
+
+A clamp report is checked against the program, not only the pack. A bench cell's
+program is a push with no clamp term, so any axis a server calls clamped is a
+guardrail the cell never installed; `--break phantom-clamp` is that server in
+`gimbal serve`. The pack check is narrower and separate: `--break unknown-clamp`
+appends `god-mode` to every report, and the comparison refuses each cell by name
+instead of letting the name into the readout file:
+
+<!-- replay: gsp-server 8792 break=unknown-clamp -->
+
+```console
+$ gimbal bench research/bench/gsp.yaml --execute --url http://127.0.0.1:8787 --compare http://127.0.0.1:8792 --pack examples/review-bot/pack.json --out /tmp/gimbal-bench-gsp-clamp
+cell        sigma_gs/seed 7/-1σ/L14 → readouts from http://127.0.0.1:8787
+cell        sigma_gs/seed 7/1σ/L14 → readouts from http://127.0.0.1:8787
+wrote       /tmp/gimbal-bench-gsp-clamp/gsp-readouts.json
+bench       gsp-001
+backend     prompt
+pack        sha256:dcbb729c6863…
+cells       2 (1 models × 1 conditions × 1 seeds × 2 coefficients × 1 layers)
+metrics     fluency
+note        plan only; no model was run
+
+executed    2 of 2 cells
+problem     sigma_gs/seed 7/-1σ/L14: compare server http://127.0.0.1:8792 reported a clamp on "god-mode", which is not in the pack
+problem     sigma_gs/seed 7/1σ/L14: compare server http://127.0.0.1:8792 reported a clamp on "god-mode", which is not in the pack
+note        the server returned readouts for each program; these are not Run Records, and no model was run
+
+readouts    2 of 2 cells answered
+axis         min       max      mean   (across the answered cells; each is its own program)
+caution       -0.038     0.038     0.000
+formal        -0.364     0.364     0.000
+hedging       -0.036     0.036     0.000
+terse         -1.080     1.080     0.000
+warm          -0.061     0.061     0.000
+
+readouts    per cell (each row is its own program, each column is one axis)
+cell                     caution  formal  hedging   terse    warm
+sigma_gs/seed 7/-1σ/L14   -0.038  -0.364   -0.036  -1.080  -0.061
+sigma_gs/seed 7/1σ/L14     0.038   0.364    0.036   1.080   0.061
+
+compare     http://127.0.0.1:8792 · 0 of 2 cells matched · largest |Δ| 0.000
+$ echo $?
+3
+```
 
 The transcript below is replayed by the docs check against the reference server
 this page starts, so the grid is executed rather than pasted:

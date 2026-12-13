@@ -23,7 +23,7 @@ test("every seeded bug is caught, and the rate is reported as n of n", async () 
   assert.deepEqual(uncaught, [], "a seeded bug passed the suite, so its law is unmeasured");
   // Every seeded bug must be caught; the count is asserted so adding one is a
   // deliberate act with a check that named its law.
-  assert.equal(results.length, 11);
+  assert.equal(results.length, 13);
   assert.ok(results.every((entry) => entry.report.failed.length > 0));
 });
 
@@ -79,6 +79,10 @@ test("each seeded bug is caught by the check that names its law", async () => {
   assert.ok(byId.get("bias-axis")?.failed.includes("empty-is-identity"));
   assert.ok(byId.get("inflated-cap")?.failed.includes("budget-matches-core"));
   assert.ok(byId.get("short-activation")?.failed.includes("empty-is-identity"));
+  // A clamp report names a guardrail: the name must be a pack axis and one the
+  // program asked to clamp. Two bugs, one guarantee each.
+  assert.ok(byId.get("unknown-clamp")?.failed.includes("clamp-bounds-and-reports"));
+  assert.ok(byId.get("phantom-clamp")?.failed.includes("clamp-bounds-and-reports"));
 });
 
 test("an asynchronous server is checked by the same laws", async () => {

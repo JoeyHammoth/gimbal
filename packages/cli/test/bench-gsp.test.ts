@@ -575,6 +575,77 @@ test("a server that reports a clamp on an unknown axis fails the cell", async ()
   }
 });
 
+test("a server that reports a clamp the program never asks for fails the cell", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  try {
+    const config = writeConfig(dir);
+    const reference = await serve(createReferenceServer());
+    // The cell's program is a push with no clamp term, so `terse` is a pack
+    // axis this program never asked to clamp: the report is a guardrail the
+    // cell never installed, which the unknown-name check cannot see.
+    const phantom: ConformanceServer = {
+      id: "phantom-clamp",
+      apply: (request) => ({ ...createReferenceServer().apply(request), clamped: ["terse"] }),
+    };
+    const served = await serve(phantom);
+    try {
+      const first = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        served.url,
+        "--pack",
+        packFile,
+        "--out",
+        path.join(dir, "first"),
+      ]);
+      assert.equal(first.status, 3, `${first.stdout}${first.stderr}`);
+      assert.match(
+        first.stdout,
+        /server reported a clamp on "terse", but the program has no clamp term on it/,
+      );
+      const report = JSON.parse(
+        readFileSync(path.join(dir, "first", "gsp-readouts.json"), "utf8"),
+      ) as { cells: unknown[]; failures: string[] };
+      assert.equal(report.cells.length, 0);
+      assert.equal(report.failures.length, 2);
+
+      // The compare server's report is held to the same rule, and the failure
+      // names the transport that made the claim.
+      const compared = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        reference.url,
+        "--compare",
+        served.url,
+        "--pack",
+        packFile,
+        "--out",
+        path.join(dir, "compared"),
+      ]);
+      assert.equal(compared.status, 3, `${compared.stdout}${compared.stderr}`);
+      assert.match(
+        compared.stdout,
+        /compare server \S+ reported a clamp on "terse", but the program has no clamp term on it/,
+      );
+      const second = JSON.parse(
+        readFileSync(path.join(dir, "compared", "gsp-readouts.json"), "utf8"),
+      ) as { answered: number; compare: { matched: number }; failures: string[] };
+      assert.equal(second.answered, 2);
+      assert.equal(second.compare.matched, 0);
+      assert.equal(second.failures.length, 2);
+    } finally {
+      await served.close();
+      await reference.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("bench --max-delta without --compare, or without a number, is a usage error", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
   try {
