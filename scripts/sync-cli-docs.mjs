@@ -385,20 +385,23 @@ export async function main(argv = process.argv.slice(2)) {
   // started once, with its seeded bug if the annotation names one, and all are
   // stopped however the loop ends; rewriting tables does not run examples.
   const servers = new Map();
-  if (check) {
-    for (const { markdown } of pages) {
-      for (const target of gspReplayServers(markdown)) {
-        if (!servers.has(target.port)) {
-          servers.set(target.port, await startReferenceServer(target.port, target.bug));
-        }
-      }
-    }
-  }
-
   const errors = [];
   let ran = 0;
 
+  // The servers start inside the try so a page that names a server the CLI
+  // cannot start still stops the ones already running; leaving them alive
+  // would keep this process's event loop open instead of reporting the error.
   try {
+    if (check) {
+      for (const { markdown } of pages) {
+        for (const target of gspReplayServers(markdown)) {
+          if (!servers.has(target.port)) {
+            servers.set(target.port, await startReferenceServer(target.port, target.bug));
+          }
+        }
+      }
+    }
+
     for (const { docPath, markdown } of pages) {
       const rel = path.relative(root, docPath);
 

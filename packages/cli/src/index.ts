@@ -1307,6 +1307,12 @@ interface BenchGspCompareCell {
   readonly label: string;
   readonly readouts: readonly number[];
   readonly deltas: readonly number[];
+  /** What the second server reported beside its activation. */
+  readonly clamped: readonly string[];
+  readonly budgetUsed: number;
+  readonly budgetCap: number;
+  /** The second server's clamp set and budget match the first server's. */
+  readonly reportsMatch: boolean;
 }
 
 /** One axis's spread of differences between two servers, over the cells both answered. */
@@ -1323,6 +1329,8 @@ interface BenchGspCompare {
   readonly maxDelta: number | null;
   /** Whether every axis's largest difference is within `maxDelta`. */
   readonly within: boolean;
+  /** Cells whose clamp set and budget agree between the two servers. */
+  readonly reportsMatched: number;
   readonly cells: readonly BenchGspCompareCell[];
   readonly summary: readonly BenchGspAxisDelta[];
 }
@@ -1378,6 +1386,34 @@ function activationProblem(activation: Float64Array, width: number): string | un
     return "activations are not all finite numbers";
   }
   return undefined;
+}
+
+/**
+ * The first clamp axis a server names that the pack does not have, or
+ * undefined. A name the pack cannot resolve would otherwise enter the report
+ * as if it were an axis the cell clamped.
+ */
+function unknownClampAxis(
+  pack: { readonly axes: readonly { readonly id: string }[] },
+  clamped: readonly string[],
+): string | undefined {
+  return clamped.find((axis) => !pack.axes.some((entry) => entry.id === axis));
+}
+
+/**
+ * Whether two servers reported the same clamp set and budget for a cell.
+ * The clamp set is order-insensitive; the budget numbers are compared exactly,
+ * because both servers report the same protocol field and a difference is the
+ * observation, not a rounding tolerance to hide.
+ */
+function sameReports(
+  first: { readonly clamped: readonly string[]; readonly budgetUsed: number; readonly budgetCap: number },
+  second: { readonly clamped: readonly string[]; readonly budgetUsed: number; readonly budgetCap: number },
+): boolean {
+  if (first.budgetUsed !== second.budgetUsed || first.budgetCap !== second.budgetCap) return false;
+  const left = [...first.clamped].sort();
+  const right = [...second.clamped].sort();
+  return left.length === right.length && left.every((axis, index) => axis === right[index]);
 }
 
 /** Run one cell through a runner command, with the job on stdin. */
@@ -1541,6 +1577,13 @@ async function commandBench(args: Args): Promise<number> {
           failures.push(`${label}: server ${wrongWidth}`);
           continue;
         }
+        const unknownClamp = unknownClampAxis(pack, answer.clamped);
+        if (unknownClamp !== undefined) {
+          failures.push(
+            `${label}: server reported a clamp on "${unknownClamp}", which is not in the pack`,
+          );
+          continue;
+        }
         const readouts = pack.axes.map((axis) => {
           const direction = unit(axis.direction);
           return direction === undefined ? 0 : dot(answer.activation, direction);
@@ -1587,6 +1630,13 @@ async function commandBench(args: Args): Promise<number> {
             failures.push(`${label}: compare server ${otherBase} ${otherWrongWidth}`);
             continue;
           }
+          const otherUnknownClamp = unknownClampAxis(pack, other.clamped);
+          if (otherUnknownClamp !== undefined) {
+            failures.push(
+              `${label}: compare server ${otherBase} reported a clamp on "${otherUnknownClamp}", which is not in the pack`,
+            );
+            continue;
+          }
           const otherReadouts = pack.axes.map((axis) => {
             const direction = unit(axis.direction);
             return direction === undefined ? 0 : dot(other.activation, direction);
@@ -1596,6 +1646,17 @@ async function commandBench(args: Args): Promise<number> {
             label,
             readouts: otherReadouts,
             deltas: otherReadouts.map((value, index) => value - (readouts[index] ?? 0)),
+            clamped: [...other.clamped],
+            budgetUsed: other.budgetUsed,
+            budgetCap: other.budgetCap,
+            reportsMatch: sameReports(
+              {
+                clamped: answer.clamped,
+                budgetUsed: answer.budgetUsed,
+                budgetCap: answer.budgetCap,
+              },
+              other,
+            ),
           });
         }
         continue;
@@ -1690,6 +1751,7 @@ async function commandBench(args: Args): Promise<number> {
                 matched: comparedCells.length,
                 maxDelta,
                 within: maxDelta === null || largest <= maxDelta,
+                reportsMatched: comparedCells.filter((entry) => entry.reportsMatch).length,
                 cells: comparedCells,
                 summary: deltaSummary,
               };
@@ -1849,6 +1911,29 @@ async function commandBench(args: Args): Promise<number> {
               "cell",
             )) {
               out(line);
+            }
+          }
+          // The readouts are not the whole answer: a server also reports which
+          // clamps fired and what budget it used. Those are reported beside the
+          // difference, not folded into it or gated by --max-delta. With no
+          // matched cell there is nothing to compare, and the failures already
+          // say why.
+          if (gsp.compare.cells.length > 0) {
+            out(
+              `reports     ${gsp.compare.reportsMatched} of ${gsp.compare.cells.length} cells agree on clamps and budget`,
+            );
+            const describeReport = (
+              clamped: readonly string[],
+              used: number,
+              cap: number,
+            ): string => `clamps [${clamped.join(", ")}] budget ${fixed(used)}/${fixed(cap)}`;
+            for (const cell of gsp.compare.cells) {
+              if (cell.reportsMatch) continue;
+              const first = gsp.cells.find((entry) => entry.cell === cell.cell);
+              if (first === undefined) continue;
+              out(
+                `report      ${cell.label}: first ${describeReport(first.clamped, first.budgetUsed, first.budgetCap)} · second ${describeReport(cell.clamped, cell.budgetUsed, cell.budgetCap)}`,
+              );
             }
           }
           if (gsp.compare.maxDelta !== null) {
@@ -2054,6 +2139,13 @@ async function commandInteraction(args: Args): Promise<number> {
           const wrongWidth = activationProblem(response.activation, dimension);
           if (wrongWidth !== undefined) {
             problems.push(`${label}: server ${wrongWidth}`);
+            continue;
+          }
+          const unknownClamp = unknownClampAxis(pack, response.clamped);
+          if (unknownClamp !== undefined) {
+            problems.push(
+              `${label}: server reported a clamp on "${unknownClamp}", which is not in the pack`,
+            );
             continue;
           }
           answers.set(programId(program), Array.from(response.activation));

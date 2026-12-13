@@ -357,6 +357,43 @@ test("interaction --compare without --url, and --max-delta without --compare, ar
   assert.match(noCompare.stderr, /--max-delta needs --compare/);
 });
 
+test("interaction --url refuses a clamp on an axis the pack does not have", async () => {
+  const core = await import(
+    pathToFileURL(path.join(root, "packages", "core", "dist", "src", "index.js")).href
+  );
+  const reference = core.createReferenceServer();
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    const decoded = core.decodeGspRequest(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    const answer = reference.apply(decoded);
+    response.setHeader("content-type", "application/json");
+    response.end(
+      JSON.stringify(
+        core.encodeGspResponse({ ...answer, clamped: ["nonexistent"] }),
+      ),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address() as AddressInfo;
+  try {
+    const result = await runAsync([
+      "interaction",
+      pack,
+      "--url",
+      `http://127.0.0.1:${address.port}`,
+    ]);
+    assert.equal(result.status, 3, result.stderr);
+    assert.match(
+      result.stdout,
+      /server reported a clamp on "nonexistent", which is not in the pack/,
+    );
+    assert.match(result.stdout, /RESULT\s+fail/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 test("interaction --url fails on an order-dependent server and refuses another program", async () => {
   const broken = await gspServer("broken");
   try {
