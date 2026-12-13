@@ -16,7 +16,7 @@
  * GitHub's Settings → Social preview upload, which cannot be set by commit;
  * when Chrome is absent the SVG is still written and the PNG step is skipped.
  */
-import { mkdtemp, mkdir, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -166,19 +166,22 @@ async function main() {
     console.log("banner: wrote SVG assets; no Chrome found, so social-preview.png was not rendered");
     return;
   }
-  // Render to a temporary name and replace only on success, so a failed Chrome
-  // run cannot leave a truncated PNG in the repository. The PNG is a convenience
-  // for a manual Settings upload; the SVGs are the committed source of truth.
+  // Render outside the repository and copy only a successful PNG into place, so
+  // a failed Chrome run cannot leave a truncated or hidden artifact in git. The
+  // PNG is a convenience for a manual Settings upload; the SVGs are the source of
+  // truth.
   const target = path.join(OUT, "social-preview.png");
-  const temporary = path.join(OUT, ".social-preview.tmp.png");
+  const temporary = path.join(tmpdir(), `gimbal-social-preview-${process.pid}.png`);
   try {
     await renderPng(chrome, social, temporary);
-    await rename(temporary, target);
+    await copyFile(temporary, target);
     console.log("banner: wrote banner-dark.svg, banner-light.svg, social-preview.svg and social-preview.png");
     console.log("banner: upload social-preview.png under Settings → Social preview; it cannot be set by commit");
   } catch (error) {
     console.warn(`banner: SVG assets are current; ${error.message}`);
     console.warn("banner: kept the existing social-preview.png; upload it manually under Settings → Social preview");
+  } finally {
+    await rm(temporary, { force: true });
   }
 }
 
