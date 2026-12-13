@@ -1,46 +1,57 @@
-/* Documentation theme. Built for reading: one column of text, generous leading,
-   and tables that stay legible when they are wide. */
+/* Gimbal documentation theme — the `terminal` preset with this project's green.
+   Mono navigation and headings, a sans reading column, square corners, hairline
+   rules and a faint grid. Colour pairs are measured by scripts/check-site.mjs in
+   both schemes, at 400% text and under prefers-contrast: more; keep the pairs
+   below AA when changing a hue. */
 
 :root {
-  --bg: #fbfbf9;
-  --ink: #1b2320;
-  --ink-dim: #5b6a65;
-  --line: #dfe3de;
+  --bg: #f7faf8;
+  --bg-raised: #ffffff;
+  --bg-sunken: #eef3f0;
+  --ink: #12211b;
+  --ink-dim: #4d6159;
+  --line: #d7e0da;
   --accent: #0f6b52;
-  /* A visited link keeps AA on the page, in a quote and in a table head. */
+  --accent-soft: #e5f1ea;
+  --accent-fg: #f7faf8;
   --visited: #63399b;
-  --accent-soft: #e7f3ee;
-  --code-bg: #f2f4f1;
-  /* The same colour with no alpha, for a gradient that fades out cleanly. */
-  --code-fade: #f2f4f100;
-  --scroll-shadow: rgba(27, 35, 32, 0.22);
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --code-bg: #eef3f0;
+  --code-fade: #eef3f000;
+  --scroll-shadow: rgba(18, 33, 27, 0.22);
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --radius: 2px;
+  --dur-fast: 120ms;
+  --dur-base: 220ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1413;
-    --ink: #e6ece9;
-    --ink-dim: #9aa9a4;
-    --line: #26302d;
+    --bg: #0b1210;
+    --bg-raised: #111a17;
+    --bg-sunken: #070d0b;
+    --ink: #e8f3ee;
+    --ink-dim: #9db3aa;
+    --line: #24332d;
     --accent: #6ee7b7;
+    --accent-soft: #13251f;
+    --accent-fg: #0b1210;
     --visited: #c3a6f7;
-    --accent-soft: #16241f;
-    --code-bg: #161d1b;
-    --code-fade: #161d1b00;
-    --scroll-shadow: rgba(230, 236, 233, 0.14);
+    --code-bg: #111a17;
+    --code-fade: #111a1700;
+    --scroll-shadow: rgba(232, 243, 238, 0.14);
   }
 }
 
-/* A reader who asks for more contrast gets the secondary text at full strength.
+/* A reader who asks for more contrast gets secondary text at full strength.
    The site check emulates the preference in both schemes, requires the palette
-   to change, and re-measures at 400% text in a 320px and a 390px layout. */
+   to change, and re-measures at 400% text in 320px and 390px layouts. */
 @media (prefers-contrast: more) {
   :root {
     --ink-dim: #2c3a35;
     --visited: #4a2378;
+    --line: #aebbb4;
   }
 }
 
@@ -48,6 +59,7 @@
   :root {
     --ink-dim: #ccd8d3;
     --visited: #e2d2ff;
+    --line: #4a5f56;
   }
 }
 
@@ -63,6 +75,12 @@ body {
   font-size: 16px;
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 
 .skip {
@@ -73,10 +91,19 @@ body {
   left: 1rem;
   top: 1rem;
   background: var(--accent);
-  color: var(--bg);
+  color: var(--accent-fg);
   padding: 0.4rem 0.7rem;
   z-index: 20;
+  text-decoration: none;
 }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 1px;
+}
+
+/* ---------- Masthead ---------- */
 
 .masthead {
   display: flex;
@@ -87,12 +114,14 @@ body {
   gap: 1.5rem;
   padding: 0.9rem 1.4rem;
   border-bottom: 1px solid var(--line);
+  background: var(--bg);
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
+  gap: 0.5rem;
   font-family: var(--mono);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -100,14 +129,15 @@ body {
   text-decoration: none;
 }
 
+.brand-prompt {
+  color: var(--accent);
+}
+
 .masthead nav {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
-}
-
-.masthead nav a[href$="app/index.html"] {
-  font-weight: 600;
 }
 
 .masthead nav a {
@@ -116,17 +146,23 @@ body {
   min-height: 24px;
   color: var(--ink-dim);
   text-decoration: none;
-  font-size: 0.86rem;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
 }
 .masthead nav a:hover,
 .masthead nav a:focus-visible {
   color: var(--accent);
 }
 
+/* ---------- Docs shell ---------- */
+
 .shell {
   display: grid;
-  grid-template-columns: 250px minmax(0, 46rem);
-  gap: 3rem;
+  /* Sidebar, a readable prose column, and the on-this-page rail. The middle
+     column can shrink; the outer two are fixed so the prose keeps its measure. */
+  grid-template-columns: 220px minmax(0, 46rem) 190px;
+  gap: 2rem;
   justify-content: center;
   padding: 2rem 1.4rem 4rem;
   align-items: start;
@@ -135,8 +171,18 @@ body {
 .sidebar {
   position: sticky;
   top: 1rem;
-  font-size: 0.83rem;
+  font-family: var(--mono);
+  font-size: 0.8rem;
 }
+
+.sidebar-title {
+  margin: 0 0 0.6rem;
+  color: var(--ink-dim);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
 .sidebar ul {
   list-style: none;
   margin: 0;
@@ -146,9 +192,11 @@ body {
   gap: 0.15rem;
 }
 .sidebar a {
-  display: block;
-  padding: 0.32rem 0.5rem;
-  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0.3rem 0.5rem;
+  border-left: 2px solid transparent;
   color: var(--ink-dim);
   text-decoration: none;
   text-transform: capitalize;
@@ -158,9 +206,67 @@ body {
   color: var(--ink);
 }
 .sidebar a[aria-current="page"] {
+  border-left-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+
+.sidebar-back {
+  margin: 1rem 0 0;
+  font-size: 0.76rem;
+}
+.sidebar-back a {
+  display: inline-block;
+  min-height: 24px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--ink-dim);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.sidebar-back a:hover,
+.sidebar-back a:focus-visible {
+  color: var(--accent);
+}
+
+.toc {
+  position: sticky;
+  top: 1rem;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  border-left: 1px solid var(--line);
+  padding-left: 1rem;
+}
+.toc-title {
+  margin: 0 0 0.5rem;
+  color: var(--ink-dim);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.toc a {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0.15rem 0;
+  color: var(--ink-dim);
+  text-decoration: none;
+}
+.toc a:hover,
+.toc a:focus-visible {
+  color: var(--accent);
+}
+.toc-level-3 a {
+  padding-left: 0.7rem;
+  font-size: 0.94em;
 }
 
 /* At 200% text a long word ("Orthogonalization" in bold at 320px) is wider
@@ -173,33 +279,39 @@ body {
 }
 
 .content h1 {
-  font-family: var(--serif);
+  font-family: var(--mono);
   /* The 1.6rem floor keeps a capitalized word whole at 320px with 200% text:
      at 1.8rem "Developer" no longer fits and hyphenation does not engage for
      it, so it split as "Develope" / "r". A lowercase word that still does not
      fit, such as "documentation", hyphenates instead. */
-  font-size: clamp(1.6rem, 4vw, 2.5rem);
-  line-height: 1.15;
-  letter-spacing: -0.01em;
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
   margin: 0 0 1rem;
   overflow-wrap: break-word;
   hyphens: auto;
 }
 
 .content h2 {
-  font-size: 1.22rem;
+  font-family: var(--mono);
+  font-size: 1.12rem;
+  letter-spacing: -0.01em;
   margin: 2.4rem 0 0.7rem;
-  padding-bottom: 0.3rem;
+  padding-bottom: 0.35rem;
   border-bottom: 1px solid var(--line);
+  scroll-margin-top: 1rem;
 }
 
 .content h3 {
-  font-size: 1.02rem;
+  font-family: var(--mono);
+  font-size: 0.98rem;
   margin: 1.7rem 0 0.5rem;
+  scroll-margin-top: 1rem;
 }
 
 .content h4 {
-  font-size: 0.92rem;
+  font-family: var(--mono);
+  font-size: 0.85rem;
   margin: 1.3rem 0 0.4rem;
   color: var(--ink-dim);
   text-transform: uppercase;
@@ -220,9 +332,9 @@ body {
 }
 
 /* A visited prose link changes colour but keeps AA wherever it is painted. A
-   card and a pill are actions, not references, so they keep the label colour
-   their background was designed for; the site check measures each declaration
-   against the backgrounds its links actually sit on. */
+   card, a pill and a button are actions, not references, so they keep the label
+   colour their background was designed for; the site check measures each
+   declaration against the backgrounds its links actually sit on. */
 .content a:not(.button):not(.cards *):visited {
   color: var(--visited);
 }
@@ -241,11 +353,21 @@ body {
   overflow-wrap: normal;
 }
 
-
 /* `.content a` is more specific than `.button`, which left the label
-   accent-on-accent — an empty green pill. Name the pair to restore it. */
+   accent-on-accent — an empty pill. Name the pair to restore it. */
 .content a.button {
-  color: var(--bg);
+  color: var(--accent-fg);
+}
+.content a.button:hover,
+.content a.button:focus-visible {
+  color: var(--accent);
+}
+.content a.button-quiet {
+  color: var(--accent);
+}
+.content a.button-quiet:hover,
+.content a.button-quiet:focus-visible {
+  color: var(--accent);
 }
 
 blockquote {
@@ -264,7 +386,7 @@ code {
   font-size: 0.86em;
   background: var(--code-bg);
   padding: 0.1em 0.3em;
-  border-radius: 4px;
+  border-radius: 2px;
 }
 
 pre {
@@ -283,11 +405,11 @@ pre {
   background-size: 2.5rem 100%, 2.5rem 100%, 1rem 100%, 1rem 100%;
   background-attachment: local, local, scroll, scroll;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 2px;
   padding: 0.9rem 1rem;
   overflow-x: auto;
   font-size: 0.82rem;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 pre code {
   background: none;
@@ -324,6 +446,7 @@ hr {
 
 img {
   max-width: 100%;
+  height: auto;
 }
 
 .foot {
@@ -333,49 +456,234 @@ img {
   color: var(--ink-dim);
   font-size: 0.8rem;
 }
+.foot p {
+  margin: 0.4rem 0;
+}
 
-/* Landing page */
+/* ---------- Landing ---------- */
+
 .landing {
-  max-width: 54rem;
+  max-width: 56rem;
   margin: 0 auto;
-  padding: 3rem 1.4rem 4rem;
+  padding: 2.5rem 1.4rem 4rem;
+}
+
+.hero {
+  position: relative;
+  padding: 2.5rem 0 1rem;
+}
+
+/* The two shared motifs: a faint grid and a barely-there grain. Both sit behind
+   the hero copy, never behind body prose, and carry no information. */
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: -1rem -1.4rem auto;
+  height: 24rem;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 3.5rem 3.5rem;
+  opacity: 0.45;
+  mask-image: radial-gradient(70% 80% at 30% 10%, #000 20%, transparent 75%);
+  -webkit-mask-image: radial-gradient(70% 80% at 30% 10%, #000 20%, transparent 75%);
+}
+/* The grain motif: a tiled noise texture at 3.5% over the hero only. It carries
+   no information and is removed when the reader asks for less data. */
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: -1rem -1.4rem auto;
+  height: 24rem;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+.hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+@media (prefers-reduced-data: reduce) {
+  .hero::after {
+    display: none;
+  }
+}
+
+.eyebrow {
+  margin: 0 0 0.8rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.hero h1 {
+  max-width: 20ch;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: clamp(2rem, 5.4vw, 3.5rem);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .landing .lede {
-  font-family: var(--serif);
-  font-size: 1.15rem;
-  max-width: 46ch;
+  max-width: 54ch;
+  margin: 1.1rem 0 0;
+  font-size: 1.06rem;
   color: var(--ink-dim);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin: 1.6rem 0 0;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: 0.86rem;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.button:hover,
+.button:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.button-quiet {
+  background: transparent;
+  color: var(--accent);
+}
+.button-quiet:hover,
+.button-quiet:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* The signature moment, as the CLI variant of the Stage layer: a real report in
+   a terminal frame, built from HTML so it survives JavaScript being unavailable. */
+.terminal {
+  margin: 2rem 0 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+.terminal pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background-image: none;
+  background-color: transparent;
+  padding: 1rem 1.1rem;
+  font-size: 0.79rem;
+  line-height: 1.6;
+}
+.terminal figcaption {
+  padding: 0.65rem 1.1rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink-dim);
+  font-size: 0.8rem;
+  max-width: none;
+}
+.term-path {
+  color: var(--ink-dim);
+}
+.term-prompt {
+  color: var(--accent);
+  font-weight: 700;
+}
+.term-note {
+  color: var(--ink-dim);
+  font-style: italic;
+}
+
+.section {
+  margin-top: 3.2rem;
+}
+
+.section h2 {
+  font-family: var(--mono);
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.8rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+.strip div {
+  border-top: 2px solid var(--accent);
+  padding-top: 0.7rem;
+}
+.strip dt {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+}
+.strip dd {
+  margin: 0.35rem 0 0;
+  color: var(--ink-dim);
+  font-size: 0.85rem;
 }
 
 .cards {
   list-style: none;
-  margin: 2.5rem 0 0;
+  margin: 1.6rem 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 0.8rem;
 }
 
-.cards a {
+.cards a,
+.cards div {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
   height: 100%;
   padding: 1rem;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
+  background: var(--bg-raised);
   text-decoration: none;
   color: var(--ink);
-  background: var(--bg);
+}
+.cards a {
+  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-base) var(--ease);
 }
 .cards a:hover,
 .cards a:focus-visible {
   border-color: var(--accent);
   background: var(--accent-soft);
+  transform: translateY(-2px);
 }
 .cards strong {
-  font-size: 0.95rem;
+  font-family: var(--mono);
+  font-size: 0.9rem;
 }
 .cards span {
   font-size: 0.85rem;
@@ -384,9 +692,10 @@ img {
 
 .demo {
   margin-top: 3rem;
-  padding: 1.3rem 1.4rem;
+  padding: 1.2rem 1.3rem;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
   background: var(--accent-soft);
 }
 .demo h2 {
@@ -394,7 +703,7 @@ img {
   border-bottom: none;
 }
 .demo p {
-  max-width: 60ch;
+  max-width: 62ch;
 }
 .demo .tiny {
   font-size: 0.8rem;
@@ -402,19 +711,65 @@ img {
   margin-bottom: 0;
 }
 
-.button {
-  display: inline-block;
-  padding: 0.5rem 0.9rem;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--bg);
-  font-weight: 600;
-  font-size: 0.9rem;
-  text-decoration: none;
+.not-found {
+  max-width: 44ch;
+  padding: 3rem 0;
 }
-.button:hover,
-.button:focus-visible {
-  filter: brightness(1.1);
+
+/* CSS-only reveal: transform, never opacity, so text stays measurable and
+   readable before the animation runs (and entirely in browsers without
+   scroll-driven support). */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .cards li {
+      animation: rise 1ms linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 30%;
+    }
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Cross-document view transitions where the engine has them; navigation works
+   without them. */
+@view-transition {
+  navigation: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) {
+    animation: fade-out var(--dur-fast) var(--ease) both;
+  }
+  ::view-transition-new(root) {
+    animation: fade-in var(--dur-base) var(--ease) both;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Narrow layouts ---------- */
+
+@media (max-width: 1180px) {
+  .shell {
+    grid-template-columns: 220px minmax(0, 46rem);
+  }
+  .toc {
+    display: none;
+  }
 }
 
 @media (max-width: 860px) {
@@ -435,14 +790,19 @@ img {
   }
   .sidebar a {
     overflow-wrap: break-word;
+    border-left: 0;
+    border-top: 2px solid transparent;
+  }
+  .sidebar a[aria-current="page"] {
+    border-left: 0;
+    border-top-color: var(--accent);
   }
 }
 
-/* Nothing here moves today. This rule is what makes that deliberate: any
-   transition or animation a later change adds stops for a reader who asked for
-   less motion, without that change having to remember the preference. The site
-   check plants one of each to prove the rule reaches them, rather than passing
-   because the page had nothing to stop. */
+/* Nothing here needs to move for a reader who asked for less. This rule is what
+   makes that deliberate: any transition or animation a later change adds stops,
+   and the site check plants one of each on #main to prove the rule reaches them
+   rather than passing because the page happened to have nothing to stop. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
