@@ -108,6 +108,28 @@ function slugify(text) {
 }
 
 /**
+ * A heading's visible text, without its inline markup.
+ *
+ * A single character pass is deliberate: stripping tags with a regular
+ * expression can leave a fragment such as `<script` behind on malformed input,
+ * which is both the wrong label and an injection risk if it ever reaches HTML.
+ * Everything that reaches the page is escaped again at the sink.
+ */
+function plainText(html) {
+  let output = "";
+  let insideTag = false;
+  for (const character of html) {
+    if (character === "<") insideTag = true;
+    else if (character === ">" && insideTag) insideTag = false;
+    else if (!insideTag) output += character;
+  }
+  return output
+    .replace(/&[^;]+;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
  * Give every h2/h3 an id and collect an "On this page" list.
  *
  * The docs pages carry a right-hand contents rail, as the style guide asks for
@@ -119,11 +141,7 @@ function withHeadings(html) {
   const entries = [];
   const used = new Map();
   const rewritten = html.replace(/<h([23])>(.*?)<\/h\1>/gs, (match, level, inner) => {
-    const text = inner
-      .replace(/<[^>]+>/g, "")
-      .replace(/&[^;]+;/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+    const text = plainText(inner);
     let id = slugify(text);
     const seen = used.get(id) ?? 0;
     used.set(id, seen + 1);
@@ -180,7 +198,7 @@ function shell({ title, description, body, nav, section, toc, canonical }) {
   const items = nav
     .map(
       (entry) =>
-        `<li><a href="${entry.path}"${entry.current ? ' aria-current="page"' : ""}>${entry.title}</a></li>`,
+        `<li><a href="${entry.path}"${entry.current ? ' aria-current="page"' : ""}>${escapeText(entry.title)}</a></li>`,
     )
     .join("\n");
   return `<!doctype html>
