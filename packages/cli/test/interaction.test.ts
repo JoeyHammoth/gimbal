@@ -400,8 +400,8 @@ test("interaction --compare reports clamp and budget differences without gating 
         reports: {
           program: string;
           match: boolean;
-          first: { clamped: string[]; budgetUsed: number; budgetCap: number };
-          second: { clamped: string[]; budgetUsed: number };
+          first: { clamped: string[]; budgetUsed: number; budgetCap: number; overBudget: boolean };
+          second: { clamped: string[]; budgetUsed: number; overBudget: boolean };
         }[];
       } | null;
     };
@@ -416,7 +416,18 @@ test("interaction --compare reports clamp and budget differences without gating 
       assert.equal(entry.match, false, entry.program);
       assert.equal(entry.second.budgetUsed, 0, entry.program);
       assert.notEqual(entry.first.budgetUsed, 0, entry.program);
+      // The zeroed server spends nothing, so no program is over its cap there.
+      assert.equal(entry.second.overBudget, false, entry.program);
     }
+    // The flag follows the numbers, not the mismatch: the probe is above the
+    // 1.500 cap on most axes, but `hedging` spends 1.480 and the empty program
+    // spends nothing, so both are reported as under cap on the first server.
+    const overOnFirst = new Map(
+      report.compare!.reports.map((entry) => [entry.program, entry.first.overBudget]),
+    );
+    assert.equal(overOnFirst.get("caution"), true);
+    assert.equal(overOnFirst.get("hedging"), false);
+    assert.equal(overOnFirst.get("empty"), false);
     assert.deepEqual(
       report.compare!.reports.slice(0, 5).map((entry) => entry.program),
       ["caution", "formal", "hedging", "terse", "warm"],

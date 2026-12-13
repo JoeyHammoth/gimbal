@@ -1287,6 +1287,8 @@ interface BenchGspCell {
   readonly clamped: readonly string[];
   readonly budgetUsed: number;
   readonly budgetCap: number;
+  /** The server says it spent more than its own cap; reported, not gated. */
+  readonly overBudget: boolean;
 }
 
 /**
@@ -1311,6 +1313,8 @@ interface BenchGspCompareCell {
   readonly clamped: readonly string[];
   readonly budgetUsed: number;
   readonly budgetCap: number;
+  /** The second server says it spent more than its own cap. */
+  readonly overBudget: boolean;
   /** The second server's clamp set and budget match the first server's. */
   readonly reportsMatch: boolean;
 }
@@ -1662,6 +1666,7 @@ async function commandBench(args: Args): Promise<number> {
           clamped: [...answer.clamped],
           budgetUsed: answer.budgetUsed,
           budgetCap: answer.budgetCap,
+          overBudget: budgetOverrun(answer),
         });
         executed += 1;
         if (!has(args, "json")) out(`cell        ${label} → readouts from ${base}`);
@@ -1722,6 +1727,7 @@ async function commandBench(args: Args): Promise<number> {
             clamped: [...other.clamped],
             budgetUsed: other.budgetUsed,
             budgetCap: other.budgetCap,
+            overBudget: budgetOverrun(other),
             reportsMatch: sameReports(
               {
                 clamped: answer.clamped,
@@ -2041,6 +2047,8 @@ interface InteractionReport {
   readonly clamped: readonly string[];
   readonly budgetUsed: number;
   readonly budgetCap: number;
+  /** The server says it spent more than its own cap; reported, not gated. */
+  readonly overBudget: boolean;
 }
 
 /** One program's answer from a server, readout and report together. */
@@ -2268,6 +2276,7 @@ async function commandInteraction(args: Args): Promise<number> {
             clamped: [...response.clamped],
             budgetUsed: response.budgetUsed,
             budgetCap: response.budgetCap,
+            overBudget: budgetOverrun(response),
           });
         }
         return answers;
@@ -2293,11 +2302,13 @@ async function commandInteraction(args: Args): Promise<number> {
                 clamped: first.clamped,
                 budgetUsed: first.budgetUsed,
                 budgetCap: first.budgetCap,
+                overBudget: first.overBudget,
               },
               second: {
                 clamped: second.clamped,
                 budgetUsed: second.budgetUsed,
                 budgetCap: second.budgetCap,
+                overBudget: second.overBudget,
               },
             },
           ];

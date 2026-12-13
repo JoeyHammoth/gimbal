@@ -17,6 +17,23 @@ an RFC and a migration note.
   field that changed — `clamps`, `budget`, or both — with each server's value,
   instead of always printing both fields.
 
+- `gimbal bench` and `interaction` JSON reports carry `overBudget` beside each
+  answer's `budgetUsed` and `budgetCap`, on both servers' cells and on both
+  reports in a comparison. A consumer reads the server's claim about its own cap
+  instead of re-deriving it from two numbers, and the flag does not change an
+  exit status.
+
+- `--break double-budget` is a seeded server that reports twice the norm it
+  used. The conformance suite catches it by `budget-matches-core`, and the CLI
+  page replays it beside `--break inflated-cap`: the doubled cap leaves the
+  grid's 1.080 under 3.000, while the doubled spend puts 2.160 above the real
+  1.500, so the bench `over` line and a bench `budget` report line both have a
+  transcript. The seeded set is 14.
+
+- The CLI page replays `--break silent-clamp` against `interaction --compare`:
+  the maps agree and only the clamp set differs, so the report names `clamps`
+  alone and does not print an equal budget beside it.
+
 - The CLI page replays `--break phantom-clamp` as a compare server, so the
   program-level clamp rule has a transcript beside the pack-level
   `unknown-clamp` one.

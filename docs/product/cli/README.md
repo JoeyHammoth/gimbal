@@ -345,6 +345,81 @@ note        activations returned by http://127.0.0.1:8787; gimbal ran no model
 RESULT      pass
 ```
 
+A server can agree on every readout and every budget and still report a
+different guardrail: `--break silent-clamp` applies the clamp but reports none.
+The maps below are identical and no tolerance is declared, so the comparison
+passes; the `reports` line says how many programs agree, and one `report` line
+per program names the field that changed. Only `clamps` is named, because only
+the clamp set changed — printing an equal budget beside it would invite reading
+the unchanged number as the observation.
+
+<!-- replay: gsp-server 8796 break=silent-clamp -->
+
+```console
+$ gimbal interaction examples/review-bot/pack.json --url http://127.0.0.1:8787 --compare http://127.0.0.1:8796
+axes        caution, formal, hedging, terse, warm
+probe       server · http://127.0.0.1:8787 (activations from the server; gimbal ran no model)
+matrix      δ(p_i, p_j) = ||B(p_i + p_j) - B(p_i) - B(p_j) + B(0)||
+             caution   formal  hedging    terse     warm
+  caution      0.052    0.525    0.324    0.075    0.377
+  formal       0.525    0.397    0.192    0.699    0.521
+  hedging      0.324    0.192    0.682    0.075    1.007
+  terse        0.075    0.699    0.075    0.514    0.103
+  warm         0.377    0.521    1.007    0.103    0.083
+
+max defect  1.007
+symmetric   yes
+zero        yes
+order       not measured: the merges are for δ, not a comparison of declared orders
+
+compare     http://127.0.0.1:8796 · largest |Δ| 0.000
+delta       second server − first server per matrix entry (each entry is δ for its own pair; a difference is not an effect)
+             caution   formal  hedging    terse     warm
+  caution      0.000    0.000    0.000    0.000    0.000
+  formal       0.000    0.000    0.000    0.000    0.000
+  hedging      0.000    0.000    0.000    0.000    0.000
+  terse        0.000    0.000    0.000    0.000    0.000
+  warm         0.000    0.000    0.000    0.000    0.000
+reports     1 of 31 programs agree on clamps and budget
+over        29 of 31 programs report a budget over its cap on the first server, 29 on the second
+report      caution: clamps first [caution] · second []
+report      formal: clamps first [formal] · second []
+report      hedging: clamps first [hedging] · second []
+report      terse: clamps first [terse] · second []
+report      warm: clamps first [warm] · second []
+report      merge b764e6c5: clamps first [caution] · second []
+report      merge 16e187e1: clamps first [caution, formal] · second []
+report      merge 61c4fe14: clamps first [caution, formal] · second []
+report      merge 54bcaf0b: clamps first [caution, hedging] · second []
+report      merge 95393e1b: clamps first [caution, hedging] · second []
+report      merge 37cb6abf: clamps first [caution, terse] · second []
+report      merge 05bfed58: clamps first [caution, terse] · second []
+report      merge 73fbb38e: clamps first [caution, warm] · second []
+report      merge 842cabba: clamps first [caution, warm] · second []
+report      merge 6d4f93eb: clamps first [formal] · second []
+report      merge 5e90986d: clamps first [formal, hedging] · second []
+report      merge a3101a04: clamps first [formal, hedging] · second []
+report      merge 77e828cb: clamps first [formal, terse] · second []
+report      merge cacdca99: clamps first [formal, terse] · second []
+report      merge ab45e9de: clamps first [formal, warm] · second []
+report      merge 528e921f: clamps first [formal, warm] · second []
+report      merge 90741e9f: clamps first [hedging] · second []
+report      merge cd7766b1: clamps first [hedging, terse] · second []
+report      merge 35f5e667: clamps first [hedging, terse] · second []
+report      merge 7bbaff10: clamps first [hedging, warm] · second []
+report      merge 5e91557e: clamps first [hedging, warm] · second []
+report      merge 707dd319: clamps first [terse] · second []
+report      merge 1337ea9a: clamps first [terse, warm] · second []
+report      merge cad940e0: clamps first [terse, warm] · second []
+report      merge a841ba0b: clamps first [warm] · second []
+note        activations returned by http://127.0.0.1:8787; gimbal ran no model
+RESULT      pass
+```
+
+The empty program is the one that agrees: it installs no clamp, so the second
+server has nothing to drop. `--json` carries the same per-program difference,
+with `overBudget` beside each server's `budgetUsed` and `budgetCap`.
+
 ## A model-free GSP reference server
 
 `gimbal serve` starts an HTTP server that answers the GSP v0 conformance
@@ -824,6 +899,61 @@ compare     http://127.0.0.1:8793 · 0 of 2 cells matched · largest |Δ| 0.000
 $ echo $?
 3
 ```
+
+Two budget mutations fail differently, and the `over` line tells them apart.
+`--break inflated-cap` claims a cap twice the configured one while spending the
+same norm, so its 1.080 sits under a 3.000 cap; `--break double-budget` reports
+twice the norm it used, so 2.160 lands above the real 1.500 cap. Compared
+against each other the readouts still agree exactly and nothing is gated, but
+the `budget` field is named with both values and the `over` line counts only
+the server that claimed the overspend:
+
+<!-- replay: gsp-server 8794 break=inflated-cap -->
+<!-- replay: gsp-server 8795 break=double-budget -->
+
+```console
+$ gimbal bench research/bench/gsp.yaml --execute --url http://127.0.0.1:8794 --compare http://127.0.0.1:8795 --pack examples/review-bot/pack.json --out /tmp/gimbal-bench-gsp-over
+cell        sigma_gs/seed 7/-1σ/L14 → readouts from http://127.0.0.1:8794
+cell        sigma_gs/seed 7/1σ/L14 → readouts from http://127.0.0.1:8794
+wrote       /tmp/gimbal-bench-gsp-over/gsp-readouts.json
+bench       gsp-001
+backend     prompt
+pack        sha256:dcbb729c6863…
+cells       2 (1 models × 1 conditions × 1 seeds × 2 coefficients × 1 layers)
+metrics     fluency
+note        plan only; no model was run
+
+executed    2 of 2 cells
+note        the server returned readouts for each program; these are not Run Records, and no model was run
+
+readouts    2 of 2 cells answered
+axis         min       max      mean   (across the answered cells; each is its own program)
+caution       -0.038     0.038     0.000
+formal        -0.364     0.364     0.000
+hedging       -0.036     0.036     0.000
+terse         -1.080     1.080     0.000
+warm          -0.061     0.061     0.000
+
+readouts    per cell (each row is its own program, each column is one axis)
+cell                     caution  formal  hedging   terse    warm
+sigma_gs/seed 7/-1σ/L14   -0.038  -0.364   -0.036  -1.080  -0.061
+sigma_gs/seed 7/1σ/L14     0.038   0.364    0.036   1.080   0.061
+
+compare     http://127.0.0.1:8795 · 2 of 2 cells matched · largest |Δ| 0.000
+delta       second server − first server per cell (each row is its own program; a difference is not an effect)
+cell                     caution  formal  hedging  terse   warm
+sigma_gs/seed 7/-1σ/L14    0.000   0.000    0.000  0.000  0.000
+sigma_gs/seed 7/1σ/L14     0.000   0.000    0.000  0.000  0.000
+reports     0 of 2 cells agree on clamps and budget
+over        0 of 2 cells report a budget over its cap on the first server, 2 on the second
+report      sigma_gs/seed 7/-1σ/L14: budget first 1.080/3.000 · second 2.160/1.500 (over cap)
+report      sigma_gs/seed 7/1σ/L14: budget first 1.080/3.000 · second 2.160/1.500 (over cap)
+```
+
+Both mutations leave every readout untouched, so the command exits 0: an
+overrun is a claim to report, not a failure that stops the grid. The readout
+file carries the same claim as `overBudget` on each cell, beside the budget the
+server gave.
 
 The transcript below is replayed by the docs check against the reference server
 this page starts, so the grid is executed rather than pasted:
