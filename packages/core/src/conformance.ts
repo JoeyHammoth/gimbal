@@ -422,6 +422,10 @@ export function seededBugs(): SeededBug[] {
       ...response,
       budgetCap: response.budgetCap * 2,
     })),
+    bug("double-budget", "reports twice the norm it used", (response) => ({
+      ...response,
+      budgetUsed: response.budgetUsed * 2,
+    })),
     bug("silent-clamp", "applies the clamp but reports none", (response) => ({
       ...response,
       clamped: [],

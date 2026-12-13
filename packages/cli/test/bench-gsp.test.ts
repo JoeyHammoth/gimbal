@@ -362,7 +362,7 @@ test("bench --compare diffs the same grid across two servers without failing on 
       ]);
       assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
       const report = JSON.parse(readFileSync(path.join(outDir, "gsp-readouts.json"), "utf8")) as {
-        cells: { readouts: number[] }[];
+        cells: { readouts: number[]; overBudget: boolean }[];
         complete: boolean;
         compare: {
           server: string;
@@ -374,6 +374,7 @@ test("bench --compare diffs the same grid across two servers without failing on 
             clamped: string[];
             budgetUsed: number;
             budgetCap: number;
+            overBudget: boolean;
             reportsMatch: boolean;
           }[];
           summary: { axis: string; maxAbs: number; mean: number }[];
@@ -386,11 +387,15 @@ test("bench --compare diffs the same grid across two servers without failing on 
       // The zeroed server answers correctly but reports a zero budget, so the
       // readout difference and the reported budget are both observations.
       assert.equal(report.compare.reportsMatched, 0);
+      // Neither server spends above its cap here, and the report says so
+      // per answer rather than leaving a reader to compare the two numbers.
+      assert.ok(report.cells.every((cell) => cell.overBudget === false));
       for (const cell of report.compare.cells) {
         assert.equal(cell.reportsMatch, false);
         assert.deepEqual(cell.clamped, []);
         assert.equal(cell.budgetUsed, 0);
         assert.equal(cell.budgetCap, 1);
+        assert.equal(cell.overBudget, false);
       }
       assert.match(result.stdout, /reports {5}0 of 2 cells agree on clamps and budget/);
       // The clamps agree (both empty), so the line names the budget, the one
@@ -460,9 +465,16 @@ test("a budget over its cap is flagged on both servers, not gated", async () => 
       assert.doesNotMatch(result.stdout, /report {6}sigma_gs/);
       const report = JSON.parse(
         readFileSync(path.join(dir, "out", "gsp-readouts.json"), "utf8"),
-      ) as { compare: { reportsMatched: number; cells: { budgetUsed: number }[] } };
+      ) as {
+        cells: { budgetUsed: number; overBudget: boolean }[];
+        compare: { reportsMatched: number; cells: { budgetUsed: number; overBudget: boolean }[] };
+      };
       assert.equal(report.compare.reportsMatched, 2);
       assert.equal(report.compare.cells[0]!.budgetUsed, 2);
+      // The flag is in the file as well as the terminal: both servers spent
+      // 2.000 of a 1.500 cap, so both cells carry the claim.
+      assert.ok(report.cells.every((cell) => cell.overBudget === true));
+      assert.ok(report.compare.cells.every((cell) => cell.overBudget === true));
     } finally {
       await second.close();
       await first.close();
