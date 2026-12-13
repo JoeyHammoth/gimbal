@@ -132,7 +132,7 @@ interface GspTestServer {
  * program in every answer.
  */
 async function gspServer(
-  mode: "reference" | "broken" | "wrong-program" | "report-only",
+  mode: "reference" | "broken" | "wrong-program" | "report-only" | "silent-clamps",
 ): Promise<GspTestServer> {
   const core = await import(
     pathToFileURL(path.join(root, "packages", "core", "dist", "src", "index.js")).href
@@ -174,7 +174,11 @@ async function gspServer(
               // Same activation, different budget: a report disagreement that
               // the readout comparison cannot see.
               ? { ...answer, budgetUsed: 0 }
-              : answer;
+              : mode === "silent-clamps"
+                // The activation is the reference's, but the report drops every
+                // clamp: a disagreement only in the clamp field.
+                ? { ...answer, clamped: [] }
+                : answer;
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(core.encodeGspResponse(result)));
     } catch (error) {
@@ -365,9 +369,16 @@ test("interaction --compare reports clamp and budget differences without gating 
     // The empty program uses no budget on either server, so it is the one
     // program that agrees; every other program is reported and none is gated.
     assert.match(result.stdout, /reports {5}1 of 31 programs agree on clamps and budget/);
+    // The clamp sets agree on both servers, so the line names the budget and
+    // marks the first server's spend above its own cap.
     assert.match(
       result.stdout,
-      /report {6}(caution|formal|hedging|terse|warm): first clamps \[\w+\] budget \d\.\d{3}\/\d\.\d{3} · second clamps \[\w+\] budget 0\.000\/\d\.\d{3}/,
+      /report {6}(caution|formal|hedging|terse|warm): budget first \d\.\d{3}\/\d\.\d{3} \(over cap\) · second 0\.000\/\d\.\d{3}/,
+    );
+    assert.doesNotMatch(result.stdout, /report {6}.*: clamps/);
+    assert.match(
+      result.stdout,
+      /over {8}29 of 31 programs report a budget over its cap on the first server, 0 on the second/,
     );
     assert.match(result.stdout, /RESULT {6}pass/);
 
@@ -409,6 +420,32 @@ test("interaction --compare reports clamp and budget differences without gating 
     assert.deepEqual(
       report.compare!.reports.slice(0, 5).map((entry) => entry.program),
       ["caution", "formal", "hedging", "terse", "warm"],
+    );
+  } finally {
+    await second.close();
+    await first.close();
+  }
+});
+
+test("interaction --compare names the clamp field when only the clamps differ", async () => {
+  const first = await gspServer("reference");
+  const second = await gspServer("silent-clamps");
+  try {
+    const result = await runAsync(["interaction", pack, "--url", first.url, "--compare", second.url]);
+    // Every probe program clamps its own axis on the reference server and the
+    // second reports none, so the empty program is the one that agrees.
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /reports {5}1 of 31 programs agree on clamps and budget/);
+    assert.match(
+      result.stdout,
+      /report {6}caution: clamps first \[caution\] · second \[\]/,
+    );
+    // The budgets agree, so the budget is not printed beside the clamp change.
+    assert.doesNotMatch(result.stdout, /report {6}caution: .*budget/);
+    // The flag is about spend against the cap, not about the clamp difference.
+    assert.match(
+      result.stdout,
+      /over {8}29 of 31 programs report a budget over its cap on the first server, 29 on the second/,
     );
   } finally {
     await second.close();
