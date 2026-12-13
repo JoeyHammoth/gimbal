@@ -484,6 +484,43 @@ test("a budget over its cap is flagged on both servers, not gated", async () => 
   }
 });
 
+test("the committed over-cap report names the claim on both servers", () => {
+  // The page's over-cap transcript writes this file; reading it back keeps the
+  // example from drifting away from the report the command produces.
+  const text = readFileSync(
+    path.join(root, "examples", "review-bot", "gsp-over-cap.json"),
+    "utf8",
+  );
+  const report = JSON.parse(text) as {
+    planned: number;
+    answered: number;
+    complete: boolean;
+    failures: string[];
+    cells: { budgetUsed: number; budgetCap: number; overBudget: boolean }[];
+    compare: {
+      reportsMatched: number;
+      cells: { budgetUsed: number; budgetCap: number; overBudget: boolean }[];
+    };
+  };
+  assert.equal(report.complete, true);
+  assert.equal(report.answered, report.planned);
+  assert.deepEqual(report.failures, []);
+  assert.equal(report.cells.length, 2);
+  for (const cell of report.cells) {
+    assert.equal(cell.budgetCap, 3);
+    assert.ok(Math.abs(cell.budgetUsed - 1.08) < 1e-12, String(cell.budgetUsed));
+    assert.equal(cell.overBudget, false);
+  }
+  assert.equal(report.compare.reportsMatched, 0);
+  for (const cell of report.compare.cells) {
+    assert.equal(cell.budgetCap, 1.5);
+    assert.ok(Math.abs(cell.budgetUsed - 2.16) < 1e-12, String(cell.budgetUsed));
+    assert.equal(cell.overBudget, true);
+  }
+  // Readouts, not Run Records: no generation, model revision or timing to audit.
+  assert.doesNotMatch(text, /"runId"|"generation"|"timings"/);
+});
+
 test("bench --compare --max-delta fails a difference above the tolerance", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
   try {

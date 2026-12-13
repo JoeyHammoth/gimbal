@@ -447,12 +447,33 @@ test("interaction --compare names the clamp field when only the clamps differ", 
     // second reports none, so the empty program is the one that agrees.
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /reports {5}1 of 31 programs agree on clamps and budget/);
+    // Every clamp-only difference is one fact, so it is counted on one line
+    // rather than repeated as a `report` row per program.
     assert.match(
       result.stdout,
-      /report {6}caution: clamps first \[caution\] · second \[\]/,
+      /clamps {6}30 of 31 programs report a different clamp set and the same budget/,
     );
-    // The budgets agree, so the budget is not printed beside the clamp change.
-    assert.doesNotMatch(result.stdout, /report {6}caution: .*budget/);
+    assert.doesNotMatch(result.stdout, /report {6}/);
+    // The per-program pairs are not lost, only moved: --json still carries each
+    // program's clamp set on both servers.
+    const json = await runAsync([
+      "interaction",
+      pack,
+      "--url",
+      first.url,
+      "--compare",
+      second.url,
+      "--json",
+    ]);
+    const report = JSON.parse(json.stdout) as {
+      compare: {
+        reports: { program: string; first: { clamped: string[] }; second: { clamped: string[] } }[];
+      };
+    };
+    assert.equal(report.compare.reports.length, 31);
+    const caution = report.compare.reports.find((entry) => entry.program === "caution")!;
+    assert.deepEqual(caution.first.clamped, ["caution"]);
+    assert.deepEqual(caution.second.clamped, []);
     // The flag is about spend against the cap, not about the clamp difference.
     assert.match(
       result.stdout,

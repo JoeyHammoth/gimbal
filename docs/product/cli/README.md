@@ -305,13 +305,16 @@ agree exactly, so every entry is zero.
 
 Every answer also carries the clamps that fired and the budget the server used.
 Those are compared per program — one entry per probe program, per merge and for
-the empty program — and the command says how many agree (`reports`) and prints
-each disagreement as the field that changed, with both values. A budget above
-its own cap is marked `(over cap)`, and an `over` line counts those programs on
-each server even when the two agree: an overrun is one server's claim about
-itself, not a difference. These fields are reported, not gated by `--max-delta`,
-which is about δ: two servers can agree on every map entry and still report
-different budgets.
+the empty program — and the command says how many agree (`reports`). A budget
+difference is printed per program as a `report` line naming the field that
+changed, with both values. A difference in the clamp set alone is counted on one
+`clamps` line instead: the clamp sets differ from program to program, so one row
+each would be a page for a single fact, and every program's pair stays in
+`--json`. A budget above its own cap is marked `(over cap)`, and an `over` line
+counts those programs on each server even when the two agree: an overrun is one
+server's claim about itself, not a difference. These fields are reported, not
+gated by `--max-delta`, which is about δ: two servers can agree on every map
+entry and still report different budgets.
 
 ```console
 $ gimbal interaction examples/review-bot/pack.json --url http://127.0.0.1:8787 --compare http://127.0.0.1:8788 --max-delta 0
@@ -348,10 +351,10 @@ RESULT      pass
 A server can agree on every readout and every budget and still report a
 different guardrail: `--break silent-clamp` applies the clamp but reports none.
 The maps below are identical and no tolerance is declared, so the comparison
-passes; the `reports` line says how many programs agree, and one `report` line
-per program names the field that changed. Only `clamps` is named, because only
-the clamp set changed — printing an equal budget beside it would invite reading
-the unchanged number as the observation.
+passes; `reports` says how many programs agree, and one `clamps` line counts the
+rest. Only `clamps` is named, because only the clamp set changed — printing an
+equal budget beside it would invite reading the unchanged number as the
+observation.
 
 <!-- replay: gsp-server 8796 break=silent-clamp -->
 
@@ -381,37 +384,8 @@ delta       second server − first server per matrix entry (each entry is δ fo
   terse        0.000    0.000    0.000    0.000    0.000
   warm         0.000    0.000    0.000    0.000    0.000
 reports     1 of 31 programs agree on clamps and budget
+clamps      30 of 31 programs report a different clamp set and the same budget
 over        29 of 31 programs report a budget over its cap on the first server, 29 on the second
-report      caution: clamps first [caution] · second []
-report      formal: clamps first [formal] · second []
-report      hedging: clamps first [hedging] · second []
-report      terse: clamps first [terse] · second []
-report      warm: clamps first [warm] · second []
-report      merge b764e6c5: clamps first [caution] · second []
-report      merge 16e187e1: clamps first [caution, formal] · second []
-report      merge 61c4fe14: clamps first [caution, formal] · second []
-report      merge 54bcaf0b: clamps first [caution, hedging] · second []
-report      merge 95393e1b: clamps first [caution, hedging] · second []
-report      merge 37cb6abf: clamps first [caution, terse] · second []
-report      merge 05bfed58: clamps first [caution, terse] · second []
-report      merge 73fbb38e: clamps first [caution, warm] · second []
-report      merge 842cabba: clamps first [caution, warm] · second []
-report      merge 6d4f93eb: clamps first [formal] · second []
-report      merge 5e90986d: clamps first [formal, hedging] · second []
-report      merge a3101a04: clamps first [formal, hedging] · second []
-report      merge 77e828cb: clamps first [formal, terse] · second []
-report      merge cacdca99: clamps first [formal, terse] · second []
-report      merge ab45e9de: clamps first [formal, warm] · second []
-report      merge 528e921f: clamps first [formal, warm] · second []
-report      merge 90741e9f: clamps first [hedging] · second []
-report      merge cd7766b1: clamps first [hedging, terse] · second []
-report      merge 35f5e667: clamps first [hedging, terse] · second []
-report      merge 7bbaff10: clamps first [hedging, warm] · second []
-report      merge 5e91557e: clamps first [hedging, warm] · second []
-report      merge 707dd319: clamps first [terse] · second []
-report      merge 1337ea9a: clamps first [terse, warm] · second []
-report      merge cad940e0: clamps first [terse, warm] · second []
-report      merge a841ba0b: clamps first [warm] · second []
 note        activations returned by http://127.0.0.1:8787; gimbal ran no model
 RESULT      pass
 ```
@@ -486,6 +460,36 @@ the deliberately rounded server CI checks both ways. `gimbal serve --break
 stale-program-id` serves one of the other broken servers instead; CI uses that
 pair to prove the HTTP path still catches a bug by name. The suite is not
 evidence about a hosted backend, which has not run it.
+
+`--json` returns the report as data: `server`, `tolerance`, `checks` (each with
+`id`, `ok` and `detail`), `ok`, `failed` (the ids that did not pass) and
+`health` (the `/gsp/v0/health` document, or `null` when that route could not be
+read). The nine check ids are `program-id`, `empty-is-identity`,
+`add-moves-by-sigma`, `scope-selects-positions`, `clamp-bounds-and-reports`,
+`budget-matches-core`, `merge-is-sequential`, `ablation-is-idempotent` and
+`deterministic`, so a failure names a law rather than only a count.
+
+Fourteen deliberately broken servers stand behind the suite, each changing one
+guarantee; `gimbal serve --break <id>` serves one. A test compares this table
+with the ids the CLI accepts, so a server cannot be added or renamed without the
+page changing:
+
+| `--break` | The guarantee it breaks |
+|---|---|
+| `stale-program-id` | names an empty program |
+| `half-budget` | halves the norm it used |
+| `inflated-cap` | doubles the cap it claims |
+| `double-budget` | doubles the norm it used |
+| `silent-clamp` | applies the clamp and reports none |
+| `drops-last-term` | applies every term but the last |
+| `ignores-scope` | applies every term at every position |
+| `quantized-activation` | rounds every activation to 1/1024 |
+| `short-activation` | returns the first three components |
+| `unknown-clamp` | names a clamp outside the pack |
+| `phantom-clamp` | names a clamp the program never installed |
+| `jitter` | adds a 1e-6 offset with alternating sign |
+| `half-ablation` | removes half the projection and calls it ablated |
+| `bias-axis` | adds a constant push on another axis |
 
 ## Grammar
 
@@ -951,9 +955,10 @@ report      sigma_gs/seed 7/1σ/L14: budget first 1.080/3.000 · second 2.160/1.
 ```
 
 Both mutations leave every readout untouched, so the command exits 0: an
-overrun is a claim to report, not a failure that stops the grid. The readout
-file carries the same claim as `overBudget` on each cell, beside the budget the
-server gave.
+overrun is a claim to report, not a failure that stops the grid. The report this
+comparison wrote is committed at `examples/review-bot/gsp-over-cap.json`, and a
+test reads it back: every `cells[*].overBudget` is `false` at 1.080 of 3.000,
+while every `compare.cells[*].overBudget` is `true` at 2.160 of 1.500.
 
 The transcript below is replayed by the docs check against the reference server
 this page starts, so the grid is executed rather than pasted:

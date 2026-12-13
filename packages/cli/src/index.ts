@@ -1431,17 +1431,20 @@ function sameClampSet(first: readonly string[], second: readonly string[]): bool
 }
 
 /**
+ * Whether two reports agree on the budget numbers, whatever their clamps say.
+ * Compared exactly: both servers report the same protocol field, so a
+ * difference is the observation, not a rounding tolerance to hide.
+ */
+function sameBudget(first: ReportFields, second: ReportFields): boolean {
+  return first.budgetUsed === second.budgetUsed && first.budgetCap === second.budgetCap;
+}
+
+/**
  * Whether two servers reported the same clamp set and budget for a cell.
- * The clamp set is order-insensitive; the budget numbers are compared exactly,
- * because both servers report the same protocol field and a difference is the
- * observation, not a rounding tolerance to hide.
+ * The clamp set is order-insensitive; the budget numbers are compared exactly.
  */
 function sameReports(first: ReportFields, second: ReportFields): boolean {
-  return (
-    first.budgetUsed === second.budgetUsed &&
-    first.budgetCap === second.budgetCap &&
-    sameClampSet(first.clamped, second.clamped)
-  );
+  return sameBudget(first, second) && sameClampSet(first.clamped, second.clamped);
 }
 
 /**
@@ -1471,7 +1474,7 @@ function changedReportFields(first: ReportFields, second: ReportFields): string[
       `clamps first [${first.clamped.join(", ")}] · second [${second.clamped.join(", ")}]`,
     );
   }
-  if (first.budgetUsed !== second.budgetUsed || first.budgetCap !== second.budgetCap) {
+  if (!sameBudget(first, second)) {
     fields.push(`budget first ${budgetText(first)} · second ${budgetText(second)}`);
   }
   return fields;
@@ -2484,6 +2487,19 @@ async function commandInteraction(args: Args): Promise<number> {
     out(
       `reports     ${compare.reportsMatched} of ${compare.reports.length} programs agree on clamps and budget`,
     );
+    // A clamp-only difference is one fact, not one line per program: the clamp
+    // sets differ from program to program, so printing each pair would be a
+    // page of rows for the same observation. The per-program pairs stay in
+    // --json. A budget difference still gets its own `report` line, with the
+    // clamps named only when they changed too.
+    const clampOnly = compare.reports.filter(
+      (entry) => !entry.match && sameBudget(entry.first, entry.second),
+    );
+    if (clampOnly.length > 0) {
+      out(
+        `clamps      ${clampOnly.length} of ${compare.reports.length} programs report a different clamp set and the same budget`,
+      );
+    }
     // A budget over its own cap is a claim about one server, so it is counted
     // on an `over` line rather than folded into the difference or gated: the
     // synthetic probe can legitimately ask for more than the pack's cap.
@@ -2496,6 +2512,7 @@ async function commandInteraction(args: Args): Promise<number> {
     }
     for (const entry of compare.reports) {
       if (entry.match) continue;
+      if (sameBudget(entry.first, entry.second)) continue;
       out(
         `report      ${entry.program}: ${changedReportFields(entry.first, entry.second).join(" · ")}`,
       );
