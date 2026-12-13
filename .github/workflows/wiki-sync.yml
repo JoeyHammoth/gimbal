@@ -1,0 +1,61 @@
+name: wiki sync
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "docs/wiki/**"
+      - ".github/workflows/wiki-sync.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki-sync
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The wiki is a separate repository. Writing to it needs a token with
+      # `repo` scope; the default workflow token is not assumed to work, so the
+      # job skips (green, with a notice) until WIKI_TOKEN is configured. The
+      # docs site remains canonical either way.
+      - name: Check for a wiki token
+        id: token
+        env:
+          WIKI_TOKEN: ${{ secrets.WIKI_TOKEN }}
+        run: |
+          if [ -n "$WIKI_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::WIKI_TOKEN is not set; docs/wiki/ was not published. The docs site is canonical."
+          fi
+
+      - name: Publish docs/wiki to the wiki repository
+        if: steps.token.outputs.ready == 'true'
+        env:
+          WIKI_TOKEN: ${{ secrets.WIKI_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! git clone "https://x-access-token:${WIKI_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" /tmp/wiki 2>/dev/null; then
+            echo "::notice::The wiki repository does not exist yet. Open the Wiki tab, create the first page, then rerun this workflow."
+            exit 0
+          fi
+          rsync -a --delete --exclude '.git' docs/wiki/ /tmp/wiki/
+          cd /tmp/wiki
+          git config user.name "gimbal-docs-bot"
+          git config user.email "docs-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "wiki: already current"
+            exit 0
+          fi
+          git commit -m "docs: sync wiki from main"
+          git push
+          echo "wiki: published docs/wiki/"

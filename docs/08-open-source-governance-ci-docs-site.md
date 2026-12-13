@@ -299,7 +299,7 @@ docs/{adr/, security/, …}    rfcs/    research/{prereg/, ledger.yaml, …}    
 
 ### 9.2 Workflow inventory
 
-These are the ten workflows that exist in `.github/workflows/`. The required
+These are the eleven workflows that exist in `.github/workflows/`. The required
 column says what branch protection asks for, not what a workflow hopes to become.
 
 | Workflow | Trigger | Jobs | Required check? |
@@ -314,6 +314,7 @@ column says what branch protection asks for, not what a workflow hopes to become
 | `stale.yml` | weekly Monday 07:11, dispatch | `stale`: mark and close inactive issues and PRs | No |
 | `live-check.yml` | daily 05:43, dispatch (`force_fail`) | `check`: `check-site.mjs --url` against the live Pages URL; open or update one issue on a scheduled failure; close it on a pass | No |
 | `schedule-watchdog.yml` | push `main`, dispatch (`force_stale`, `max_age_hours`) | `watch`: for every workflow that declares a cron, fail when GitHub reports it disabled or when its last scheduled run is older than that schedule's longest gap plus 12h; open or close one issue | No |
+| `wiki-sync.yml` | push `main` touching `docs/wiki/**`, dispatch | `sync`: copy `docs/wiki/` to the wiki repository when `WIKI_TOKEN` is configured, and skip with a notice otherwise; the docs site stays canonical | No |
 
 `node scripts/check-workflow-docs.mjs` compares that table with the files in
 `.github/workflows/`, and the count in the sentence above it with the same
