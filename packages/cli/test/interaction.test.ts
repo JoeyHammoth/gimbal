@@ -240,6 +240,123 @@ test("interaction --url measures G4 over a GSP server and labels the source", as
   }
 });
 
+test("interaction --url --compare diffs two servers' maps without failing on agreement", async () => {
+  const first = await gspServer("reference");
+  const second = await gspServer("reference");
+  try {
+    const result = await runAsync([
+      "interaction",
+      pack,
+      "--url",
+      first.url,
+      "--compare",
+      second.url,
+      "--max-delta",
+      "0",
+      "--json",
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout) as {
+      compare: {
+        server: string;
+        maxDelta: number | null;
+        within: boolean;
+        largest: number;
+        worst: { row: string; col: string };
+        deltas: number[][];
+      } | null;
+    };
+    assert.notEqual(report.compare, null);
+    assert.equal(report.compare!.server, second.url);
+    assert.equal(report.compare!.maxDelta, 0);
+    assert.equal(report.compare!.within, true);
+    assert.equal(report.compare!.largest, 0);
+    assert.equal(report.compare!.deltas.length, 5);
+    assert.ok(report.compare!.deltas.every((row) => row.every((value) => value === 0)));
+
+    const terminal = await runAsync([
+      "interaction",
+      pack,
+      "--url",
+      first.url,
+      "--compare",
+      second.url,
+      "--max-delta",
+      "0",
+    ]);
+    assert.equal(terminal.status, 0, terminal.stderr);
+    assert.match(terminal.stdout, /tolerance {3}--max-delta 0 · largest \|Δ\| 0\.000000 \(\w+\/\w+\) · within/);
+    assert.match(terminal.stdout, /RESULT {6}pass/);
+  } finally {
+    await second.close();
+    await first.close();
+  }
+});
+
+test("interaction --compare --max-delta fails when the second server's map differs", async () => {
+  const first = await gspServer("reference");
+  const second = await gspServer("broken");
+  try {
+    const result = await runAsync([
+      "interaction",
+      pack,
+      "--url",
+      first.url,
+      "--compare",
+      second.url,
+      "--max-delta",
+      "0",
+    ]);
+    // The first server's laws still hold; what failed is agreement with the
+    // second, and the report has to say that rather than blaming symmetry.
+    assert.equal(result.status, 3, result.stderr);
+    assert.match(result.stdout, /symmetric {3}yes/);
+    assert.match(result.stdout, /compare {5}\S+ · largest \|Δ\|/);
+    assert.match(result.stdout, /tolerance {3}--max-delta 0 · largest \|Δ\| \d\.\d{6} \(\w+\/\w+\) · outside/);
+    assert.match(result.stdout, /RESULT {6}fail/);
+
+    const json = await runAsync([
+      "interaction",
+      pack,
+      "--url",
+      first.url,
+      "--compare",
+      second.url,
+      "--max-delta",
+      "0",
+      "--json",
+    ]);
+    const report = JSON.parse(json.stdout) as {
+      laws: boolean;
+      compare: { within: boolean; largest: number; maxDelta: number | null } | null;
+    };
+    assert.equal(report.laws, true);
+    assert.equal(report.compare!.within, false);
+    assert.equal(report.compare!.maxDelta, 0);
+    assert.ok(report.compare!.largest > 0);
+  } finally {
+    await second.close();
+    await first.close();
+  }
+});
+
+test("interaction --compare without --url, and --max-delta without --compare, are usage errors", () => {
+  const noUrl = run(["interaction", pack, "--compare", "http://127.0.0.1:1"]);
+  assert.equal(noUrl.status, 2);
+  assert.match(noUrl.stderr, /--compare needs --url/);
+
+  const noCompare = run([
+    "interaction",
+    pack,
+    "--url",
+    "http://127.0.0.1:1",
+    "--max-delta",
+    "0.1",
+  ]);
+  assert.equal(noCompare.status, 2);
+  assert.match(noCompare.stderr, /--max-delta needs --compare/);
+});
+
 test("interaction --url fails on an order-dependent server and refuses another program", async () => {
   const broken = await gspServer("broken");
   try {

@@ -33,6 +33,19 @@ an RFC and a migration note.
   now shows `--break quantized-activation` failing at `--max-delta 0`, and
   `scripts/check-bench.mjs` gates the same rounded server.
 
+- `gimbal interaction --url <a> --compare <b> [--max-delta <n>]` asks a second
+  server the same programs and diffs the two interaction maps entry by entry,
+  naming the pair with the largest difference. `--max-delta` gates the
+  comparison — exit 3 when the largest entry difference is above it — while the
+  estimator's symmetry and zero-on-empty laws remain their own gate. `--json`
+  carries the difference matrix, the worst pair and the tolerance outcome.
+
+- `gimbal bench --execute --url` refuses a server whose activation is the wrong
+  width instead of projecting it onto the pack's axes, and names the transport
+  (first or compare server) that gave the answer. The CLI page now replays both
+  comparison failure shapes: the rounded server caught by `--max-delta 0`, and a
+  `stale-program-id` compare server that matches no cell.
+
 - `gimbal bench --execute --url` reports a per-axis readout summary: `gsp-readouts.json`
   now carries `axes`, `planned`, `answered`, `complete` and one `summary` row
   (min, max, mean across the answered cells) per axis, and the terminal prints
