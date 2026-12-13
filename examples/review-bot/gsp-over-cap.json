@@ -1,0 +1,164 @@
+{
+  "format": "gimbal-gsp-readouts/1",
+  "server": "http://127.0.0.1:8794",
+  "note": "readouts the server returned for each cell's program: not Run Records, and gimbal ran no model",
+  "axes": [
+    "caution",
+    "formal",
+    "hedging",
+    "terse",
+    "warm"
+  ],
+  "planned": 2,
+  "answered": 2,
+  "complete": true,
+  "summary": [
+    {
+      "axis": "caution",
+      "min": -0.0375180326021923,
+      "max": 0.0375180326021923,
+      "mean": 0
+    },
+    {
+      "axis": "formal",
+      "min": -0.36432992027261496,
+      "max": 0.36432992027261496,
+      "mean": 0
+    },
+    {
+      "axis": "hedging",
+      "min": -0.03578684224680408,
+      "max": 0.03578684224680408,
+      "mean": 0
+    },
+    {
+      "axis": "terse",
+      "min": -1.0800000000000003,
+      "max": 1.0800000000000003,
+      "mean": 0
+    },
+    {
+      "axis": "warm",
+      "min": -0.06084998666261485,
+      "max": 0.06084998666261485,
+      "mean": 0
+    }
+  ],
+  "compare": {
+    "server": "http://127.0.0.1:8795",
+    "matched": 2,
+    "maxDelta": null,
+    "within": true,
+    "reportsMatched": 0,
+    "cells": [
+      {
+        "cell": "0fe17626a6880a9fcb4de5e690126129360e2e214d6fd5b7c861a4e46143b604",
+        "label": "sigma_gs/seed 7/-1σ/L14",
+        "readouts": [
+          -0.0375180326021923,
+          -0.36432992027261496,
+          -0.03578684224680408,
+          -1.0800000000000003,
+          -0.06084998666261485
+        ],
+        "deltas": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "clamped": [],
+        "budgetUsed": 2.16,
+        "budgetCap": 1.5,
+        "overBudget": true,
+        "reportsMatch": false
+      },
+      {
+        "cell": "aa67f19b1b836c47eda4aa6bfe19eddc04ccedd15dae96a2def4a6fb91e1c102",
+        "label": "sigma_gs/seed 7/1σ/L14",
+        "readouts": [
+          0.0375180326021923,
+          0.36432992027261496,
+          0.03578684224680408,
+          1.0800000000000003,
+          0.06084998666261485
+        ],
+        "deltas": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "clamped": [],
+        "budgetUsed": 2.16,
+        "budgetCap": 1.5,
+        "overBudget": true,
+        "reportsMatch": false
+      }
+    ],
+    "summary": [
+      {
+        "axis": "caution",
+        "maxAbs": 0,
+        "mean": 0
+      },
+      {
+        "axis": "formal",
+        "maxAbs": 0,
+        "mean": 0
+      },
+      {
+        "axis": "hedging",
+        "maxAbs": 0,
+        "mean": 0
+      },
+      {
+        "axis": "terse",
+        "maxAbs": 0,
+        "mean": 0
+      },
+      {
+        "axis": "warm",
+        "maxAbs": 0,
+        "mean": 0
+      }
+    ]
+  },
+  "cells": [
+    {
+      "cell": "0fe17626a6880a9fcb4de5e690126129360e2e214d6fd5b7c861a4e46143b604",
+      "label": "sigma_gs/seed 7/-1σ/L14",
+      "programId": "a1be8e967b565f06f67ceb459e52bbfa36c6a8a0466000e2c47766025dd6b46b",
+      "readouts": [
+        -0.0375180326021923,
+        -0.36432992027261496,
+        -0.03578684224680408,
+        -1.0800000000000003,
+        -0.06084998666261485
+      ],
+      "clamped": [],
+      "budgetUsed": 1.08,
+      "budgetCap": 3,
+      "overBudget": false
+    },
+    {
+      "cell": "aa67f19b1b836c47eda4aa6bfe19eddc04ccedd15dae96a2def4a6fb91e1c102",
+      "label": "sigma_gs/seed 7/1σ/L14",
+      "programId": "8f1034922405d6c03c61e2f307deb1c218d263a61cbb71152fd720246c49b8f0",
+      "readouts": [
+        0.0375180326021923,
+        0.36432992027261496,
+        0.03578684224680408,
+        1.0800000000000003,
+        0.06084998666261485
+      ],
+      "clamped": [],
+      "budgetUsed": 1.08,
+      "budgetCap": 3,
+      "overBudget": false
+    }
+  ],
+  "failures": []
+}

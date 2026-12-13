@@ -20,6 +20,21 @@ import {
 
 const root = path.resolve(import.meta.dirname, "..");
 
+test("the seeded-server table lists exactly the servers `gimbal serve --break` accepts", async () => {
+  const { seededBugs } = await import("../packages/core/dist/src/index.js");
+  const page = await readFile(path.join(root, "docs", "product", "cli", "README.md"), "utf8");
+  const header = "| `--break` | The guarantee it breaks |";
+  const start = page.indexOf(header);
+  assert.notEqual(start, -1, "the CLI page has no seeded-server table");
+  const rowsStart = page.indexOf("\n", start) + 1;
+  const end = page.indexOf("\n\n", rowsStart);
+  assert.notEqual(end, -1, "the seeded-server table has no end");
+  const listed = [...page.slice(rowsStart, end).matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(listed.sort(), seededBugs().map((bug) => bug.id).sort());
+});
+
 function helpLine(command, description) {
   return `  ${command.padEnd(32)}${description}`;
 }

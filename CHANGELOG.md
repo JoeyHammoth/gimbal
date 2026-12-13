@@ -10,6 +10,19 @@ an RFC and a migration note.
 
 ### Added
 
+- `interaction --compare` counts a difference that is only the clamp set on one
+  `clamps` line instead of one `report` row per program: the clamp sets differ
+  from program to program, so the rows stated one fact many times. A budget
+  difference still gets its per-program `report` line, and every program's clamp
+  set and budget stay in `--json`.
+
+- The CLI page documents the `conformance --json` shape, the nine check ids and
+  the fourteen `gimbal serve --break` servers. A docs test compares that table
+  with the ids the CLI accepts, so the page cannot drift from the suite.
+
+- `examples/review-bot/gsp-over-cap.json` is the report the over-cap bench
+  comparison writes, with `overBudget` on each answer; a test reads it back.
+
 - `gimbal bench --compare` and `interaction --compare` mark a budget above its own
   cap (`(over cap)`) and count those cells or programs on an `over` line, which is
   printed even when both servers agree: an overrun is one server's claim about
