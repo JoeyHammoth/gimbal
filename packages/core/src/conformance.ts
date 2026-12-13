@@ -429,6 +429,10 @@ export function seededBugs(): SeededBug[] {
       }
       return { ...response, activation };
     }),
+    bug("short-activation", "returns the first three components of the activation", (response) => ({
+      ...response,
+      activation: response.activation.slice(0, 3),
+    })),
     bug("jitter", "adds a tiny alternating offset", (response) => {
       const activation = Float64Array.from(response.activation);
       activation[0] = activation[0]! + (jitterState++ % 2 === 0 ? 1e-6 : -1e-6);

@@ -289,7 +289,7 @@ next step, and its numbers would be measurements of that backend.
 posts each probe program and each pairwise merge to `/gsp/v0/apply` with the
 panel's synthetic probe activation, reads δ from the activations the server
 returns, and refuses an answer that names another program, has the wrong width,
-or is not finite. `gimbal serve` is the model-free reference; a real steering
+reports a clamp on an axis the pack does not have, or is not finite. `gimbal serve` is the model-free reference; a real steering
 server needs no runner script, only the route. The readouts are the server's,
 so the output names the URL and says gimbal ran no model. `--runner` and
 `--url` are alternatives, not a combination.
@@ -671,6 +671,35 @@ cell and one column per axis, in the pack's order. The range is a summary a
 reader should be able to re-check against the values, so the values are printed
 rather than only the summary.
 
+A server that returns an activation of the wrong width, or reports a clamp on an
+axis the pack does not have, is refused before anything is read from it. The
+activation is not padded or truncated, and an unknown name does not enter the
+report as if it were an axis the cell clamped. `--break short-activation` is
+that transport: it returns the first three components, so both cells fail by
+name and nothing is read from a partial answer:
+
+<!-- replay: gsp-server 8791 break=short-activation -->
+
+```console
+$ gimbal bench research/bench/gsp.yaml --execute --url http://127.0.0.1:8791 --pack examples/review-bot/pack.json --out /tmp/gimbal-bench-gsp-short
+wrote       /tmp/gimbal-bench-gsp-short/gsp-readouts.json
+bench       gsp-001
+backend     prompt
+pack        sha256:dcbb729c6863…
+cells       2 (1 models × 1 conditions × 1 seeds × 2 coefficients × 1 layers)
+metrics     fluency
+note        plan only; no model was run
+
+executed    0 of 2 cells
+problem     sigma_gs/seed 7/-1σ/L14: server returned 3 activations, not 8
+problem     sigma_gs/seed 7/1σ/L14: server returned 3 activations, not 8
+note        the server returned readouts for each program; these are not Run Records, and no model was run
+
+readouts    0 of 2 cells answered
+$ echo $?
+3
+```
+
 `--compare <gsp-server>` sends the same program and probe to a second server and
 reports two things: the signed difference per cell (second server − first) and,
 per axis, the largest absolute difference and the mean signed difference across
@@ -686,6 +715,12 @@ is above `n`, while `complete` still says whether every cell answered. It needs
 `--compare`, and the tolerance line prints the largest difference at six
 decimals, so a gate at `0` can fail on a difference the three-decimal delta
 table rounds to zero.
+
+The second server's answer is more than its activation. Each cell also reports
+the clamps that fired and the budget it used, so the comparison says how many
+cells agree on those (`reports`) and lists every disagreement with both numbers.
+Those fields are reported, not gated by `--max-delta`, which is about readouts:
+a transport can agree on the numbers and still report a different budget.
 
 The transcript below is replayed by the docs check against the reference server
 this page starts, so the grid is executed rather than pasted:
@@ -763,6 +798,7 @@ delta       second server − first server per cell (each row is its own program
 cell                     caution  formal  hedging  terse   warm
 sigma_gs/seed 7/-1σ/L14    0.000   0.000    0.000  0.000  0.000
 sigma_gs/seed 7/1σ/L14     0.000   0.000    0.000  0.000  0.000
+reports     2 of 2 cells agree on clamps and budget
 ```
 
 The server below is deliberately broken: `--break quantized-activation` rounds
@@ -807,6 +843,7 @@ delta       second server − first server per cell (each row is its own program
 cell                     caution  formal  hedging   terse    warm
 sigma_gs/seed 7/-1σ/L14   -0.000  -0.000   -0.000   0.000  -0.000
 sigma_gs/seed 7/1σ/L14     0.000   0.000    0.000  -0.000   0.000
+reports     2 of 2 cells agree on clamps and budget
 RESULT      fail
 $ echo $?
 3

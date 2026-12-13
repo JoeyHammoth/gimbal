@@ -235,6 +235,11 @@ metrics: [fluency]
     const diff = JSON.parse(readFileSync(path.join(compareDir, "gsp-readouts.json"), "utf8"));
     assert.equal(diff.compare.server, peer.url);
     assert.equal(diff.compare.matched, 2, "both servers answered every cell");
+    assert.equal(
+      diff.compare.reportsMatched,
+      2,
+      "identical servers report the same clamps and budget",
+    );
     assert.equal(diff.compare.cells.length, 2);
     assert.equal(diff.compare.summary.length, 5, "one delta row per axis");
     for (const entry of diff.compare.summary) {
@@ -281,6 +286,11 @@ metrics: [fluency]
     assert.equal(quantized.complete, true, "the grid was answered; the gate is about agreement");
     assert.equal(quantized.compare.maxDelta, 0);
     assert.equal(quantized.compare.within, false);
+    assert.equal(
+      quantized.compare.reportsMatched,
+      2,
+      "rounding the activation does not change the reported clamps or budget",
+    );
     const differing = quantized.compare.summary.filter((entry) => entry.maxAbs > 0);
     assert.equal(differing.length, 5, "a rounded server differs on every axis");
     assert.ok(

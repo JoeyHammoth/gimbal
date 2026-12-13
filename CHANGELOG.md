@@ -46,6 +46,18 @@ an RFC and a migration note.
   comparison failure shapes: the rounded server caught by `--max-delta 0`, and a
   `stale-program-id` compare server that matches no cell.
 
+- `gimbal bench --compare` reports the second server's clamp set and budget for
+  each cell beside the readout difference: `compare.reportsMatched` counts the
+  cells that agree, and every disagreement is printed with both servers' clamps
+  and budget. These are reported, not gated by `--max-delta`, which stays about
+  readouts.
+
+- `gimbal bench --execute --url` and `interaction --url` refuse a server that
+  reports a clamp on an axis the pack does not have, naming the axis and the
+  transport instead of letting an unknown name into the report. The seeded
+  `short-activation` server returns the first three components; the CLI page
+  replays both cells failing on the width rather than a projected readout.
+
 - `gimbal bench --execute --url` reports a per-axis readout summary: `gsp-readouts.json`
   now carries `axes`, `planned`, `answered`, `complete` and one `summary` row
   (min, max, mean across the answered cells) per axis, and the terminal prints

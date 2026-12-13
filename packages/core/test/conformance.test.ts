@@ -21,7 +21,9 @@ test("every seeded bug is caught, and the rate is reported as n of n", async () 
   for (const bug of bugs) results.push({ bug, report: await runConformance(bug.server) });
   const uncaught = results.filter((entry) => entry.report.ok).map((entry) => entry.bug.id);
   assert.deepEqual(uncaught, [], "a seeded bug passed the suite, so its law is unmeasured");
-  assert.equal(results.length, 10);
+  // Every seeded bug must be caught; the count is asserted so adding one is a
+  // deliberate act with a check that named its law.
+  assert.equal(results.length, 11);
   assert.ok(results.every((entry) => entry.report.failed.length > 0));
 });
 
@@ -76,6 +78,7 @@ test("each seeded bug is caught by the check that names its law", async () => {
   assert.ok(byId.get("jitter")?.failed.includes("deterministic"));
   assert.ok(byId.get("bias-axis")?.failed.includes("empty-is-identity"));
   assert.ok(byId.get("inflated-cap")?.failed.includes("budget-matches-core"));
+  assert.ok(byId.get("short-activation")?.failed.includes("empty-is-identity"));
 });
 
 test("an asynchronous server is checked by the same laws", async () => {

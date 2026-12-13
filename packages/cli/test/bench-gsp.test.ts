@@ -367,7 +367,15 @@ test("bench --compare diffs the same grid across two servers without failing on 
         compare: {
           server: string;
           matched: number;
-          cells: { deltas: number[]; readouts: number[] }[];
+          reportsMatched: number;
+          cells: {
+            deltas: number[];
+            readouts: number[];
+            clamped: string[];
+            budgetUsed: number;
+            budgetCap: number;
+            reportsMatch: boolean;
+          }[];
           summary: { axis: string; maxAbs: number; mean: number }[];
         };
       };
@@ -375,6 +383,20 @@ test("bench --compare diffs the same grid across two servers without failing on 
       assert.equal(report.compare.server, peer.url);
       assert.equal(report.compare.matched, 2);
       assert.equal(report.compare.cells.length, 2);
+      // The zeroed server answers correctly but reports a zero budget, so the
+      // readout difference and the reported budget are both observations.
+      assert.equal(report.compare.reportsMatched, 0);
+      for (const cell of report.compare.cells) {
+        assert.equal(cell.reportsMatch, false);
+        assert.deepEqual(cell.clamped, []);
+        assert.equal(cell.budgetUsed, 0);
+        assert.equal(cell.budgetCap, 1);
+      }
+      assert.match(result.stdout, /reports {5}0 of 2 cells agree on clamps and budget/);
+      assert.match(
+        result.stdout,
+        /report {6}.*: first clamps \[\] budget 1\.080\/1\.500 · second clamps \[\] budget 0\.000\/1\.000/,
+      );
       assert.deepEqual(report.compare.summary.map((entry) => entry.axis), [
         "caution",
         "formal",
@@ -476,6 +498,77 @@ test("bench --compare --max-delta fails a difference above the tolerance", async
     } finally {
       await peer.close();
       await served.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a server that reports a clamp on an unknown axis fails the cell", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-bench-gsp-"));
+  try {
+    const config = writeConfig(dir);
+    const reference = await serve(createReferenceServer());
+    const strange: ConformanceServer = {
+      id: "unknown-clamp",
+      apply: (request) => ({
+        ...createReferenceServer().apply(request),
+        clamped: ["nonexistent"],
+      }),
+    };
+    const served = await serve(strange);
+    try {
+      const first = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        served.url,
+        "--pack",
+        packFile,
+        "--out",
+        path.join(dir, "first"),
+      ]);
+      assert.equal(first.status, 3, `${first.stdout}${first.stderr}`);
+      assert.match(
+        first.stdout,
+        /server reported a clamp on "nonexistent", which is not in the pack/,
+      );
+      const report = JSON.parse(
+        readFileSync(path.join(dir, "first", "gsp-readouts.json"), "utf8"),
+      ) as { cells: unknown[]; failures: string[] };
+      assert.equal(report.cells.length, 0);
+      assert.equal(report.failures.length, 2);
+
+      // The compare server's report is checked the same way, and the failure
+      // names the transport it came from.
+      const compared = await run([
+        "bench",
+        config,
+        "--execute",
+        "--url",
+        reference.url,
+        "--compare",
+        served.url,
+        "--pack",
+        packFile,
+        "--out",
+        path.join(dir, "compared"),
+      ]);
+      assert.equal(compared.status, 3, `${compared.stdout}${compared.stderr}`);
+      assert.match(
+        compared.stdout,
+        /compare server \S+ reported a clamp on "nonexistent", which is not in the pack/,
+      );
+      const second = JSON.parse(
+        readFileSync(path.join(dir, "compared", "gsp-readouts.json"), "utf8"),
+      ) as { answered: number; compare: { matched: number }; failures: string[] };
+      assert.equal(second.answered, 2);
+      assert.equal(second.compare.matched, 0);
+      assert.equal(second.failures.length, 2);
+    } finally {
+      await served.close();
+      await reference.close();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
