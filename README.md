@@ -1,69 +1,69 @@
+<!-- BANNER:START -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+    <img alt="Gimbal: steer by laws, not by vibes." src=".github/assets/banner-light.svg" width="100%">
+  </picture>
+</p>
+<!-- BANNER:END -->
+
 # Gimbal
 
-**Steer by laws, not by vibes.**
+A library, a CLI and an instrument panel for steering language models with
+**structure**: calibrated axes, measured independence, and guarantees that have a
+named witness. The demo pack is synthetic, the numbers are exact, and no model is
+run.
 
-Gimbal is a library, a CLI and an instrument panel for steering language models with
-*structure*: calibrated axes, measured independence, and guarantees that have a named
-witness.
+<!-- BADGES:START -->
+[![CI status](https://github.com/JoeyHammoth/gimbal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JoeyHammoth/gimbal/actions/workflows/ci.yml)
+[![Licence](https://img.shields.io/github/license/JoeyHammoth/gimbal?style=flat-square&labelColor=0b1210&label=licence)](LICENSE)
+[![Documentation](https://img.shields.io/badge/docs-online-0f6b52?style=flat-square&labelColor=0b1210)](https://joeyhammoth.github.io/gimbal/)
+[![Node](https://img.shields.io/badge/node-20%2B-4d6159?style=flat-square&labelColor=0b1210)](package.json)
+<!-- BADGES:END -->
+
+[Documentation](https://joeyhammoth.github.io/gimbal/) · [CLI reference](https://joeyhammoth.github.io/gimbal/cli/) · [Cockpit demo](https://joeyhammoth.github.io/gimbal/app/index.html) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/JoeyHammoth/gimbal/discussions)
 
 > A gimbal is a pivoted mount built from orthogonal rings that keeps an instrument
 > pointed where you want. When two rings align you get **gimbal lock** — a degree of
-> freedom silently disappears. That is exactly the failure this project exists to detect
-> in LLM steering: two "independent" knobs that secretly move the model the same way.
+> freedom silently disappears. That is exactly the failure this project exists to
+> detect in LLM steering: two "independent" knobs that secretly move the model the
+> same way.
 
-```console
-$ gimbal axes check pack.json
+## Features
+
+| | |
+|---|---|
+| **Measured independence** | A Gram matrix, condition number κ and principal angles — not a hand-authored list of names. |
+| **Exact programs** | A dial, the grammar string, YAML and a content address describe one program. Merge is addition, undo is negation, diff is set difference. |
+| **Laws with witnesses** | Every guarantee is T1 exact, T2 conformance or T3 empirical, with a named falsifier. |
+| **Backend seam** | The same program compiles to a prompt today; activation steering plugs into the same interface. |
+| **Honest by construction** | Evidence levels E0–E4, a synthetic demo pack that says so in its id, and no model run. |
+| **Model-free conformance** | GSP v0 reference and deliberately broken servers prove the suite catches a named bug, over HTTP. |
+
+## Quick start
+
+Requires Node.js 20 or newer and pnpm 9.
+
+```bash
+pnpm install
+pnpm build
+pnpm steer axes check examples/review-bot/pack.json
+```
+
+The example pack fails on purpose: its axes are too close, and naming them
+differently does not make them independent. `axes check` says so and exits `3`:
+
+```text
 pack        review-bot/synthetic  (toy-review-2b (synthetic; no model was run) L14)
 axes        5 (5 calibrated)
 kappa       25.615   closest pair 37.3°
 RESULT      fail
 ```
 
-Two axes that are 8° apart are *the same knob*. Naming them differently does not make
-them independent; measuring the Gram matrix does.
-
-## What is lawful steering?
-
-Steering whose programs live in explicit algebraic structures (groups, modules,
-monoidal categories, lenses), whose backends are structure-preserving maps, and in which
-**every guarantee is a *law* with a named witness** — a proof, a property test, or a
-runtime monitor — and every approximately-true law reports a measured **defect**.
-
-Laws come in three tiers:
-
-| Tier | Meaning | Witness |
-|---|---|---|
-| **T1 exact** | true by construction | property test on exact arithmetic |
-| **T2 conformance** | a correct backend satisfies it | conformance test against a server |
-| **T3 empirical** | the *model* may or may not | measured, with a confidence band and an evidence level |
-
-The full definition, with 23 feature cards and a falsifier for each, is
-[docs/09](docs/09-lawful-steering-specification.md).
-
-## Install and run
-
-Requires Node 20+ and pnpm.
-
-```console
-$ pnpm install
-$ pnpm build          # core, CLI, Cockpit
-$ pnpm check          # typecheck + property tests
-$ pnpm site           # build the docs site into site/
-$ pnpm serve          # serve it at http://localhost:4321
-```
-
-The CLI is `packages/cli/bin/gimbal.mjs` (or `pnpm steer` from the repo root):
-
-```console
-$ node packages/cli/bin/gimbal.mjs init
-$ node packages/cli/bin/gimbal.mjs axes ortho pack.json --order caution,terse --lock caution
-$ node packages/cli/bin/gimbal.mjs steer "+0.8σ terse ⟂ caution @decode L12..16" --pack pack.json
-$ node packages/cli/bin/gimbal.mjs matrix examples/review-bot/observations.json
-$ node packages/cli/bin/gimbal.mjs check examples/review-bot/review-bot.steer.yaml --pack examples/review-bot/pack.json
-```
-
-A worked example lives in [`examples/review-bot/`](examples/review-bot/): a synthetic
-pack (no model was run), an observations file with real structure, and a `.steer.yaml`.
+Next: [run the CLI tour](https://joeyhammoth.github.io/gimbal/cli/) or
+[open the Cockpit](https://joeyhammoth.github.io/gimbal/app/index.html). The
+Cockpit draws the same programs as live controls and exports a `.steer.yaml`
+that `gimbal check` accepts.
 
 ## The `.steer` file is the program
 
@@ -81,9 +81,33 @@ targets:
 ```
 
 The same program has four interchangeable spellings — a dial, the grammar string
-(`+0.8σ terse ⟂ caution @decode`), YAML, and a content address. Merge is addition,
-undo is negation, diff is set difference; all exact, because coefficients live on a
-ℤ-lattice (8 ticks per σ).
+(`+0.8σ terse ⟂ caution @decode`), YAML, and a content address. Coefficients live
+on a ℤ-lattice (8 ticks per σ), so programs hash and diff exactly.
+
+```bash
+node packages/cli/bin/gimbal.mjs steer "+0.8σ terse ⟂ caution @decode L12..16" --pack examples/review-bot/pack.json
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+  pack[(Axis Pack)] -->|axes, sigma| compile[Compile program]
+  program[.steer.yaml or grammar] --> compile
+  compile -->|exact ticks| backend{Backend}
+  backend -->|prompt| prompt[Prompt text]
+  backend -->|activation| gsp[GSP server]
+  gsp --> record[Run Record]
+  record --> verify[Verifier]
+  prompt --> verify
+```
+
+A pack supplies calibrated axes; a program selects terms, scopes, locks and an
+order; a backend turns it into prompt text or activation edits; a verifier checks
+the result against the program and the pack. Geometry is computed exactly, while
+behaviour is a separate measurement that has to be labelled as one. More in
+[`docs/04`](docs/04-architecture-and-infrastructure.md) and the
+[specification](docs/09-lawful-steering-specification.md).
 
 ## What is built, and what is not
 
@@ -91,65 +115,66 @@ Honest status, December 2026.
 
 | Part | State |
 |---|---|
-| `packages/core` — linalg, Gram/κ, GS/Löwdin with locks, Control IR, `.steer.yaml`, JSON/safetensors packs, pack signature envelopes and Sigstore-shaped bundles, budget, response matrix (estimated or rebuilt from a reported `M`), run records, metrics registry, replay plans, conformance suite, GSP v0 wire codec, interaction and order defects, verifier seam, the `AxisSource` seam, sweep/Pareto summaries, program comparison, bench planning and per-cell programs | **built**, 181 tests |
-| `packages/cli` — `init`, `axes check`, `axes ortho`, `axes source`, `steer`, `matrix`, `solve`, `check`, `prompt`, `sweep`, `compare`, `interaction` (synthetic, `--runner` or `--url`), `serve`, `conformance` (with `--tolerance`), `key inspect`, `run show/verify/diff/replay`, `pack sign/verify`, `bench` (plan, coverage and `--execute`) | **built**, 43 tests, exit codes 0/2/3/4 |
-| `packages/cockpit` — static panel (axes rail with flip, Gram heatmap, budget, text render, flip and rotation dial, verifier lane, A/B/n compare lane, targets bar with an optional response matrix from observations or a `gimbal matrix` report, sweep strip, run drawer) | **built**, 25 tests and a headless-Chrome smoke test; demo pack, supplied observations and synthetic sweep points only |
-| docs site on GitHub Pages | **built** from `docs/product/`: CLI and Cockpit developer docs plus the Cockpit demo at `/app/`; the project docs below are not published |
-| `python/gimbal_lab` — capture, diffmean/PCA, G7 gauge, JSON and safetensors packs, σ, stability, blind scorer, Neuronpedia adapter, reference-model fluency harness | **built as a scaffold**, 70 tests; the adapter is tested against recorded fixtures only and no reference model has been loaded |
-| model-free GSP reference server; a real model backend | `gimbal serve` and `gimbal conformance --url` are **built** over the exact core and checked over HTTP. A real model backend is **not built**: `bench --execute` runs a runner command and verifies its records, but the shipped runner is synthetic |
-| published release key; Sigstore-shaped bundle | **public key only**: `keys/gimbal-release.pub.pem` with its fingerprint. Nothing here is signed with it, and `cosign` has not been run against a bundle |
-| Symmetry-breaking laws (RQ1), interaction and order defects over a real model | **not measured.** `gimbal interaction` runs the estimator over the exact core on a synthetic probe, not a model |
-| Bend 2 laws, Lean proofs | **not built** (sketches in [05](docs/05-formal-verification-bend2.md)) |
-| Any empirical claim about a real model | **not measured.** No model has been run |
+| `packages/core` — linalg, Gram/κ, GS/Löwdin with locks, Control IR, `.steer.yaml`, packs, signatures, budget, response matrix, Run Records, conformance, GSP codec, verifier seam, bench planning | **built**, property-tested |
+| `packages/cli` — `init`, `axes`, `steer`, `matrix`, `solve`, `check`, `prompt`, `sweep`, `compare`, `interaction`, `serve`, `conformance`, `key`, `run`, `pack`, `bench` | **built**, exit codes `0`/`2`/`3`/`4` |
+| `packages/cockpit` — axes rail, Gram heat map, budget, text render, dial, verifier lane, A/B/n compare, targets, sweep, run drawer | **built**, headless-Chrome smoke test; demo pack only |
+| docs site on GitHub Pages | **built** from `docs/product/`: CLI, Cockpit and the demo at `/app/` |
+| `python/gimbal_lab` — capture, diffmean/PCA, gauge, packs, σ, stability, blind scorer, Neuronpedia adapter, fluency harness | **scaffold**, tested against recorded fixtures; no reference model loaded |
+| model-free GSP server; a real model backend | reference server and HTTP conformance **built**; a real model backend is **not built** |
+| published release key; Sigstore-shaped bundle | **public key only**; nothing is signed with it and `cosign` has not run |
+| symmetry-breaking laws, real-model interaction defects, Bend 2 proofs | **not measured / not built** |
 
-Every feature carries an evidence level — **E0** idea, **E1** math exact, **E2** toy model,
-**E3** replicated across models, **E4** shipped and measured with developers. Nothing in
-this repository is above E2, and the demo pack is synthetic.
+Every feature carries an evidence level — **E0** idea, **E1** math exact, **E2**
+toy model, **E3** replicated across models, **E4** shipped and measured with
+developers. Nothing in this repository is above E2. The full inventory is in
+[`docs/README.md`](docs/README.md); what would end the project is in
+[`docs/11`](docs/11-when-to-stop.md).
 
-## Repository layout
+### Laws in three tiers
 
-```
-packages/core        pure lawful core: IR, algebra, calibration, measurement (no I/O)
-packages/cli         the `gimbal` command line
-packages/cockpit     the static instrument panel
-docs/                the specification, mathematics, research program and roadmap
-examples/            a deterministic, synthetic example pack
-scripts/             site builder, example generator, docs cleanup
-laws/                Bend 2 laws (planned; see docs/05)
-```
-
-## Documentation
-
-Start at [docs/](docs/README.md):
-
-| # | Document | What it answers |
+| Tier | Meaning | Witness |
 |---|---|---|
-| 01 | [Research synthesis](docs/01-research-synthesis.md) | What the prior art establishes; what the literature supports |
-| 02 | [Mathematical foundations](docs/02-mathematical-foundations.md) | The linear-algebra layer (LA1–LA14) and the catalogue |
-| 03 | [Product design & UX](docs/03-product-design-and-ux.md) | Personas, the Cockpit, the steering grammar, the CLI |
-| 04 | [Architecture](docs/04-architecture-and-infrastructure.md) | Repository layout, Control IR, wire protocol, pack format |
-| 05 | [Formal verification](docs/05-formal-verification-bend2.md) | What Bend can and cannot prove here |
-| 06 | [Research program](docs/06-research-program.md) | RQs, experiments, metrics, pre-registration |
-| 07 | [Roadmap](docs/07-roadmap-and-implementation-plan.md) | Phases, milestones, exit criteria |
-| 08 | [Governance & CI](docs/08-open-source-governance-ci-docs-site.md) | Licenses, policies, workflows, Pages |
-| 09 | [Specification cards](docs/09-lawful-steering-specification.md) | 23 features, each with laws, witness, falsifier |
-| 10 | [Math libraries](docs/10-math-libraries-survey.md) | What to reuse, what to own, how to test differentially |
+| **T1 exact** | true by construction | property test on exact arithmetic |
+| **T2 conformance** | a correct backend satisfies it | conformance test against a server |
+| **T3 empirical** | the *model* may or may not | measured, with a confidence band and an evidence level |
+
+The definition, with 23 feature cards and a falsifier for each, is
+[`docs/09`](docs/09-lawful-steering-specification.md).
+
+## Compatibility
+
+| Requirement | Supported |
+|---|---|
+| Node.js | 20 or newer; CI tests 20 and 22 |
+| pnpm | 9 (`packageManager: pnpm@9.15.4`) |
+| Browser (Cockpit) | A current browser with ES modules and Canvas; the smoke test runs in headless Chrome |
+| Network | No external network is needed; the HTTP checks use loopback, and no model endpoint is called |
+
+There is no published `gimbal` binary or npm release. Run it from a checkout with
+`pnpm steer`, or alias `packages/cli/bin/gimbal.mjs`.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Run `pnpm build && pnpm check` before a
+pull request; the project uses DCO sign-off (`git commit -s`), Conventional
+Commits and one concern per PR. Questions go to
+[Discussions](https://github.com/JoeyHammoth/gimbal/discussions), bugs to the
+issue templates, and vulnerabilities **not** to a public issue — see
+[SECURITY.md](SECURITY.md). First response is usually within a week.
 
 ## Safety
 
-Activation steering can erode safety behaviour: benign steering has been shown to raise
-jailbreak success by biasing early tokens. Gimbal therefore enforces a norm budget,
-ships no refusal-direction packs, and documents the risk in
-[SECURITY.md](SECURITY.md) and [docs/08 §6.3](docs/08-open-source-governance-ci-docs-site.md).
+Activation steering can erode safety behaviour: benign steering has been shown to
+raise jailbreak success by biasing early tokens. Gimbal therefore enforces a norm
+budget, ships no refusal-direction packs, and documents the risk in
+[SECURITY.md](SECURITY.md) and
+[`docs/08` §6.3](docs/08-open-source-governance-ci-docs-site.md).
 
-## Contributing, license, citation
+## Citation and licence
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) — setup, tests, DCO, AI-assisted contributions
-- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [SUPPORT.md](SUPPORT.md)
-- [GOVERNANCE.md](GOVERNANCE.md) · [ROADMAP.md](ROADMAP.md) · [MAINTAINERS.md](MAINTAINERS.md)
-- Code: **Apache-2.0**. Documents: **CC BY 4.0**. Attribution notices: [NOTICE](NOTICE) and
-  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- Citation: [CITATION.cff](CITATION.cff).
-
-The name **Gimbal** is a common English word; see [docs/08 §13](docs/08-open-source-governance-ci-docs-site.md#13-name-clearance)
-for clearance status. It is a working name, not a claim on the word.
+Code is **Apache-2.0**; documents are **CC BY 4.0**. Attribution notices are in
+[NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); citation
+metadata is in [CITATION.cff](CITATION.cff). The name **Gimbal** is a common
+English word; clearance status is in
+[`docs/08` §13](docs/08-open-source-governance-ci-docs-site.md#13-name-clearance).
+It is a working name, not a claim on the word.
