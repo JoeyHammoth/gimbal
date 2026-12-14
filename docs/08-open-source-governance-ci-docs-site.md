@@ -498,7 +498,7 @@ Scripts and styles are referenced relatively, so the site works under the `/gimb
 ## 10. Documentation site (GitHub Pages)
 
 ### 10.1 Stack
-**A zero-dependency static builder** (`scripts/build-site.mjs`: `marked` renders Markdown, one stylesheet, one layout). Alternatives if the docs grow: Astro Starlight (Pagefind search, KaTeX via remark-math/rehype-katex) or VitePress. Decision criteria: math rendering, search, versioned docs, build speed, contributor familiarity; revisit after Phase 0.
+**A zero-dependency static builder** (`scripts/build-site.mjs`: `marked` renders Markdown, one stylesheet, one layout). The site's mathematics figures — the B₂ root system, the commuting square, the S₃ character table and the collateral bars — are generated in `scripts/site-math.mjs` as HTML and inline SVG with CSS motion only; the site ships no client-side JavaScript. Alternatives if the docs grow: Astro Starlight (Pagefind search, KaTeX via remark-math/rehype-katex) or VitePress. Decision criteria: math rendering, search, versioned docs, build speed, contributor familiarity; revisit after Phase 0.
 
 URL plan: `https://<org>.github.io/gimbal/` → landing + docs; `/app/` → Cockpit; `/research/` → ledger dashboard and reports; `/api/ts/` and `/api/py/` → generated reference.
 

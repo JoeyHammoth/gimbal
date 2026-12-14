@@ -716,6 +716,479 @@ img {
   padding: 3rem 0;
 }
 
+/* ---------- Mathematics layer ---------- */
+
+/* The signature element: the B2 root system behind the hero. Eight roots at two
+   lengths, the four reflection axes as walls, and the eight Weyl chambers; the
+   dashed arc is the example pack's 37.3° closest pair. It is decoration, so it
+   carries no text, sits behind the copy and never takes a pointer. */
+.hero > .hero-stage {
+  position: absolute;
+  top: -2.5rem;
+  right: 0;
+  z-index: 0;
+  width: min(38rem, 100%);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.9;
+  mask-image: radial-gradient(60% 60% at 64% 38%, #000 26%, transparent 72%);
+  -webkit-mask-image: radial-gradient(60% 60% at 64% 38%, #000 26%, transparent 72%);
+}
+.hero-stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.stage-ring,
+.stage-spoke,
+.stage-wall {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.stage-ring-dash {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 8;
+  opacity: 0.55;
+}
+/* Hairlines are a lighter weight against paper than against ink, but they sit
+   behind the headline in both schemes, so light mode gets them one step
+   quieter. */
+@media (prefers-color-scheme: light) {
+  .stage-wall,
+  .stage-ring {
+    stroke-opacity: 0.8;
+  }
+}
+.stage-spoke {
+  stroke: var(--accent);
+  stroke-opacity: 0.45;
+}
+.stage-chamber {
+  fill: var(--accent);
+  fill-opacity: 0.045;
+}
+.stage-root {
+  fill: var(--accent);
+  opacity: 0.6;
+}
+.stage-satellite {
+  fill: var(--accent);
+  opacity: 0.55;
+}
+.stage-angle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  stroke-dasharray: 2 4;
+  opacity: 0.8;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
+  gap: 1rem;
+  margin-top: 1.4rem;
+  align-items: stretch;
+}
+
+.math-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem 1.1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+.math-kicker {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.math-card figcaption {
+  margin: 0;
+  color: var(--ink-dim);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+.math-law {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+.math-lede {
+  max-width: 62ch;
+}
+
+/* The square is a grid of objects and morphisms, not a picture: the letters
+   stay text, so they wrap and grow with the reader's font settings instead of
+   being clipped inside a fixed viewBox. */
+.square {
+  display: grid;
+  grid-template-columns: auto minmax(2.5rem, 1fr) auto;
+  grid-template-rows: auto minmax(3rem, 1fr) auto;
+  grid-template-areas:
+    "a fab b"
+    "hac . gbd"
+    "c kcd d";
+  align-items: center;
+  justify-items: center;
+  gap: 0.5rem 0.35rem;
+  flex: 1;
+  padding: 0.2rem 0;
+  font-family: var(--mono);
+}
+.node {
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+}
+.edge {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.edge--h {
+  width: 100%;
+}
+.edge--v {
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+}
+.edge-name {
+  font-size: 0.76rem;
+  line-height: 1;
+  color: var(--ink-dim);
+}
+/* The dashes travel along the arrow: a morphism is a path, and the animation
+   is the same rule on every edge, so it stops everywhere at once when the
+   reader asks for less motion. */
+.rail {
+  flex: 1 1 auto;
+  min-width: 0.9rem;
+  height: 1px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--accent) 0 5px,
+    transparent 5px 10px
+  );
+  background-size: 10px 1px;
+  background-repeat: repeat-x;
+  background-position: 0 50%;
+}
+.edge--v .rail {
+  width: 1px;
+  min-width: 0;
+  height: auto;
+  min-height: 0.9rem;
+  background-image: repeating-linear-gradient(
+    180deg,
+    var(--accent) 0 5px,
+    transparent 5px 10px
+  );
+  background-size: 1px 10px;
+  background-repeat: repeat-y;
+  background-position: 50% 0;
+}
+.tip {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: 6px solid var(--accent);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+}
+.edge--v .tip {
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 6px solid var(--accent);
+  border-bottom: 0;
+}
+
+.char-table {
+  margin: 0;
+  font-size: 0.8rem;
+}
+.char-table caption {
+  margin: 0 0 0.5rem;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.char-table th,
+.char-table td {
+  padding: 0.28rem 0.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.char-table thead th {
+  background: var(--accent-soft);
+}
+.char-table tbody th {
+  background: transparent;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.char-table .class-size th,
+.char-table .class-size td {
+  font-weight: 400;
+  color: var(--ink-dim);
+}
+
+.bars {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A bar row wraps rather than holding two fixed columns: at 400% text the name
+   and the value are each wider than half a phone, and a grid would widen the
+   page instead of putting the value on its own line. */
+.bars li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+}
+.bar-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--ink);
+}
+.bar-value {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+.bar-track {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg-sunken);
+}
+.bar-track i {
+  display: block;
+  width: calc(var(--v) * 100%);
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+/* The exact sequence is a `<pre>` on purpose: it keeps the arrows aligned like
+   a terminal transcript, and a `pre` already owns its horizontal scroller at
+   extreme text sizes. */
+.sequence {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  background-color: var(--bg-sunken);
+  background-image: none;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.seq-term {
+  font-weight: 600;
+  color: var(--ink);
+}
+.seq-locked,
+.seq-quotient {
+  color: var(--accent);
+}
+.seq-arrow {
+  color: var(--ink-dim);
+}
+.seq-legend {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+.seq-legend li {
+  max-width: none;
+}
+.seq-key {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.foot-glyph {
+  display: block;
+  width: 4rem;
+  height: auto;
+  margin: 0 0 0.6rem;
+  color: var(--ink-dim);
+  opacity: 0.85;
+}
+
+.misfit {
+  display: block;
+  width: 12rem;
+  height: auto;
+  margin: 0 0 1.5rem;
+  color: var(--ink-dim);
+}
+.misfit-edge {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+.misfit-edge--broken {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+.misfit-node {
+  fill: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage-orbit {
+    animation: stage-orbit 140s linear infinite;
+  }
+  .stage-chamber {
+    animation: stage-chamber 8s ease-in-out infinite;
+    animation-delay: calc(var(--chamber) * 1s);
+  }
+  .stage-angle {
+    animation: stage-angle 7s ease-in-out infinite;
+  }
+  .edge--h .rail {
+    animation: rail-h 1.2s linear infinite;
+  }
+  .edge--v .rail {
+    animation: rail-v 1.2s linear infinite;
+  }
+  .bar-track i {
+    animation: bar-grow 1s var(--ease) both;
+  }
+  .bars li:nth-child(2) .bar-track i {
+    animation-delay: 0.06s;
+  }
+  .bars li:nth-child(3) .bar-track i {
+    animation-delay: 0.12s;
+  }
+  .bars li:nth-child(4) .bar-track i {
+    animation-delay: 0.18s;
+  }
+  .bars li:nth-child(5) .bar-track i {
+    animation-delay: 0.24s;
+  }
+  .char-table tbody tr > * {
+    animation: char-focus 12s ease-in-out infinite;
+  }
+  .char-table tbody tr:nth-child(2) > * {
+    animation-delay: 4s;
+  }
+  .char-table tbody tr:nth-child(3) > * {
+    animation-delay: 8s;
+  }
+  .seq-locked,
+  .seq-quotient {
+    animation: seq-term 9s ease-in-out infinite;
+  }
+  .seq-quotient {
+    animation-delay: 3.5s;
+  }
+}
+@keyframes stage-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes stage-chamber {
+  0%,
+  4% {
+    fill-opacity: 0.26;
+  }
+  12%,
+  100% {
+    fill-opacity: 0.045;
+  }
+}
+@keyframes stage-angle {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+@keyframes rail-h {
+  to {
+    background-position: 10px 50%;
+  }
+}
+@keyframes rail-v {
+  to {
+    background-position: 50% 10px;
+  }
+}
+@keyframes bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes char-focus {
+  0%,
+  26% {
+    background-color: var(--accent-soft);
+  }
+  34%,
+  100% {
+    background-color: transparent;
+  }
+}
+@keyframes seq-term {
+  0%,
+  20% {
+    background-color: var(--accent-soft);
+  }
+  30%,
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (max-width: 720px) {
+  /* A phone has no room beside the headline, so the stage becomes a corner
+     fan: the same geometry, cropped by the mask to the top-right, at a weight
+     that reads as a mark rather than a wash behind the text. */
+  .hero > .hero-stage {
+    top: -2rem;
+    opacity: 0.8;
+    mask-image: radial-gradient(52% 42% at 74% 24%, #000 18%, transparent 80%);
+    -webkit-mask-image: radial-gradient(52% 42% at 74% 24%, #000 18%, transparent 80%);
+  }
+}
+
 /* CSS-only reveal: transform, never opacity, so text stays measurable and
    readable before the animation runs (and entirely in browsers without
    scroll-driven support). */

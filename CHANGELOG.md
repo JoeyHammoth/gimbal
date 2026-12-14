@@ -17,6 +17,14 @@ an RFC and a migration note.
   guarded sync workflow. Published URLs are unchanged and the site still ships
   no client-side JavaScript.
 
+- The Pages site gained a mathematics layer drawn in HTML, inline SVG and CSS:
+  the B₂ root system behind the hero (eight roots at two lengths, the four
+  reflection axes and the eight Weyl chambers), a commuting square, the
+  character table of S₃, the short exact sequence behind orthogonalization, and
+  the example pack's documented orthogonalization collateral as bars. A commutative-triangle mark sits in both footers and the
+  404 draws a square that never closes. No dependency or client-side JavaScript
+  was added, and every animation stops under `prefers-reduced-motion: reduce`.
+
 - `interaction --compare` counts a difference that is only the clamp set on one
   `clamps` line instead of one `report` row per program: the clamp sets differ
   from program to program, so the rows stated one fact many times. A budget
