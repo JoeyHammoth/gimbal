@@ -17,6 +17,11 @@ an RFC and a migration note.
   guarded sync workflow. Published URLs are unchanged and the site still ships
   no client-side JavaScript.
 
+- The generated banner and social preview now carry the same B₂ root system as
+  the hero, so the README and the site show one picture. A docs test reads the
+  landing markup back and fails if a figure or the example pack's documented
+  collateral numbers drop out of the build.
+
 - The Pages site gained a mathematics layer drawn in HTML, inline SVG and CSS:
   the B₂ root system behind the hero (eight roots at two lengths, the four
   reflection axes and the eight Weyl chambers), a commuting square, the

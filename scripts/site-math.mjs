@@ -15,6 +15,8 @@
  * reflow them the way it reflows prose.
  */
 
+import { rootSystem } from "./root-system.mjs";
+
 /** A coordinate on the unit circle, in SVG's y-down space. */
 function point(cx, cy, radius, degrees) {
   const radians = (degrees * Math.PI) / 180;
@@ -22,15 +24,6 @@ function point(cx, cy, radius, degrees) {
     Math.round((cx + radius * Math.cos(radians)) * 10) / 10,
     Math.round((cy - radius * Math.sin(radians)) * 10) / 10,
   ];
-}
-
-/** A circular arc from one angle to another; sweep follows the direction. */
-function arc(cx, cy, radius, from, to) {
-  const [x1, y1] = point(cx, cy, radius, from);
-  const [x2, y2] = point(cx, cy, radius, to);
-  const large = Math.abs(to - from) > 180 ? 1 : 0;
-  const sweep = to < from ? 1 : 0;
-  return `M ${x1} ${y1} A ${radius} ${radius} 0 ${large} ${sweep} ${x2} ${y2}`;
 }
 
 /**
@@ -48,41 +41,43 @@ export function heroStage() {
   const cx = 310;
   const cy = 270;
   const near = 118;
-  const far = Math.round(near * Math.SQRT2); // 2^(1/2) is the B2 long-root ratio
   const ring = 235;
+  // The geometry is shared with the README banner; only the styling differs.
+  const { far, walls, chambers, spokes, roots, arc: angle } = rootSystem({
+    cx,
+    cy,
+    near,
+    arcRadius: 205,
+  });
 
-  const walls = [0, 45, 90, 135]
-    .map((angle) => {
-      const [x1, y1] = point(cx, cy, far, angle);
-      const [x2, y2] = point(cx, cy, far, angle + 180);
-      const dash = angle % 90 === 0 ? "" : ' stroke-dasharray="4 6"';
-      return `<line class="stage-wall" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${dash}/>`;
-    })
+  const wallMarkup = walls
+    .map(
+      ({ x1, y1, x2, y2, axis }) =>
+        `<line class="stage-wall" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${
+          axis ? "" : ' stroke-dasharray="4 6"'
+        }/>`,
+    )
     .join("\n      ");
 
-  const chambers = Array.from({ length: 8 }, (_, index) => {
-    const from = index * 45;
-    const [x1, y1] = point(cx, cy, far, from);
-    const [x2, y2] = point(cx, cy, far, from + 45);
-    return (
-      `<path class="stage-chamber" style="--chamber:${index}" ` +
-      `d="M ${cx} ${cy} L ${x1} ${y1} A ${far} ${far} 0 0 0 ${x2} ${y2} Z"/>`
-    );
-  }).join("\n      ");
+  const chamberMarkup = chambers
+    .map(
+      (d, index) =>
+        `<path class="stage-chamber" style="--chamber:${index}" d="${d}"/>`,
+    )
+    .join("\n      ");
 
-  const spokes = Array.from({ length: 8 }, (_, index) => {
-    const angle = index * 45;
-    const radius = index % 2 === 0 ? near : far;
-    const [x, y] = point(cx, cy, radius, angle);
-    return `<line class="stage-spoke" x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"/>`;
-  }).join("\n      ");
+  const spokeMarkup = spokes
+    .map(
+      ({ x2, y2 }) =>
+        `<line class="stage-spoke" x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}"/>`,
+    )
+    .join("\n      ");
 
-  const roots = Array.from({ length: 8 }, (_, index) => {
-    const angle = index * 45;
-    const radius = index % 2 === 0 ? near : far;
-    const [x, y] = point(cx, cy, radius, angle);
-    return `<circle class="stage-root" cx="${x}" cy="${y}" r="${index % 2 === 0 ? 3.4 : 2.6}"/>`;
-  }).join("\n      ");
+  const rootMarkup = roots
+    .map(
+      ({ x, y, size }) => `<circle class="stage-root" cx="${x}" cy="${y}" r="${size}"/>`,
+    )
+    .join("\n      ");
 
   const satellites = [0, 120, 240]
     .map((angle) => {
@@ -97,13 +92,13 @@ export function heroStage() {
         <circle class="stage-ring-dash" cx="${cx}" cy="${cy}" r="${ring}"/>
         ${satellites}
       </g>
-      ${chambers}
-      ${walls}
-      ${spokes}
-      ${roots}
+      ${chamberMarkup}
+      ${wallMarkup}
+      ${spokeMarkup}
+      ${rootMarkup}
       <circle class="stage-ring" cx="${cx}" cy="${cy}" r="${near}"/>
       <circle class="stage-ring" cx="${cx}" cy="${cy}" r="${far}"/>
-      <path class="stage-angle" d="${arc(cx, cy, 205, 47.3, 10)}"/>
+      <path class="stage-angle" d="${angle}"/>
     </svg>
   </div>`;
 }

@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import config from "../site.config.mjs";
+import { rootSystem } from "./root-system.mjs";
 
 const OUT = path.join(import.meta.dirname, "..", ".github", "assets");
 const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
@@ -66,17 +67,73 @@ export function assertContrast(palette, label) {
   }
 }
 
-/** The terminal motif: faint scanlines, a right-hand grid, a static cursor. */
+/**
+ * The same B2 root system as the hero, so the README and the site show one
+ * picture: eight roots at two lengths, the four reflection axes, the eight
+ * chambers and the example pack's 37.3° arc. Drawn to the right of the copy and
+ * sized from the image height, so the 1280 × 320 banner and the 1280 × 640
+ * social preview carry the same figure at their own scale. No text inside it,
+ * so an SVG renderer needs no fonts to draw it.
+ */
+function rootFigure(palette, width, height) {
+  const radius = Math.min(height * 0.4, 160);
+  const cx = Math.round(width - 64 - radius);
+  const cy = Math.round(height / 2);
+  const near = Math.round(radius * 0.55);
+  // One geometry with the site's hero; only the paint differs.
+  const { walls, chambers, spokes, roots, arc } = rootSystem({
+    cx,
+    cy,
+    near,
+    arcRadius: radius * 0.86,
+  });
+
+  const wallsMarkup = walls
+    .map(
+      ({ x1, y1, x2, y2, axis }) =>
+        `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${palette.muted}" stroke-opacity=".45"${
+          axis ? "" : ' stroke-dasharray="4 6"'
+        }/>`,
+    )
+    .join("");
+
+  const chambersMarkup = chambers
+    .map((d) => `<path d="${d}" fill="${palette.accent}" fill-opacity=".055"/>`)
+    .join("");
+
+  const spokesMarkup = spokes
+    .map(
+      ({ x1, y1, x2, y2 }) =>
+        `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${palette.accent}" stroke-opacity=".38"/>`,
+    )
+    .join("");
+
+  const rootsMarkup = roots
+    .map(
+      ({ x, y, size }) =>
+        `<circle cx="${x}" cy="${y}" r="${size}" fill="${palette.accent}" fill-opacity=".7"/>`,
+    )
+    .join("");
+
+  return `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="${palette.muted}" stroke-opacity=".35" stroke-dasharray="3 8"/>${chambersMarkup}${wallsMarkup}${spokesMarkup}${rootsMarkup}<path d="${arc}" fill="none" stroke="${palette.accent}" stroke-opacity=".7" stroke-width="1.6" stroke-dasharray="2 4"/>`;
+}
+
+/** The terminal motif: faint scanlines, a right-hand grid, the root system. */
 function motif(palette, width, height) {
   const scanlines = Array.from({ length: Math.floor(height / 6) }, (_, index) => {
     return `<path d="M0 ${index * 6 + 3}H${width}" stroke="${palette.fg}" stroke-opacity=".035"/>`;
   }).join("");
   const grid = Array.from({ length: 8 }, (_, index) => {
     const x = width * 0.58 + index * ((width * 0.42) / 8);
-    return `<path d="M${x.toFixed(0)} 0V${height}" stroke="${palette.muted}" stroke-opacity=".10"/>`;
+    return `<path d="M${x.toFixed(0)} 0V${height}" stroke="${palette.muted}" stroke-opacity=".08"/>`;
   }).join("");
-  return `${scanlines}${grid}
-<rect x="${width - 96}" y="${height / 2 - height * 0.09}" width="${Math.max(14, width * 0.014)}" height="${height * 0.18}" fill="${palette.accent}"/>`;
+  // The cursor sits just past the wordmark, where the title's own type size
+  // puts it: the wordmark is six mono characters at 0.26 × height, so the block
+  // follows the glyph it would follow in a terminal rather than floating in the
+  // gap before the figure.
+  const cursor = Math.round(80 + height * 1.16 + 12);
+  return `${scanlines}${grid}${rootFigure(palette, width, height)}
+<rect x="${cursor}" y="${height / 2 - height * 0.09}" width="${Math.max(14, width * 0.014)}" height="${height * 0.18}" fill="${palette.accent}"/>`;
 }
 
 export function banner(scheme, width = 1280, height = 320) {

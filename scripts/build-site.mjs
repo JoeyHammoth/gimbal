@@ -22,6 +22,7 @@ import { spawnSync } from "node:child_process";
 import { access, cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { marked } from "marked";
 import theme from "../site.config.mjs";
 import { footGlyph, heroStage, mathSection, nonCommutingSquare } from "./site-math.mjs";
@@ -269,7 +270,7 @@ function assertLinksResolve(html, pagePath, label) {
   }
 }
 
-function landing(cards) {
+export function landing(cards) {
   return `<!doctype html>
 <html lang="en" data-preset="terminal">
 <head>
@@ -541,4 +542,6 @@ async function build() {
   );
 }
 
-await build();
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  await build();
+}
