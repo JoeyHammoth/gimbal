@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { landing } from "./build-site.mjs";
+import { rootSystem } from "./root-system.mjs";
 import { footGlyph, heroStage, mathSection, nonCommutingSquare } from "./site-math.mjs";
 
 const occurrences = (text, needle) => text.split(needle).length - 1;
@@ -22,6 +23,21 @@ test("the hero stage keeps the eight chambers and eight roots of B2", () => {
   // The example pack's 37.3° closest pair, on its own radius.
   assert.match(stage, /A 205 205 0 0 1/);
   assert.match(stage, /aria-hidden="true"/);
+});
+
+test("the shared geometry keeps two root lengths and eight chambers", () => {
+  const { walls, chambers, spokes, roots, far } = rootSystem({ cx: 0, cy: 0, near: 100 });
+  assert.equal(walls.length, 4);
+  assert.equal(walls.filter((wall) => wall.axis).length, 2);
+  assert.equal(chambers.length, 8);
+  assert.equal(spokes.length, 8);
+  assert.equal(roots.length, 8);
+  assert.deepEqual(
+    [...new Set(roots.map((root) => root.size))].sort((one, other) => one - other),
+    [2.6, 3.4],
+  );
+  // The long roots sit at sqrt(2) times the short ones, rounded for the rings.
+  assert.ok(Math.abs(far - 100 * Math.SQRT2) <= 0.5);
 });
 
 test("the math section keeps its four figures", () => {
