@@ -66,17 +66,73 @@ export function assertContrast(palette, label) {
   }
 }
 
-/** The terminal motif: faint scanlines, a right-hand grid, a static cursor. */
+/**
+ * The same B2 root system as the hero, so the README and the site show one
+ * picture: eight roots at two lengths, the four reflection axes, the eight
+ * chambers and the example pack's 37.3° arc. Drawn to the right of the copy and
+ * sized from the image height, so the 1280 × 320 banner and the 1280 × 640
+ * social preview carry the same figure at their own scale. No text inside it,
+ * so an SVG renderer needs no fonts to draw it.
+ */
+function rootSystem(palette, width, height) {
+  const radius = Math.min(height * 0.4, 160);
+  const cx = Math.round(width - 64 - radius);
+  const cy = Math.round(height / 2);
+  const near = Math.round(radius * 0.55);
+  const far = Math.round(near * Math.SQRT2);
+  const at = (mate, degrees) => {
+    const radians = (degrees * Math.PI) / 180;
+    return [
+      Math.round((cx + mate * Math.cos(radians)) * 10) / 10,
+      Math.round((cy - mate * Math.sin(radians)) * 10) / 10,
+    ];
+  };
+
+  const walls = [0, 45, 90, 135]
+    .map((angle) => {
+      const [x1, y1] = at(far, angle);
+      const [x2, y2] = at(far, angle + 180);
+      const dash = angle % 90 === 0 ? "" : ' stroke-dasharray="4 6"';
+      return `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${palette.muted}" stroke-opacity=".45"${dash}/>`;
+    })
+    .join("");
+
+  const chambers = Array.from({ length: 8 }, (_, index) => {
+    const from = index * 45;
+    const [x1, y1] = at(far, from);
+    const [x2, y2] = at(far, from + 45);
+    return `<path d="M${cx} ${cy}L${x1} ${y1}A${far} ${far} 0 0 0 ${x2} ${y2}Z" fill="${palette.accent}" fill-opacity=".055"/>`;
+  }).join("");
+
+  const spokes = Array.from({ length: 8 }, (_, index) => {
+    const [x, y] = at(index % 2 === 0 ? near : far, index * 45);
+    return `<path d="M${cx} ${cy}L${x} ${y}" stroke="${palette.accent}" stroke-opacity=".38"/>`;
+  }).join("");
+
+  const roots = Array.from({ length: 8 }, (_, index) => {
+    const [x, y] = at(index % 2 === 0 ? near : far, index * 45);
+    return `<circle cx="${x}" cy="${y}" r="${index % 2 === 0 ? 3.4 : 2.6}" fill="${palette.accent}" fill-opacity=".7"/>`;
+  }).join("");
+
+  return `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="${palette.muted}" stroke-opacity=".35" stroke-dasharray="3 8"/>${chambers}${walls}${spokes}${roots}<path d="M${at(radius * 0.86, 47.3).join(" ")}A${Math.round(radius * 0.86)} ${Math.round(radius * 0.86)} 0 0 1 ${at(radius * 0.86, 10).join(" ")}" fill="none" stroke="${palette.accent}" stroke-opacity=".7" stroke-width="1.6" stroke-dasharray="2 4"/>`;
+}
+
+/** The terminal motif: faint scanlines, a right-hand grid, the root system. */
 function motif(palette, width, height) {
   const scanlines = Array.from({ length: Math.floor(height / 6) }, (_, index) => {
     return `<path d="M0 ${index * 6 + 3}H${width}" stroke="${palette.fg}" stroke-opacity=".035"/>`;
   }).join("");
   const grid = Array.from({ length: 8 }, (_, index) => {
     const x = width * 0.58 + index * ((width * 0.42) / 8);
-    return `<path d="M${x.toFixed(0)} 0V${height}" stroke="${palette.muted}" stroke-opacity=".10"/>`;
+    return `<path d="M${x.toFixed(0)} 0V${height}" stroke="${palette.muted}" stroke-opacity=".08"/>`;
   }).join("");
-  return `${scanlines}${grid}
-<rect x="${width - 96}" y="${height / 2 - height * 0.09}" width="${Math.max(14, width * 0.014)}" height="${height * 0.18}" fill="${palette.accent}"/>`;
+  // The cursor sits just past the wordmark, where the title's own type size
+  // puts it: the wordmark is six mono characters at 0.26 × height, so the block
+  // follows the glyph it would follow in a terminal rather than floating in the
+  // gap before the figure.
+  const cursor = Math.round(80 + height * 1.16 + 12);
+  return `${scanlines}${grid}${rootSystem(palette, width, height)}
+<rect x="${cursor}" y="${height / 2 - height * 0.09}" width="${Math.max(14, width * 0.014)}" height="${height * 0.18}" fill="${palette.accent}"/>`;
 }
 
 export function banner(scheme, width = 1280, height = 320) {

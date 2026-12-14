@@ -1177,6 +1177,22 @@ img {
   }
 }
 
+@media (max-width: 1180px) {
+  /* Between a phone and a full desktop column the hero copy fills the width the
+     stage used to sit beside, so the stage steps back: quieter chambers, a
+     wider fade, and a little more of it cropped past the right edge. It stays
+     the same figure; it stops competing with the sentence in front of it. */
+  .hero > .hero-stage {
+    top: -3rem;
+    opacity: 0.62;
+    mask-image: radial-gradient(58% 54% at 68% 32%, #000 20%, transparent 84%);
+    -webkit-mask-image: radial-gradient(58% 54% at 68% 32%, #000 20%, transparent 84%);
+  }
+  .stage-chamber {
+    fill-opacity: 0.035;
+  }
+}
+
 @media (max-width: 720px) {
   /* A phone has no room beside the headline, so the stage becomes a corner
      fan: the same geometry, cropped by the mask to the top-right, at a weight
