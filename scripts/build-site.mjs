@@ -24,6 +24,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { marked } from "marked";
 import theme from "../site.config.mjs";
+import { footGlyph, heroStage, mathSection, nonCommutingSquare } from "./site-math.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const productDir = path.join(root, "docs", "product");
@@ -223,6 +224,7 @@ ${masthead({ depth: 1 })}
 <main id="main" class="content">
 ${body}
 <footer class="foot">
+  ${footGlyph()}
   <p>Developer documentation for the ${section}. Project planning and research documents are not published here.</p>
   <p>Code is Apache-2.0; documents are CC BY 4.0. <a href="${escapeAttribute(theme.site.repo)}">Source and issues</a>.</p>
 </footer>
@@ -295,6 +297,7 @@ ${metaTags({
 </header>
 <main id="main" class="content landing">
 <section class="hero">
+${heroStage()}
   <p class="eyebrow">Developer documentation</p>
   <h1>Steer by laws, not by vibes.</h1>
   <p class="lede">Gimbal is a library, a CLI and an instrument panel for steering language
@@ -327,6 +330,8 @@ RESULT      fail
   </dl>
 </section>
 
+${mathSection()}
+
 <section class="section" aria-labelledby="product">
   <h2 id="product">Two views of one program</h2>
   <p>The CLI is a shell over files; the Cockpit is a panel over the same files. Both
@@ -358,6 +363,7 @@ pnpm steer axes check examples/review-bot/pack.json</code></pre>
 </section>
 
 <footer class="foot">
+  ${footGlyph()}
   <p>Code is Apache-2.0; documents are CC BY 4.0. The
   <a href="${escapeAttribute(theme.site.repo)}">repository</a> carries the
   specification, research program and governance documents; they are not published
@@ -391,6 +397,7 @@ ${masthead({ depth: 0 })}
 <div class="not-found">
 <p class="eyebrow">404</p>
 <h1>No such page</h1>
+${nonCommutingSquare()}
 <p>The path is not part of the published documentation. The site publishes the CLI
 and Cockpit pages, plus the Cockpit demo; project planning and research documents
 stay in the repository.</p>

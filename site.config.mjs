@@ -45,6 +45,21 @@ export default {
     smoothScroll: false,
     pageTransitions: true,
   },
+  // The Stage is two-dimensional here, in keeping with a CLI: inline SVG and CSS
+  // only, no canvas, no WebGL, no client-side JavaScript. The figures are drawn
+  // from the structures the project reasons about rather than from generic
+  // ornament, and every one of them is visible without motion.
+  visuals: {
+    stage: "B2 root system: eight roots, four reflection axes, eight Weyl chambers",
+    figures: [
+      "commutative square",
+      "S3 character table",
+      "short exact sequence",
+      "orthogonalization collateral",
+    ],
+    marks: ["commutative triangle (footer)", "broken square (404)"],
+    technology: "inline SVG and CSS",
+  },
   docs: {
     versionBadges: false,
     mathSupport: false,
