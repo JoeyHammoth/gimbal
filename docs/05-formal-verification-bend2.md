@@ -68,6 +68,14 @@ Facts from the official README and the (unofficial) Bend2 notes [B1][B2]:
 | BL-13 | Spec refinement monotonicity: `accepts(law ∧ extra) ⊆ accepts(law)` over a finite program model | 02 C5 |
 | BL-14 | Scope-conflict detector is complete w.r.t. overlap: reports iff two terms share axis, overlap in scope, and differ in coefficient | 02 C4 |
 
+**Spike status (2026-12-15).** `laws/spike/phase0.bend` proves the BL-1 Bool
+base and BL-3's smallest normalizer; `laws/spike/phase1.bend` adds the
+three-bit scope lift, BL-4 on a finite `Z/3` merge model and BL-5 Nat tick
+magnitudes (zero, commutativity, associativity). Both pass `--check-only` and
+`--verdict` with Lean 4.34.0; the four committed seeded mutants are all killed
+by `bend --check-only` (see `research/notes/bend-spike.md`). The full signed
+ℤ-lattice and real Control IR remain open.
+
 ### 5.2 Illustrative sketch — Boolean scopes (UNCHECKED)
 
 ```bend

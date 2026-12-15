@@ -1,0 +1,28 @@
+{
+  "mutants": [
+    {
+      "id": "scope-and-uses-or",
+      "description": "scope_and ORs the tools bit instead of ANDing it; De Morgan should reject it",
+      "find": "def scope_and(a: Scope, b: Scope) -> Scope:\n  match a b:\n    case Scope{ap, ad, at} Scope{bp, bd, bt}:\n      Scope{Bool.and(ap, bp), Bool.and(ad, bd), Bool.and(at, bt)}",
+      "replace": "def scope_and(a: Scope, b: Scope) -> Scope:\n  match a b:\n    case Scope{ap, ad, at} Scope{bp, bd, bt}:\n      Scope{Bool.and(ap, bp), Bool.and(ad, bd), Bool.or(at, bt)}"
+    },
+    {
+      "id": "tick-neg-is-identity",
+      "description": "tick_neg leaves T1 unchanged; merge_inverse_zero should reject it",
+      "find": "def tick_neg(a: Tick) -> Tick:\n  match a:\n    case T0{}:\n      T0{}\n    case T1{}:\n      T2{}\n    case T2{}:\n      T1{}",
+      "replace": "def tick_neg(a: Tick) -> Tick:\n  match a:\n    case T0{}:\n      T0{}\n    case T1{}:\n      T1{}\n    case T2{}:\n      T1{}"
+    },
+    {
+      "id": "tick-add-wrong-entry",
+      "description": "T1 + T1 returns T0; merge_associates should reject it",
+      "find": "    case T1{} T1{}:\n      T2{}\n    case T1{} T2{}:",
+      "replace": "    case T1{} T1{}:\n      T0{}\n    case T1{} T2{}:"
+    },
+    {
+      "id": "tick-magnitude-drops-addend",
+      "description": "tick_magnitude_add returns the left operand; tick_add_commutes should reject it",
+      "find": "def tick_magnitude_add(a: Nat, b: Nat) -> Nat:\n  Nat.add(a, b)",
+      "replace": "def tick_magnitude_add(a: Nat, b: Nat) -> Nat:\n  a"
+    }
+  ]
+}

@@ -113,9 +113,13 @@ run and no real pack exists.
   checks Run Record coverage, and `--execute` runs every sigma cell through a
   runner command, refusing a record that names another program, pack or cell.
   The shipped runner is a synthetic reference (it applies the compiled program
-  with the core); no model has executed a bench. **1.10** has two spike laws;
-  both pass the default checker and `--verdict` with Lean 4.34.0, and the
-  production law set is still to come.
+  with the core); no model has executed a bench. **1.10** now has
+  `laws/spike/phase0.bend` (Bool base + smallest normalizer) and
+  `laws/spike/phase1.bend` (three-bit scope lift, finite Z/3 BL-4 merge,
+  Nat BL-5 tick magnitudes): nine phase1 laws pass `--check-only` and
+  `--verdict` with Lean 4.34.0, four seeded mutants are killed 4/4 by Bend,
+  and the production law set (full signed ℤ-lattice and Control IR) is still
+  to come.
 
 Next by dependency: a real pack (1.1–1.2, needs HF access and a
 `transformers` upgrade), then RQ1's prompt set and RQ7 (1.12).

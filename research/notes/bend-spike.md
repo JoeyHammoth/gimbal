@@ -3,7 +3,7 @@
 **Date:** 2026-12-05
 **Tool:** Bend 2.0.40, prebuilt `bend-2.0.40-darwin-x64.tar.gz` from the
 HigherOrderCO/Bend release page. No Rust toolchain, no build.
-**Files:** `laws/spike/phase0.bend`
+**Files:** `laws/spike/phase0.bend`, `laws/spike/phase1.bend`
 **Question:** can Bend 2 state and check the two laws the roadmap asks for —
 BL-1 (scope algebra is a Boolean ring) and BL-3 (program normal form is
 idempotent) — and what does it cost to do so?
@@ -27,7 +27,9 @@ What is actually proved in the passing run:
 
 Not proved here: the lift of BL-1 to three-bit scopes, and BL-3 over the real
 IR (merge on equal term keys, order/lock dedupe, schedule keys). Those are
-Phase 1 task 1.10, where the trial also collects contributor friction.
+Phase 1 task 1.10, where the trial also collects contributor friction. The
+Phase 1 extension in section 5 adds the scope lift, finite BL-4/BL-5 models and
+the measured friction from writing them.
 
 The `--verdict` arm passed on 2026-12-15 with Lean 4.34.0 (commit
 `293d5d0c0c3f3dded4688b3ccd6a33939ac5102b`) on `PATH`. The run took 79 seconds
@@ -90,3 +92,46 @@ export PATH="$PWD/lean-tool/lean-4.34.0-darwin/bin:/tmp/bend-tool/bend/bin:$PATH
 lean --version   # Lean (version 4.34.0, ...)
 bend laws/spike/phase0.bend --verdict
 ```
+
+## 5. Phase 1 extension (2026-12-15)
+
+`laws/spike/phase1.bend` adds nine checked laws to the Phase 0 spike:
+
+| Check | Command | Result |
+|---|---|---|
+| Default checker | `bend laws/spike/phase1.bend --check-only` | **`ALL PROOFS CHECK`** |
+| Proven kernel | `bend laws/spike/phase1.bend --verdict` | **`ALL PROOFS CHECK`** (Lean 4.34.0, 2026-12-15) |
+| Seeded mutants | `gimbal spec strength laws/spike/phase1.bend --mutants laws/spike/phase1.mutants.json --checker "bend {file} --check-only"` | **4 of 4 killed** (100%), 0 survived, 0 unknown |
+
+What `phase1.bend` proves:
+
+- **BL-1 scope lift** — `Scope{prefill, decode, tools}`; `scope_and` commutes and
+  is idempotent, and De Morgan holds with `scope_not`/`scope_or`. The proof
+  reuses pointwise Boolean lemmas through `Equal.cong`/`Equal.trans`, so it is
+  three field-by-field lifts rather than a 64-way case split.
+- **BL-4 merge, finite group model** — one keyed term over the cyclic
+  coefficient group `Z/3` (T0, T1, T2): `merge` commutes and associates and
+  `merge(p, inverse(p)) == zero()`.
+- **BL-5 tick magnitudes over Nat** — `tick_magnitude_add` is unbounded `Nat`
+  addition; zero, commutativity and associativity are proved by induction, so
+  magnitude accumulation has no fixed-width overflow.
+
+Limits, stated rather than hidden: BL-4 uses a finite coefficient group, not
+the full signed ℤ-lattice, and BL-5 covers magnitude laws rather than
+opposite-sign cancellation or the full Control IR. The stability gate (doc 05
+§9: ≥8 of 14 BL laws, a 4-week trial, more than one contributor's friction
+notes) is still open.
+
+Measured friction from this extension:
+
+1. **Affine reuse needs an explicit reusable binding.** Reusing a `Nat` variable
+   in two rewrites fails with `consumed more than once`; the working form is a
+   local `+pp = p` binding. Proof defs that fill a law cannot take a return
+   annotation, so helper proofs are ordinary `def`s with explicit return types
+   and laws call them.
+2. **Nested `match` on extracted fields is restricted.** After matching a
+   `Program` and extracting `a`, a second `match a b` is refused; nested
+   constructor patterns in one match (`Program{T0{}} Program{T0{}}`) work.
+3. **No tactics means `Equal.cong`/`Equal.trans` chains are written by hand.**
+   This is verbose but predictable; no fuel exhaustion was observed on the
+   finite models or the Nat inductions.
