@@ -25,18 +25,28 @@ interface ProcessOptions {
   readonly shell?: boolean;
 }
 
-/** Spawn one checker and map its exit status to a verdict. */
-function runProcess(options: ProcessOptions): Promise<VerifierReport> {
+interface CapturedProcess {
+  readonly verdict: VerifierReport["verdict"];
+  readonly evidence: readonly string[];
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/** Spawn one process, capture its streams, and map its exit status to a verdict. */
+function captureProcess(options: ProcessOptions): Promise<CapturedProcess> {
   return new Promise((resolve) => {
     let settled = false;
     let stdout = "";
     let stderr = "";
     let timer: ReturnType<typeof setTimeout>;
-    const finish = (verdict: VerifierReport["verdict"], evidence: string[]): void => {
+    const finish = (
+      verdict: VerifierReport["verdict"],
+      evidence: string[],
+    ): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ id: options.id, verdict, evidence });
+      resolve({ verdict, evidence, stdout, stderr });
     };
     // Only a test-runner command receives stdin. A proof checker that exits
     // before a piped stdin closes can emit EPIPE on the parent stream, which
@@ -87,6 +97,64 @@ function runProcess(options: ProcessOptions): Promise<VerifierReport> {
   });
 }
 
+/** Spawn one checker and map its exit status to a verdict. */
+async function runProcess(options: ProcessOptions): Promise<VerifierReport> {
+  const result = await captureProcess(options);
+  return { id: options.id, verdict: result.verdict, evidence: [...result.evidence] };
+}
+
+/** Run a shell command and keep its complete stdout/stderr (for repair commands). */
+export function runShellCapture(
+  command: string,
+  timeoutMs: number,
+  stdin?: string,
+): Promise<CapturedProcess> {
+  return captureProcess({
+    id: "repair-command",
+    executable: command,
+    args: [],
+    timeoutMs,
+    stdin,
+    shell: true,
+  });
+}
+
+/**
+ * Ask an executable for its version, returning the first line or null when it
+ * is absent or does not answer. This is metadata for the evidence ledger; it
+ * never changes a verifier's verdict.
+ */
+export function probeVersion(
+  executable: string,
+  args: readonly string[],
+  timeoutMs: number,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let stdout = "";
+    let timer: ReturnType<typeof setTimeout>;
+    const finish = (value: string | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const child = spawn(executable, [...args], {
+      shell: false,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      finish(null);
+    }, Math.max(1, timeoutMs));
+    child.stdout?.on("data", (chunk) => {
+      stdout = (stdout + String(chunk)).slice(0, 4096);
+    });
+    child.on("error", () => finish(null));
+    child.on("close", (code) => finish(code === 0 ? firstLine(stdout) || null : null));
+  });
+}
+
 /**
  * A test-runner adapter: the command gets the recorded output on stdin, and
  * its exit status becomes a verdict. The command runs through a shell because
@@ -110,7 +178,13 @@ export function runShellCommand(
 export function commandVerifier(command: string, timeoutMs: number): Verifier {
   return {
     id: "command",
-    verify: (context) => runShellCommand(command, timeoutMs, { stdin: context.output ?? "" }),
+    verify: async (context) => {
+      const report = await runShellCommand(command, timeoutMs, { stdin: context.output ?? "" });
+      return {
+        ...report,
+        checker: { name: "command", version: null, mode: "stdin", fuel: null },
+      };
+    },
   };
 }
 
@@ -129,23 +203,38 @@ export interface BendVerifierOptions {
  */
 export function bendVerifier(file: string, options: BendVerifierOptions): Verifier {
   const id = "bend";
+  const mode = options.verdict === true ? "--verdict" : "--check-only";
   if (!existsSync(file)) {
     return {
       id,
-      verify: () => ({ id, verdict: "unknown", evidence: [`file not found: ${file}`] }),
+      verify: () => ({
+        id,
+        verdict: "unknown",
+        evidence: [`file not found: ${file}`],
+        checker: { name: "bend", version: null, mode, fuel: null },
+      }),
     };
   }
-  const mode = options.verdict === true ? "--verdict" : "--check-only";
   return {
     id,
     verify: async () => {
+      const executable = options.executable ?? "bend";
+      const version = await probeVersion(
+        executable,
+        ["version"],
+        options.timeoutMs < 1000 ? options.timeoutMs : 5000,
+      );
       const report = await runProcess({
         id,
-        executable: options.executable ?? "bend",
+        executable,
         args: [file, mode],
         timeoutMs: options.timeoutMs,
       });
-      return { ...report, evidence: [`mode ${mode}`, ...report.evidence] };
+      return {
+        ...report,
+        evidence: [`mode ${mode}`, ...report.evidence],
+        checker: { name: "bend", version, mode, fuel: null },
+      };
     },
   };
 }
@@ -165,19 +254,34 @@ export function dafnyVerifier(file: string, options: DafnyVerifierOptions): Veri
   if (!existsSync(file)) {
     return {
       id,
-      verify: () => ({ id, verdict: "unknown", evidence: [`file not found: ${file}`] }),
+      verify: () => ({
+        id,
+        verdict: "unknown",
+        evidence: [`file not found: ${file}`],
+        checker: { name: "dafny", version: null, mode: "verify", fuel: null },
+      }),
     };
   }
   return {
     id,
     verify: async () => {
+      const executable = options.executable ?? "dafny";
+      const version = await probeVersion(
+        executable,
+        ["--version"],
+        options.timeoutMs < 1000 ? options.timeoutMs : 5000,
+      );
       const report = await runProcess({
         id,
-        executable: options.executable ?? "dafny",
+        executable,
         args: ["verify", file],
         timeoutMs: options.timeoutMs,
       });
-      return { ...report, evidence: ["mode verify", ...report.evidence] };
+      return {
+        ...report,
+        evidence: ["mode verify", ...report.evidence],
+        checker: { name: "dafny", version, mode: "verify", fuel: null },
+      };
     },
   };
 }

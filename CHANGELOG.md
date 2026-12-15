@@ -10,6 +10,20 @@ an RFC and a migration note.
 
 ### Added
 
+- `gimbal spec repair <artifact> --checker "cmd with {file}" [--repair "cmd"]`
+  adds the bounded repair-prompt loop from docs/05 §6.3. A `fail` builds a
+  `gimbal-repair-prompt-1` prompt with artifact/laws hashes and diagnostics;
+  the repair command receives it on stdin and returns replacement source.
+  `unknown` stops immediately without repair; only a `pass` is accepted. An
+  accepted artifact with `--ledger <file> --laws <dir>` appends a
+  `gimbal-evidence-1` entry (laws hash, checker name/version/mode, fuel `null`
+  when unreported, attempts, optional mutant-kill rate from `--mutants`). The
+  pure loop and ledger codec are in `packages/core/src/verification.ts`.
+- `gimbal run verify --laws <dir> --ledger <file>` appends an evidence entry
+  for an accepted Run Record only when at least one verifier runs and all
+  verifiers pass; `fail` and `unknown` leave the ledger unchanged. Verifier
+  reports now carry checker metadata (name, version when probed, mode, fuel)
+  for Bend, Dafny and command adapters.
 - `gimbal spec coverage <dir> [--json]` adds the law-coverage view from
   docs/05 §6.3. The pure analyzer in `packages/core/src/spec.ts` parses Bend
   `law` statements and non-proof `def` signatures, follows calls from a

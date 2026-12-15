@@ -23,7 +23,9 @@ test("bendVerifier passes check-only, fails a rejected proof, and returns unknow
     const pass = fakeTool(
       dir,
       "bend-pass",
-      `if (process.argv.slice(2)[1] !== "--check-only") { console.error("wrong mode"); process.exit(2); }\n` +
+      `const args = process.argv.slice(2);\n` +
+        `if (args[0] === "version") { console.log("bend 2.0.40"); process.exit(0); }\n` +
+        `if (args[1] !== "--check-only") { console.error("wrong mode"); process.exit(2); }\n` +
         `console.log("ALL PROOFS CHECK");`,
     );
     const fail = fakeTool(dir, "bend-fail", `console.error("law x failed"); process.exit(1);`);
@@ -31,6 +33,12 @@ test("bendVerifier passes check-only, fails a rejected proof, and returns unknow
     assert.equal(ok.verdict, "pass");
     assert.ok(ok.evidence.includes("mode --check-only"));
     assert.ok(ok.evidence.includes("ALL PROOFS CHECK"));
+    assert.deepEqual(ok.checker, {
+      name: "bend",
+      version: "bend 2.0.40",
+      mode: "--check-only",
+      fuel: null,
+    });
 
     const bad = await bendVerifier(source, { timeoutMs: 2000, executable: fail }).verify(context);
     assert.equal(bad.verdict, "fail");
@@ -71,6 +79,7 @@ test("bendVerifier --verdict passes the kernel flag and keeps a timeout unknown"
     }).verify(context);
     assert.equal(report.verdict, "pass");
     assert.ok(report.evidence.includes("mode --verdict"));
+    assert.equal(report.checker?.mode, "--verdict");
 
     const slow = fakeTool(dir, "bend-slow", `setTimeout(() => {}, 5000);`);
     const timedOut = await bendVerifier(source, {
@@ -93,6 +102,7 @@ test("dafnyVerifier runs dafny verify on the file and maps status", async () => 
       dir,
       "dafny-pass",
       `const args = process.argv.slice(2);\n` +
+        `if (args[0] === "--version") { console.log("Dafny 4.10.0"); process.exit(0); }\n` +
         `if (args[0] !== "verify" || args[1] !== ${JSON.stringify(source)}) {\n` +
         `  console.error("wrong args: " + args.join(" ")); process.exit(2);\n` +
         `}\n` +
@@ -103,6 +113,12 @@ test("dafnyVerifier runs dafny verify on the file and maps status", async () => 
     assert.equal(report.verdict, "pass");
     assert.ok(report.evidence.includes("mode verify"));
     assert.ok(report.evidence.some((line) => line.includes("1 verified")));
+    assert.deepEqual(report.checker, {
+      name: "dafny",
+      version: "Dafny 4.10.0",
+      mode: "verify",
+      fuel: null,
+    });
 
     const bad = await dafnyVerifier(source, { timeoutMs: 2000, executable: fail }).verify(context);
     assert.equal(bad.verdict, "fail");

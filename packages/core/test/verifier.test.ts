@@ -57,6 +57,21 @@ test("runVerifiers preserves order and turns a throw into unknown", async () => 
   assert.match(reports[1]!.evidence[0]!, /model not loaded/);
 });
 
+test("runVerifiers preserves checker metadata and copies evidence", async () => {
+  const checker = { name: "bend", version: "bend 2.0.40", mode: "--check-only", fuel: null };
+  const reports = await runVerifiers(
+    [
+      {
+        id: "bend",
+        verify: () => ({ id: "bend", verdict: "pass", evidence: ["ok"], checker }),
+      },
+    ],
+    { program: program(pack()) },
+  );
+  assert.deepEqual(reports[0]?.checker, checker);
+  assert.notEqual(reports[0]?.checker, checker);
+});
+
 test("an empty verifier list is an empty report, not a pass", async () => {
   assert.deepEqual(await runVerifiers([], { program: program(pack()) }), []);
 });

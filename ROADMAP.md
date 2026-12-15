@@ -25,7 +25,7 @@ not: **no model has been run and no real pack exists.**
   `replay`,   `pack sign` / `verify`, `key inspect`, `compare`, `interaction`
   (synthetic, `--runner` or `--url`), `serve` (the model-free GSP reference
   server), `conformance --url` (with `--tolerance`), `spec freeze` / `check` /
-  `strength` / `coverage`, and `bench` (plan, coverage, and `--execute` through a runner
+  `strength` / `coverage` / `repair`, and `bench` (plan, coverage, and `--execute` through a runner
   command), with a test-runner verifier adapter on `run verify` and meaningful
   exit codes.
 - `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
@@ -130,9 +130,11 @@ Exit: a pre-registered report, published whether or not it supports the thesis.
 - The G1 flip and G2 rotation Dial are built in the Cockpit and the IR; their
   behavioural advantage over additive steering is still a hypothesis (RQ6a/6b).
 - The frozen-spec guard (`gimbal spec freeze|check`), spec-strength meter
-  (`gimbal spec strength`) and static law-coverage view (`gimbal spec
-  coverage`) exist with seeded mutants; signature coverage is not evidence
-  that a law is strong enough.
+  (`gimbal spec strength`), static law-coverage view (`gimbal spec coverage`),
+  bounded repair loop (`gimbal spec repair`) and evidence ledger (`spec repair
+  --ledger` / `run verify --ledger`) exist with seeded mutants; signature
+  coverage is not evidence that a law is strong enough, and no checker reports
+  prover fuel yet (`fuel: null`).
 - The Bend 2 stability gate decision: blocking or not, with the evidence.
 
 ## Phase 4 — reach
