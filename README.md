@@ -115,15 +115,15 @@ Honest status, December 2026.
 
 | Part | State |
 |---|---|
-| `packages/core` — linalg, Gram/κ, GS/Löwdin with locks, Control IR, `.steer.yaml`, packs, signatures, budget, response matrix, Run Records, conformance, GSP codec, frozen-spec guard and spec-strength meter, verifier seam, bench planning | **built**, property-tested |
-| `packages/cli` — `init`, `axes`, `steer`, `matrix`, `solve`, `check`, `prompt`, `sweep`, `compare`, `interaction`, `serve`, `conformance`, `spec` (`freeze`/`check`/`strength`), `key`, `run` (with Bend and Dafny verifier adapters), `pack`, `bench` | **built**, exit codes `0`/`2`/`3`/`4` |
+| `packages/core` — linalg, Gram/κ, GS/Löwdin with locks, Control IR, `.steer.yaml`, packs, signatures, budget, response matrix, Run Records, conformance, GSP codec, frozen-spec guard, spec-strength meter and law-coverage view, verifier seam, bench planning | **built**, property-tested |
+| `packages/cli` — `init`, `axes`, `steer`, `matrix`, `solve`, `check`, `prompt`, `sweep`, `compare`, `interaction`, `serve`, `conformance`, `spec` (`freeze`/`check`/`strength`/`coverage`), `key`, `run` (with Bend and Dafny verifier adapters), `pack`, `bench` | **built**, exit codes `0`/`2`/`3`/`4` |
 | `packages/cockpit` — axes rail, Gram heat map, budget, text render, dial, verifier lane, A/B/n compare, targets, sweep, run drawer | **built**, headless-Chrome smoke test; demo pack only |
 | docs site on GitHub Pages | **built** from `docs/product/`: tutorial, CLI, Cockpit and the demo at `/app/` |
 | `python/gimbal_lab` — capture, diffmean/PCA, gauge, packs, σ, stability, blind scorer, Neuronpedia adapter, fluency harness | **scaffold**, tested against recorded fixtures; no reference model loaded |
 | `python/gimbal_serve` — GSP v0 HTTP server, exact backend, lazy EasySteer `SteeringSpec` backend, budget refusal, readouts/residual, Modal recipe | **alpha built**; exact backend passes HTTP conformance 9/9, EasySteer path tested with a stand-in/fake engine, no live EasySteer/vLLM engine or model run |
 | model-free GSP server; a real model backend | reference servers and HTTP conformance **built**; a real model backend is **not built** |
 | published release key; Sigstore-shaped bundle | **public key only**; nothing is signed with it and `cosign` has not run |
-| symmetry-breaking laws, real-model interaction defects, production Bend 2 proofs | **not measured / not built**; Phase 0 and Phase 1 spike laws pass `--verdict` with Lean 4.34.0, and 4/4 seeded Phase 1 mutants are killed |
+| symmetry-breaking laws, real-model interaction defects, production Bend 2 proofs | **not measured / not built**; Phase 0–2 spike laws pass `--verdict` with Lean 4.34.0, including the full signed ℤ-lattice and opposite-sign cancellation, and 8/8 seeded Phase 1/2 mutants are killed |
 
 Every feature carries an evidence level — **E0** idea, **E1** math exact, **E2**
 toy model, **E3** replicated across models, **E4** shipped and measured with

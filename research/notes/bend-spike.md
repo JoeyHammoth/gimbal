@@ -3,7 +3,7 @@
 **Date:** 2026-12-05
 **Tool:** Bend 2.0.40, prebuilt `bend-2.0.40-darwin-x64.tar.gz` from the
 HigherOrderCO/Bend release page. No Rust toolchain, no build.
-**Files:** `laws/spike/phase0.bend`, `laws/spike/phase1.bend`
+**Files:** `laws/spike/phase0.bend`, `laws/spike/phase1.bend`, `laws/spike/phase2.bend`
 **Question:** can Bend 2 state and check the two laws the roadmap asks for —
 BL-1 (scope algebra is a Boolean ring) and BL-3 (program normal form is
 idempotent) — and what does it cost to do so?
@@ -135,3 +135,34 @@ Measured friction from this extension:
 3. **No tactics means `Equal.cong`/`Equal.trans` chains are written by hand.**
    This is verbose but predictable; no fuel exhaustion was observed on the
    finite models or the Nat inductions.
+
+## 6. Phase 2 extension: full signed ℤ-lattice (2026-12-15)
+
+`laws/spike/phase2.bend` adds ten laws over signed coefficients, removing the
+finite Z/3 and magnitude-only limits of phase1:
+
+| Check | Command | Result |
+|---|---|---|
+| Default checker | `bend laws/spike/phase2.bend --check-only` | **`ALL PROOFS CHECK`** |
+| Proven kernel | `bend laws/spike/phase2.bend --verdict` | **`ALL PROOFS CHECK`** (Lean 4.34.0, 2026-12-15) |
+| Seeded mutants | `gimbal spec strength laws/spike/phase2.bend --mutants laws/spike/phase2.mutants.json --checker "bend {file} --check-only"` | **4 of 4 killed** (100%), 0 survived, 0 unknown |
+
+What `phase2.bend` proves:
+
+- **Signed coefficient group** — `Coeff{pos, neg}` represents the integer
+  `pos - neg`; the equality used in laws is the quotient relation
+  `a.pos + b.neg == b.pos + a.neg`. Componentwise `coeff_add` commutes and
+  associates, `coeff_zero` is the identity, every `a` cancels with
+  `coeff_negate(a)`, negation is an involution, and explicit opposite-sign
+  addition `Coeff{m, 0} + Coeff{0, m}` is equivalent to zero.
+- **BL-4 over the signed lattice** — `SignedProgram` lifts the coefficient
+  laws to keyed merge/inverse/zero: `signed_merge` commutes and associates,
+  `signed_merge_zero` holds, and `signed_merge(p, signed_invert(p))` is
+  equivalent to `signed_zero_program()`.
+
+Limits, stated rather than hidden: the representation is a pair of `Nat`s with
+quotient equality, not a canonical sign-magnitude type; the full Control IR
+still has no Bend proof, and the stability gate in docs/05 §9 remains open.
+The four seeded phase2 mutants are: replacing `coeff_negate` with identity,
+dropping the right negative component in `coeff_add`, making `coeff_zero`
+`(1, 0)`, and making `signed_invert` the identity. Bend kills all four.

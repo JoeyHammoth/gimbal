@@ -17,7 +17,7 @@ an RFC and a migration note.
   behaviours, covered count, coverage rate and uncovered `file:name` gaps. It
   is a static signature report: it exits 0 even with gaps (`ok` in JSON says
   whether any remain) and does not claim a law is strong enough. On
-  `laws/spike` it reports 13 laws covering all 10 behaviours.
+  `laws/spike` it reports 23 laws covering all 20 behaviours.
 
 - `gimbal spec freeze <dir>`, `gimbal spec check <dir> --lock <file>` and
   `gimbal spec strength <file> --mutants <json> --checker "cmd with {file}"`
@@ -50,6 +50,18 @@ an RFC and a migration note.
   `--verdict` recheck print `ALL PROOFS CHECK`; limitations (finite Z/3, no
   opposite-sign cancellation, full Control IR still open) are recorded in
   `research/notes/bend-spike.md`.
+
+- `laws/spike/phase2.bend` removes the finite-coefficient restriction from the
+  Bend spike. A signed coefficient is a pair of `Nat` components (`pos - neg`)
+  and equality is the integer quotient relation `a.pos + b.neg == b.pos +
+  a.neg`; ten laws prove commutativity, associativity, zero identity, inverse
+  cancellation for every signed pair, explicit opposite-sign cancellation
+  `(m, 0) + (0, m) ~ (0, 0)`, negation involution, and `SignedProgram`
+  merge/inverse/zero. `--check-only` and the Lean 4.34.0 `--verdict` recheck
+  print `ALL PROOFS CHECK`; `laws/spike/phase2.mutants.json` carries four seeded
+  mutants, all killed by Bend (4/4). The model uses pair-of-`Nat` quotient
+  equality rather than canonical sign-magnitude, and the real Control IR
+  remains open.
 
 - `gimbal run verify` accepts `--bend <file.bend>` (`bend --check-only` by
   default, `--verdict` with Lean 4.34 on `PATH`) and `--dafny <file.dfy>`
