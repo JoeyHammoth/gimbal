@@ -690,8 +690,8 @@ source, passes the mutated file to the checker (or its stdin when the command
 has no `{file}` placeholder) under `--timeout`, and reports `killed` (`fail`),
 `survived` (`pass`), `unknown` (timeout, throw, missing pattern or unchanged
 source) and the kill rate. Unknown is never counted as a kill. The committed
-`laws/spike/phase1.mutants.json` has four mutants of the Bend spike; Bend's
-checker kills all four.
+`laws/spike/phase1.mutants.json` and `laws/spike/phase2.mutants.json` each have
+four mutants of the Bend spike; Bend's checker kills all eight.
 
 ```bash
 gimbal spec freeze laws/spike --out /tmp/spike.lock.json
@@ -713,11 +713,11 @@ writer.
 ```console
 $ gimbal spec coverage laws/spike
 spec        laws/spike
-files       2
-laws        13
-proofs      20
-behaviours  10
-covered     10
+files       3
+laws        23
+proofs      34
+behaviours  20
+covered     20
 coverage    100%
 RESULT      pass
 ```

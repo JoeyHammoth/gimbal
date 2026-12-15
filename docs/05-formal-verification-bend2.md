@@ -71,10 +71,18 @@ Facts from the official README and the (unofficial) Bend2 notes [B1][B2]:
 **Spike status (2026-12-15).** `laws/spike/phase0.bend` proves the BL-1 Bool
 base and BL-3's smallest normalizer; `laws/spike/phase1.bend` adds the
 three-bit scope lift, BL-4 on a finite `Z/3` merge model and BL-5 Nat tick
-magnitudes (zero, commutativity, associativity). Both pass `--check-only` and
-`--verdict` with Lean 4.34.0; the four committed seeded mutants are all killed
-by `bend --check-only` (see `research/notes/bend-spike.md`). The full signed
-ℤ-lattice and real Control IR remain open.
+magnitudes (zero, commutativity, associativity). `laws/spike/phase2.bend`
+removes the finite coefficient restriction: a coefficient is a pair of `Nat`
+components (`pos - neg`), equality is the quotient relation
+`a.pos + b.neg == b.pos + a.neg`, and ten laws prove addition commutes and
+associates, zero is the identity, every signed pair cancels with its inverse,
+explicit opposite-sign cancellation `(m, 0) + (0, m) ~ (0, 0)`, negation is an
+involution, and merge/inverse/zero lift to `SignedProgram`. All three files
+pass `--check-only` and `--verdict` with Lean 4.34.0; phase1 and phase2 each
+ship four seeded mutants and all eight are killed by `bend --check-only` (see
+`research/notes/bend-spike.md`). The signed proof uses pair-of-`Nat` quotient
+equality rather than a canonical sign-magnitude type; the real Control IR
+remains open.
 
 ### 5.2 Illustrative sketch — Boolean scopes (UNCHECKED)
 
@@ -187,13 +195,13 @@ and `runSpecStrength` run seeded find/replace mutants. The CLI exposes
 `gimbal spec freeze <dir> [--out spec.lock.json]`, `gimbal spec check <dir>
 --lock spec.lock.json` (exits 3 on any change) and `gimbal spec strength <file>
 --mutants <json> --checker "cmd with {file}"` (exit 0 with the report, including
-survivors and unknowns; an unanswered checker is never a kill). Four seeded
-mutants of `laws/spike/phase1.bend` are shipped in
-`laws/spike/phase1.mutants.json` and all four are killed by Bend. The law-
+survivors and unknowns; an unanswered checker is never a kill). Seeded mutants
+of `laws/spike/phase1.bend` and `laws/spike/phase2.bend` are shipped in their
+`*.mutants.json` files (four each) and all eight are killed by Bend. The law-
 coverage view (item 3) is `gimbal spec coverage <dir> [--json]`: it statically
 parses Bend `law` statements and non-proof `def` signatures, follows calls from
 law-named behaviours to the defs they use, and reports covered and uncovered
-behaviours (13 laws cover all 10 behaviours in `laws/spike` at the time of
+behaviours (23 laws cover all 20 behaviours in `laws/spike` at the time of
 writing). It is a signature-coverage report, not a claim about law strength.
 The automatic repair-prompt loop (item 4) is still to build; no checker
 version/verdict/fuel evidence-ledger record is written by the meter yet.

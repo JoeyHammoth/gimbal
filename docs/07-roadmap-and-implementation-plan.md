@@ -114,12 +114,15 @@ run and no real pack exists.
   runner command, refusing a record that names another program, pack or cell.
   The shipped runner is a synthetic reference (it applies the compiled program
   with the core); no model has executed a bench. **1.10** now has
-  `laws/spike/phase0.bend` (Bool base + smallest normalizer) and
+  `laws/spike/phase0.bend` (Bool base + smallest normalizer),
   `laws/spike/phase1.bend` (three-bit scope lift, finite Z/3 BL-4 merge,
-  Nat BL-5 tick magnitudes): nine phase1 laws pass `--check-only` and
-  `--verdict` with Lean 4.34.0, four seeded mutants are killed 4/4 by Bend,
-  and the production law set (full signed ℤ-lattice and Control IR) is still
-  to come.
+  Nat BL-5 tick magnitudes) and `laws/spike/phase2.bend` (full signed ℤ-lattice
+  as pair-of-`Nat` coefficients with quotient equality: ten laws covering
+  addition, zero, opposite-sign cancellation, negation and `SignedProgram`
+  merge/inverse). All three pass `--check-only` and `--verdict` with Lean
+  4.34.0; the four seeded mutants of phase1 and the four of phase2 are all
+  killed by Bend (8/8 total). The production law set (real Control IR) is
+  still to come.
 
 Next by dependency: a real pack (1.1–1.2, needs HF access and a
 `transformers` upgrade), then RQ1's prompt set and RQ7 (1.12).
@@ -158,8 +161,9 @@ timeout and no shell; no OS-level sandbox or network isolation is applied, and
 the Lean adapter is not built. 3.3's frozen-spec guard, spec-strength meter
 and law-coverage view exist as `gimbal spec freeze|check|strength|coverage` and
 pure functions in `packages/core/src/spec.ts`, tested with seeded mutants of
-`phase1.bend` (4/4 killed by the real Bend checker). The coverage report is
-static from Bend signatures; it is not a proof that a law is strong enough.
+`phase1.bend` and `phase2.bend` (8/8 killed by the real Bend checker). The
+coverage report is static from Bend signatures; it is not a proof that a law
+is strong enough.
 
 **Why 1.12 is here and not in Phase 2.** Phase 1 was ordered by dependency — pack, then measurement, then control — which is not the same as ordered by what would falsify the project. RQ7 needs only the pack from 1.1–1.2 and the two backends Phase 0 and Phase 1 already build; the orthogonalizer, the response matrix and the conformance suite are worth building only if the activation arm is not a clear loss against a compiled prompt. Moving the pilot forward costs nothing and buys the decision a phase earlier. It is a reordering, not new scope: the confirmatory RQ7 number still lands in Phase 2 on three models.
 

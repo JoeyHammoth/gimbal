@@ -1,0 +1,28 @@
+{
+  "mutants": [
+    {
+      "id": "coeff-negate-identity",
+      "description": "coeff_negate leaves the coefficient unchanged; signed_add_inverse_zero should reject it",
+      "find": "def coeff_negate(a: Coeff) -> Coeff:\n  match a:\n    case Coeff{p, n}:\n      Coeff{n, p}",
+      "replace": "def coeff_negate(a: Coeff) -> Coeff:\n  match a:\n    case Coeff{p, n}:\n      Coeff{p, n}"
+    },
+    {
+      "id": "coeff-add-drops-negative",
+      "description": "coeff_add keeps only the left negative component; signed_add_commutes should reject it",
+      "find": "def coeff_add(a: Coeff, b: Coeff) -> Coeff:\n  match a b:\n    case Coeff{ap, an} Coeff{bp, bn}:\n      Coeff{Nat.add(ap, bp), Nat.add(an, bn)}",
+      "replace": "def coeff_add(a: Coeff, b: Coeff) -> Coeff:\n  match a b:\n    case Coeff{ap, an} Coeff{bp, bn}:\n      Coeff{Nat.add(ap, bp), an}"
+    },
+    {
+      "id": "coeff-zero-is-one",
+      "description": "coeff_zero returns (1, 0) instead of (0, 0); signed_add_zero should reject it",
+      "find": "def coeff_zero() -> Coeff:\n  Coeff{0n, 0n}",
+      "replace": "def coeff_zero() -> Coeff:\n  Coeff{1n, 0n}"
+    },
+    {
+      "id": "signed-invert-identity",
+      "description": "signed_invert leaves the program unchanged; signed_merge_inverse_zero should reject it",
+      "find": "def signed_invert(p: SignedProgram) -> SignedProgram:\n  match p:\n    case SignedProgram{a}:\n      SignedProgram{coeff_negate(a)}",
+      "replace": "def signed_invert(p: SignedProgram) -> SignedProgram:\n  match p:\n    case SignedProgram{a}:\n      SignedProgram{a}"
+    }
+  ]
+}
