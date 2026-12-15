@@ -10,6 +10,15 @@ an RFC and a migration note.
 
 ### Added
 
+- `laws/spike/phase1.bend` extends the Bend spike with nine laws: the BL-1
+  three-bit scope lift (pointwise commutes, idempotence, De Morgan via
+  `Equal.cong`), BL-4 merge commutes/associates/inverse-zero on a finite Z/3
+  coefficient group, and BL-5 Nat tick magnitude zero/commutativity/
+  associativity by induction. Both `--check-only` and the Lean 4.34.0
+  `--verdict` recheck print `ALL PROOFS CHECK`; limitations (finite Z/3, no
+  opposite-sign cancellation, full Control IR still open) are recorded in
+  `research/notes/bend-spike.md`.
+
 - `gimbal run verify` accepts `--bend <file.bend>` (`bend --check-only` by
   default, `--verdict` with Lean 4.34 on `PATH`) and `--dafny <file.dfy>`
   (`dafny verify`) alongside `--verifier`. The adapters spawn the checker in
