@@ -43,6 +43,11 @@ const BASE = theme.site.base;
 const ORIGIN = `${SITE_URL}${BASE}`;
 const PRODUCTS = [
   {
+    id: "tutorials",
+    title: "Tutorials",
+    blurb: "A guided first walk from an Axis Pack to a compiled program.",
+  },
+  {
     id: "cli",
     title: "CLI",
     blurb: "The <code>gimbal</code> command: packs, programs, runs and checks.",
@@ -188,6 +193,7 @@ function masthead({ depth }) {
   return `<header class="masthead">
   <a class="brand" href="${up}index.html"><span class="brand-prompt" aria-hidden="true">&gt;</span>${TITLE}</a>
   <nav aria-label="Sections">
+    <a href="${up}tutorials/index.html">Tutorial</a>
     <a href="${up}cli/index.html">CLI</a>
     <a href="${up}cockpit/index.html">Cockpit</a>
     <a href="${up}app/index.html">Demo</a>
@@ -290,6 +296,7 @@ ${metaTags({
 <header class="masthead">
   <a class="brand" href="./index.html"><span class="brand-prompt" aria-hidden="true">&gt;</span>${TITLE}</a>
   <nav aria-label="Sections">
+    <a href="./tutorials/index.html">Tutorial</a>
     <a href="./cli/index.html">CLI</a>
     <a href="./cockpit/index.html">Cockpit</a>
     <a href="./app/index.html">Demo</a>
@@ -349,8 +356,9 @@ ${cards}
   <pre><code>pnpm install
 pnpm build
 pnpm steer axes check examples/review-bot/pack.json</code></pre>
-  <p>Next: <a href="./cli/index.html">the CLI tour</a> covers packs, grammar, programs,
-  conformance and the bench; <a href="./cockpit/index.html">the Cockpit guide</a>
+  <p>Next: <a href="./tutorials/index.html">your first steering vector</a> is a
+  fifteen-minute walkthrough; <a href="./cli/index.html">the CLI tour</a> covers
+  packs, grammar, programs, conformance and the bench; <a href="./cockpit/index.html">the Cockpit guide</a>
   explains every control in the panel.</p>
 </section>
 

@@ -204,11 +204,15 @@ test("replayServerDrift refuses a remote URL it cannot start", () => {
   assert.match(errors[0], /not a local server/);
 });
 
-test("listProductDocs covers both published sections", async () => {
+test("listProductDocs covers every published section", async () => {
   const rels = (await listProductDocs()).map((file) =>
     path.relative(root, file).split(path.sep).join("/"),
   );
-  assert.deepEqual(rels, ["docs/product/cli/README.md", "docs/product/cockpit/README.md"]);
+  assert.deepEqual(rels, [
+    "docs/product/cli/README.md",
+    "docs/product/cockpit/README.md",
+    "docs/product/tutorials/README.md",
+  ]);
 });
 
 test("docTableDrift accepts the published table and rejects a changed cell", async () => {

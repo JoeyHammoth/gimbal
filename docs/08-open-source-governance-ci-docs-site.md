@@ -502,7 +502,8 @@ Scripts and styles are referenced relatively, so the site works under the `/gimb
 
 URL plan: `https://<org>.github.io/gimbal/` → landing + docs; `/app/` → Cockpit; `/research/` → ledger dashboard and reports; `/api/ts/` and `/api/py/` → generated reference.
 
-**Status (Dec 2026):** the deployed site publishes **developer documentation for the product only** — the `gimbal` CLI and the Cockpit — from `docs/product/{cli,cockpit}/`, and hosts the Cockpit demo at `/app/` with the core build at `/core/`. The project documents in `docs/` (research, mathematics, roadmap, governance, ADRs) are not published. `/research/` and the generated `/api/ts/`, `/api/py/` reference are still targets, not the current deployment.
+**Status (Dec 2026):** the deployed site publishes **developer documentation for the product only** — the tutorial, the `gimbal` CLI and the Cockpit — from `docs/product/{tutorials,cli,cockpit}/`, and hosts the Cockpit demo at `/app/` with the core build at `/core/`. The tutorial is
+["Your first steering vector"](product/tutorials/README.md). The project documents in `docs/` (research, mathematics, roadmap, governance, ADRs) are not published. `/research/` and the generated `/api/ts/`, `/api/py/` reference are still targets, not the current deployment.
 
 ### 10.2 Information architecture (Diátaxis)
 
