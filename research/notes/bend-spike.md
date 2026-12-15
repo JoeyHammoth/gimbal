@@ -3,7 +3,7 @@
 **Date:** 2026-12-05
 **Tool:** Bend 2.0.40, prebuilt `bend-2.0.40-darwin-x64.tar.gz` from the
 HigherOrderCO/Bend release page. No Rust toolchain, no build.
-**Files:** `laws/spike/phase0.bend`, `laws/spike/phase1.bend`, `laws/spike/phase2.bend`
+**Files:** `laws/spike/phase0.bend`, `laws/spike/phase1.bend`, `laws/spike/phase2.bend`, `laws/spike/control-ir.bend`
 **Question:** can Bend 2 state and check the two laws the roadmap asks for —
 BL-1 (scope algebra is a Boolean ring) and BL-3 (program normal form is
 idempotent) — and what does it cost to do so?
@@ -161,8 +161,59 @@ What `phase2.bend` proves:
   equivalent to `signed_zero_program()`.
 
 Limits, stated rather than hidden: the representation is a pair of `Nat`s with
-quotient equality, not a canonical sign-magnitude type; the full Control IR
-still has no Bend proof, and the stability gate in docs/05 §9 remains open.
+quotient equality, not a canonical sign-magnitude type; at the phase2 stage the
+full Control IR surface had no Bend proof (phase3 adds the finite normalizer
+model), and the stability gate in docs/05 §9 remains open.
 The four seeded phase2 mutants are: replacing `coeff_negate` with identity,
 dropping the right negative component in `coeff_add`, making `coeff_zero`
 `(1, 0)`, and making `signed_invert` the identity. Bend kills all four.
+
+## 7. Phase 3 extension: Control IR normalizer model (2026-12-15)
+
+`laws/spike/control-ir.bend` adds seven laws for the normalizer rules in
+`packages/core/src/program.ts`: equal-key `add` merging, ablation suppressing an
+addition, zero-add drop, duplicate ablate/flip/clamp/rot normalization, lock
+filtering to the order, and `normalize` idempotence over a two-site program.
+
+| Check | Command | Result |
+|---|---|---|
+| Default checker | `bend laws/spike/control-ir.bend --check-only` | **`ALL PROOFS CHECK`** |
+| Proven kernel | `bend laws/spike/control-ir.bend --verdict` | **`ALL PROOFS CHECK`** (Lean 4.34.0, 2026-12-15) |
+| Seeded mutants | `gimbal spec strength laws/spike/control-ir.bend --mutants laws/spike/control-ir.mutants.json --checker "bend {file} --check-only"` | **4 of 4 killed** (100%), 0 survived, 0 unknown |
+| Real ledger run | `gimbal spec repair laws/spike/control-ir.bend --checker "bend {file} --check-only" --laws laws/spike --mutants laws/spike/control-ir.mutants.json --ledger /tmp/ledger.json --json` | accepted, `checker.version` `bend 2.0.40`, `mutantKillRate` 1, ledger entry appended |
+
+What `control-ir.bend` proves:
+
+- **Merge and commutativity** — `coeff_add` on successor-magnitude positive
+  ticks commutes; `normalize_site` combines two same-key adds and the
+  `control_ir_merge_commutes` law compares both input orders.
+- **Ablation wins and zero drops** — `pick_add` returns zero whenever the site
+  is ablated and preserves the merged coefficient otherwise;
+  `control_ir_ablate_suppresses_add` and `control_ir_drops_zero_add` hold for
+  every coefficient/flag.
+- **Duplicate op dedupe** — ablate/flip/clamp/rot duplicate flags normalize to
+  `Dup{Bool.or(a, b), False{}}`; `normalize_dup_idem` and
+  `normalize_ops_idem` establish the canonical flag shape.
+- **Locks** — `filter_locks` keeps only locks that are in the order, and
+  `filter_locks_idem` makes lock filtering and lock-list normalization
+  idempotent over the two-axis Boolean model.
+- **BL-3 over the model** — `normalize_program_idem` proves
+  `normalize_program(normalize_program(p)) == normalize_program(p)` over a
+  program with two keyed sites, order and locks.
+
+Limits, stated rather than hidden: the model has two representative sites and
+an arbitrary-key map is represented by those two slots; coefficients are
+positive successor magnitudes (the full signed ℤ-lattice is phase2.bend);
+order and locks use two axes with Boolean membership rather than arbitrary
+ordered lists; scopes, layers, schedules and the canonical JSON/SHA-256
+`programId` are not modelled. The four seeded mutants are: `coeff_add`
+returning the left tick, `pick_add` ignoring ablation, `normalize_dup` keeping
+the duplicate slot, and `filter_locks` keeping locks not in the order. Bend
+kills all four.
+
+Friction observed in this extension: Bend does not infer an unannotated
+constructor-valued `let` in a proof, so equality-chain intermediate values need
+`+name : Type = ...`; reusing a matched field in both a computation and a proof
+needs a `+field` binding; and `match` cannot be nested on the same outer binder,
+so `coeff_add` and the proofs match multiple arguments in one `match a b`
+header. The `--verdict` run took under a few seconds with Lean 4.34.0.

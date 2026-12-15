@@ -31,7 +31,7 @@ an RFC and a migration note.
   behaviours, covered count, coverage rate and uncovered `file:name` gaps. It
   is a static signature report: it exits 0 even with gaps (`ok` in JSON says
   whether any remain) and does not claim a law is strong enough. On
-  `laws/spike` it reports 23 laws covering all 20 behaviours.
+  `laws/spike` it reports 30 laws covering all 34 behaviours.
 
 - `gimbal spec freeze <dir>`, `gimbal spec check <dir> --lock <file>` and
   `gimbal spec strength <file> --mutants <json> --checker "cmd with {file}"`
@@ -62,7 +62,7 @@ an RFC and a migration note.
   coefficient group, and BL-5 Nat tick magnitude zero/commutativity/
   associativity by induction. Both `--check-only` and the Lean 4.34.0
   `--verdict` recheck print `ALL PROOFS CHECK`; limitations (finite Z/3, no
-  opposite-sign cancellation, full Control IR still open) are recorded in
+  opposite-sign cancellation, full Control IR surface still open) are recorded in
   `research/notes/bend-spike.md`.
 
 - `laws/spike/phase2.bend` removes the finite-coefficient restriction from the
@@ -74,8 +74,18 @@ an RFC and a migration note.
   merge/inverse/zero. `--check-only` and the Lean 4.34.0 `--verdict` recheck
   print `ALL PROOFS CHECK`; `laws/spike/phase2.mutants.json` carries four seeded
   mutants, all killed by Bend (4/4). The model uses pair-of-`Nat` quotient
-  equality rather than canonical sign-magnitude, and the real Control IR
-  remains open.
+  equality rather than canonical sign-magnitude.
+
+- `laws/spike/control-ir.bend` adds seven Bend 2 laws for a finite Control IR
+  normalizer model: same-site add merging and commutativity, ablation
+  suppressing add, zero-add drop, duplicate ablate/flip/clamp/rot dedupe, lock
+  filtering to order, and `normalize_program` idempotence over two keyed sites
+  and two-axis order/locks. `--check-only` and the Lean 4.34.0 `--verdict`
+  recheck print `ALL PROOFS CHECK`; `laws/spike/control-ir.mutants.json` has
+  four seeded mutants, all killed by Bend (4/4). Limits: positive successor
+  ticks (the signed lattice is phase2), Boolean order membership rather than
+  arbitrary lists, and no arbitrary key strings/scope/layer/schedule values or
+  canonical JSON/SHA-256 `programId`.
 
 - `gimbal run verify` accepts `--bend <file.bend>` (`bend --check-only` by
   default, `--verdict` with Lean 4.34 on `PATH`) and `--dafny <file.dfy>`
