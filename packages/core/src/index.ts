@@ -291,8 +291,32 @@ export {
   type VerificationContext,
   type Verifier,
   type SyncVerifier,
+  type VerifierChecker,
   type VerifierReport,
 } from "./verifier.js";
+
+export {
+  REPAIR_PROMPT_FORMAT,
+  EVIDENCE_ENTRY_FORMAT,
+  EVIDENCE_LEDGER_FORMAT,
+  overallVerdict,
+  buildRepairPrompt,
+  formatRepairPrompt,
+  runRepairLoop,
+  createEvidenceEntry,
+  parseEvidenceLedger,
+  appendEvidenceEntry,
+  type RepairDiagnostic,
+  type RepairPrompt,
+  type RepairPromptInput,
+  type RepairLoopOptions,
+  type RepairLoopAttempt,
+  type RepairLoopResult,
+  type EvidenceChecker,
+  type EvidenceEntry,
+  type EvidenceEntryInput,
+  type EvidenceLedger,
+} from "./verification.js";
 
 export {
   SPEC_LOCK_FORMAT,

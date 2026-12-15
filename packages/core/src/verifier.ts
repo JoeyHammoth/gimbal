@@ -25,10 +25,19 @@ export interface VerificationContext {
   readonly output?: string;
 }
 
+export interface VerifierChecker {
+  readonly name: string;
+  readonly version: string | null;
+  /** Checker mode, e.g. `--check-only`, `--verdict`, `verify` or `stdin`. */
+  readonly mode: string;
+  readonly fuel: number | null;
+}
+
 export interface VerifierReport {
   readonly id: string;
   readonly verdict: RunVerdict;
   readonly evidence: readonly string[];
+  readonly checker?: VerifierChecker;
 }
 
 export interface Verifier {
@@ -60,6 +69,7 @@ export async function runVerifiers(
         id: verifier.id,
         verdict: report.verdict,
         evidence: [...report.evidence],
+        ...(report.checker === undefined ? {} : { checker: { ...report.checker } }),
       });
     } catch (error) {
       reports.push({

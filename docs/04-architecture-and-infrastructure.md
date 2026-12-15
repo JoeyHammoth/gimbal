@@ -609,6 +609,15 @@ flowchart TB
   MUT["Spec-strength meter<br/>mutation analysis"] -.-> LAWS
 ```
 
+The loop's edges exist in the CLI: `gimbal spec repair <artifact>` runs the
+bounded check → repair-prompt → check loop, writes the last prompt with
+`--prompt-out`, optionally measures mutants and appends a `gimbal-evidence-1`
+record to a `gimbal-evidence-ledger-1` ledger. `gimbal run verify --laws <dir>
+--ledger <file>` appends the same record for an accepted Run Record only when
+every selected verifier passes. `unknown` stops the loop without repair or a
+ledger entry; `fuel` is recorded as `null` because no implemented checker reports
+it yet.
+
 ### 14.7 Deployment topology (free tier first)
 
 ```mermaid

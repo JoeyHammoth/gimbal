@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { sha256Hex } from "@gimbal/core";
 import { EXIT, main } from "../src/index.js";
 
 // dist/test -> dist -> packages/cli -> packages -> repository root
@@ -164,6 +165,89 @@ test("run verify accepts the example against its program and pack", async () => 
     await main(["run", "verify", runFile, "--steer", steerFile, "--pack", pack]),
     EXIT.ok,
   );
+});
+
+test("run verify writes an evidence ledger only for accepted checks and appends", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-run-ledger-"));
+  try {
+    const laws = path.join(dir, "laws");
+    mkdirSync(laws);
+    writeFileSync(path.join(laws, "laws.bend"), "law x: {True == True : Bool}\n", "utf8");
+    const pass = path.join(dir, "pass.mjs");
+    const fail = path.join(dir, "fail.mjs");
+    const slow = path.join(dir, "slow.mjs");
+    writeFileSync(pass, "process.stdin.resume(); process.exit(0);\n", "utf8");
+    writeFileSync(fail, "process.stderr.write('nope'); process.exit(1);\n", "utf8");
+    writeFileSync(slow, "setTimeout(() => {}, 5000);\n", "utf8");
+    const ledger = path.join(dir, "evidence.json");
+    const base = [
+      "run",
+      "verify",
+      runFile,
+      "--steer",
+      steerFile,
+      "--pack",
+      pack,
+      "--laws",
+      laws,
+      "--ledger",
+      ledger,
+    ];
+    assert.equal(await main([...base, "--verifier", `node ${pass}`]), EXIT.ok);
+    const record = JSON.parse(readFileSync(runFile, "utf8")) as {
+      runId: string;
+      output: string;
+      programId: string;
+      packHash: string;
+    };
+    const stored = JSON.parse(readFileSync(ledger, "utf8")) as {
+      format: string;
+      entries: {
+        artifact: string;
+        artifactHash: string;
+        lawsHash: string;
+        programId: string;
+        packHash: string;
+        verdict: string;
+        mutantKillRate: null;
+        attempts: number;
+        checkers: { id: string; name: string; version: null; mode: string; fuel: null }[];
+      }[];
+    };
+    assert.equal(stored.format, "gimbal-evidence-ledger-1");
+    assert.equal(stored.entries.length, 1);
+    const entry = stored.entries[0]!;
+    assert.equal(entry.artifact, `run:${record.runId}`);
+    assert.equal(entry.artifactHash, sha256Hex(record.output));
+    assert.match(entry.lawsHash, /^[0-9a-f]{64}$/);
+    assert.equal(entry.programId, record.programId);
+    assert.equal(entry.packHash, record.packHash);
+    assert.equal(entry.verdict, "pass");
+    assert.equal(entry.mutantKillRate, null);
+    assert.equal(entry.attempts, 1);
+    assert.deepEqual(entry.checkers, [
+      { id: "command", name: "command", version: null, mode: "stdin", fuel: null },
+    ]);
+
+    // A failing verifier does not append; a timeout is unknown and also does not append.
+    assert.equal(await main([...base, "--verifier", `node ${fail}`]), EXIT.conformance);
+    assert.equal(await main([...base, "--verifier", `node ${slow}`, "--timeout", "150"]), EXIT.ok);
+    const unchanged = JSON.parse(readFileSync(ledger, "utf8")) as { entries: unknown[] };
+    assert.equal(unchanged.entries.length, 1);
+
+    // A second accepted check appends.
+    assert.equal(await main([...base, "--verifier", `node ${pass}`]), EXIT.ok);
+    const appended = JSON.parse(readFileSync(ledger, "utf8")) as { entries: unknown[] };
+    assert.equal(appended.entries.length, 2);
+
+    assert.equal(
+      await main(["run", "verify", runFile, "--steer", steerFile, "--pack", pack, "--ledger", ledger]),
+      EXIT.usage,
+    );
+    assert.equal(await main(base), EXIT.usage);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("run verify fails conformance on an edited record", async () => {

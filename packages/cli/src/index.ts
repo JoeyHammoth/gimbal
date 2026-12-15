@@ -38,6 +38,11 @@ import {
   parsePackSafetensors,
   isSafetensorsContainer,
   runVerifiers,
+  runRepairLoop,
+  createEvidenceEntry,
+  parseEvidenceLedger,
+  appendEvidenceEntry,
+  sha256Hex,
   snapshotSpec,
   parseSpecSnapshot,
   compareSpec,
@@ -109,8 +114,16 @@ import {
   type OrthoMode,
   type Program,
   type Verifier,
+  type EvidenceLedger,
 } from "@gimbal/core";
-import { bendVerifier, commandVerifier, dafnyVerifier, runShellCommand } from "./verifiers.js";
+import {
+  bendVerifier,
+  commandVerifier,
+  dafnyVerifier,
+  probeVersion,
+  runShellCapture,
+  runShellCommand,
+} from "./verifiers.js";
 
 export const EXIT = { ok: 0, usage: 2, conformance: 3, failure: 4 } as const;
 
@@ -233,7 +246,7 @@ COMMANDS
   run verify <record.json>        Check a record against its program and pack
         --steer <file.steer.yaml> --pack <pack.json>
         [--verifier "cmd"] [--bend <file.bend> [--verdict]] [--dafny <file.dfy>]
-        [--timeout 10000] [--json]
+        [--laws <dir>] [--ledger <file>] [--timeout 10000] [--json]
   run diff <a.json> <b.json>      Compare two Run Records and their metrics
         [--json]
   run replay <record.json>        Print the deterministic replay inputs
@@ -247,6 +260,10 @@ COMMANDS
         --mutants mutants.json --checker "cmd with {file}" [--timeout 10000] [--json]
   spec coverage <dir>             Report which Bend behaviours have no law
         [--json]
+  spec repair <artifact>          Check and repair an artifact within a budget
+        --checker "cmd with {file}" [--repair "cmd"] [--max-attempts 3]
+        [--laws <dir>] [--mutants <json>] [--ledger <file>] [--prompt-out <file>]
+        [--checker-name name] [--checker-version version] [--timeout 10000] [--json]
   sweep <points.json>             Dose–response summary and Pareto front
         [--cliff 0.5] [--json]
   compare <a> <b> [<c>…]           Compare compiled programs by exact ticks
@@ -882,6 +899,22 @@ function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
+async function readEvidenceLedgerFile(file: string): Promise<EvidenceLedger | null> {
+  if (!existsSync(file)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readText(file));
+  } catch {
+    throw new UsageError(`"${file}" is not JSON`);
+  }
+  return parseEvidenceLedger(parsed);
+}
+
+async function writeEvidenceLedgerFile(file: string, ledger: EvidenceLedger): Promise<void> {
+  await mkdir(path.dirname(path.resolve(file)), { recursive: true });
+  await writeFile(file, `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
+}
+
 /**
  * Frozen-spec guard and spec-strength meter (docs/05 §6.3). The guard hashes a
  * human-owned spec tree; any edit, addition or deletion is refused. The meter
@@ -1011,7 +1044,221 @@ async function commandSpec(args: Args): Promise<number> {
     }
     return EXIT.ok;
   }
-  throw new UsageError("spec needs a subcommand: freeze, check, strength or coverage");
+  if (subcommand === "repair") {
+    if (target === undefined) throw new UsageError("spec repair needs an artifact file");
+    const checker = flag(args, "checker");
+    if (checker === undefined) {
+      throw new UsageError("spec repair needs --checker \"cmd with {file}\"");
+    }
+    const repairCommand = flag(args, "repair");
+    if (has(args, "repair") && repairCommand === undefined) {
+      throw new UsageError("spec repair needs --repair \"cmd\"");
+    }
+    const maxAttemptsRaw = flag(args, "max-attempts");
+    const maxAttempts = maxAttemptsRaw === undefined ? 3 : Number(maxAttemptsRaw);
+    if (!Number.isFinite(maxAttempts)) {
+      throw new UsageError(`--max-attempts needs a number, got \"${maxAttemptsRaw}\"`);
+    }
+    const timeoutMs = Math.max(1, numberFlag(args, "timeout", 10_000));
+    const lawsDir = flag(args, "laws");
+    if (has(args, "laws") && lawsDir === undefined) {
+      throw new UsageError("spec repair needs --laws <dir>");
+    }
+    const ledgerFile = flag(args, "ledger");
+    if (has(args, "ledger") && ledgerFile === undefined) {
+      throw new UsageError("spec repair needs --ledger <file>");
+    }
+    if (ledgerFile !== undefined && lawsDir === undefined) {
+      throw new UsageError("spec repair --ledger needs --laws <dir>");
+    }
+    const promptOut = flag(args, "prompt-out");
+    if (has(args, "prompt-out") && promptOut === undefined) {
+      throw new UsageError("spec repair needs --prompt-out <file>");
+    }
+    const mutantsFile = flag(args, "mutants");
+    if (has(args, "mutants") && mutantsFile === undefined) {
+      throw new UsageError("spec repair needs --mutants <file>");
+    }
+    let mutants = null;
+    if (mutantsFile !== undefined) {
+      let parsedMutants: unknown;
+      try {
+        parsedMutants = JSON.parse(await readText(mutantsFile));
+      } catch {
+        throw new UsageError(`"${mutantsFile}" is not JSON`);
+      }
+      mutants = parseSpecMutants(parsedMutants);
+    }
+    let lawsHash: string | null = null;
+    if (lawsDir !== undefined) {
+      lawsHash = snapshotSpec(await collectSpecTree(lawsDir)).hash;
+    }
+    const existingLedger =
+      ledgerFile === undefined ? null : await readEvidenceLedgerFile(ledgerFile);
+    const source = await readText(target);
+    const checkerToken = checker.trim().split(/\s+/)[0] ?? "command";
+    const checkerNameFlag = flag(args, "checker-name");
+    const checkerName = checkerNameFlag ?? (path.basename(checkerToken) || "command");
+    const checkerVersionFlag = flag(args, "checker-version");
+    if (has(args, "checker-version") && checkerVersionFlag === undefined) {
+      throw new UsageError("spec repair needs --checker-version <version>");
+    }
+    let checkerVersion = checkerVersionFlag ?? null;
+    if (checkerVersion === null && checkerName.toLowerCase() === "bend") {
+      checkerVersion = await probeVersion(checkerToken, ["version"], timeoutMs < 1000 ? timeoutMs : 5000);
+    }
+    const checkerMetadata = {
+      name: checkerName,
+      version: checkerVersion,
+      mode: checker.includes("{file}") ? "file" : "stdin",
+      fuel: null,
+    };
+    const scratch = await mkdtemp(path.join(tmpdir(), "gimbal-spec-repair-"));
+    const candidate = path.join(scratch, `candidate${path.extname(target) || ".txt"}`);
+    try {
+      let lastCheckedSource = source;
+      const checkSource = async (text: string) => {
+        lastCheckedSource = text;
+        let result;
+        if (checker.includes("{file}")) {
+          await writeFile(candidate, text, "utf8");
+          result = await runShellCommand(
+            checker.replaceAll("{file}", shellQuote(candidate)),
+            timeoutMs,
+            { id: "checker" },
+          );
+        } else {
+          result = await runShellCommand(checker, timeoutMs, {
+            id: "checker",
+            stdin: text,
+          });
+        }
+        return { ...result, checker: { ...checkerMetadata } };
+      };
+      const result = await runRepairLoop({
+        artifact: target,
+        source,
+        maxAttempts,
+        lawsHash,
+        check: async (text) => [await checkSource(text)],
+        ...(repairCommand === undefined
+          ? {}
+          : {
+              repair: async (_prompt: unknown, promptText: string) => {
+                const captured = await runShellCapture(repairCommand, timeoutMs, promptText);
+                if (captured.verdict !== "pass") {
+                  throw new Error(
+                    `repair command ${captured.verdict}: ${captured.evidence.join(" · ")}`,
+                  );
+                }
+                return captured.stdout;
+              },
+            }),
+      });
+      let strengthReport = null;
+      let mutantKillRate: number | null = null;
+      if (result.accepted && mutants !== null) {
+        strengthReport = await runSpecStrength(lastCheckedSource, mutants, async (mutated) => {
+          const checked = await checkSource(mutated);
+          return { verdict: checked.verdict, evidence: checked.evidence };
+        });
+        mutantKillRate = strengthReport.killRate;
+      }
+      let ledgerEntry = null;
+      let updatedLedger: EvidenceLedger | null = null;
+      if (ledgerFile !== undefined && result.accepted) {
+        const finalReports = result.attemptsLog[result.attemptsLog.length - 1]?.reports ?? [];
+        ledgerEntry = createEvidenceEntry({
+          artifact: target,
+          artifactHash: result.artifactHash,
+          lawsHash,
+          reports: finalReports,
+          mutantKillRate,
+          attempts: result.attempts,
+        });
+        updatedLedger = appendEvidenceEntry(existingLedger, ledgerEntry);
+        await writeEvidenceLedgerFile(ledgerFile, updatedLedger);
+      }
+      const lastPrompt = result.repairPrompts[result.repairPrompts.length - 1];
+      if (promptOut !== undefined && lastPrompt !== undefined) {
+        await mkdir(path.dirname(path.resolve(promptOut)), { recursive: true });
+        await writeFile(promptOut, `${JSON.stringify(lastPrompt, null, 2)}\n`, "utf8");
+      }
+      const ledgerInfo =
+        ledgerFile === undefined
+          ? undefined
+          : {
+              file: ledgerFile,
+              written: ledgerEntry !== null,
+              ...(ledgerEntry === null || updatedLedger === null
+                ? {}
+                : { entry: ledgerEntry, entries: updatedLedger.entries.length }),
+            };
+      const promptInfo =
+        promptOut === undefined
+          ? undefined
+          : {
+              file: promptOut,
+              written: lastPrompt !== undefined,
+              ...(lastPrompt === undefined ? {} : { attempt: lastPrompt.attempt }),
+            };
+      if (has(args, "json")) {
+        out(
+          JSON.stringify(
+            {
+              ...result,
+              checker: checkerMetadata,
+              mutantKillRate,
+              ...(strengthReport === null ? {} : { mutants: strengthReport }),
+              ...(promptInfo === undefined ? {} : { prompt: promptInfo }),
+              ...(ledgerInfo === undefined ? {} : { ledger: ledgerInfo }),
+            },
+            null,
+            2,
+          ),
+        );
+      } else {
+        out(`artifact    ${target}`);
+        out(
+          `checker     ${checkerName}${checkerVersion === null ? "" : ` ${checkerVersion}`}  ${checkerMetadata.mode}`,
+        );
+        out(`status      ${result.status}`);
+        out(`attempts    ${result.attempts} of ${maxAttempts}`);
+        out(`repairs     ${result.repairPrompts.length}`);
+        out(`stop        ${result.stopReason}`);
+        out(
+          `mutants     ${
+            strengthReport === null
+              ? "not measured"
+              : `${strengthReport.killed}/${strengthReport.total} killed (${strengthReport.killRate === null ? "n/a" : `${(strengthReport.killRate * 100).toFixed(0)}%`})${
+                  strengthReport.unknown > 0 ? ` · ${strengthReport.unknown} unknown` : ""
+                }`
+          }`,
+        );
+        if (promptOut !== undefined) {
+          out(
+            `prompt      ${promptOut}${
+              lastPrompt === undefined ? " (no prompt generated)" : ` (attempt ${lastPrompt.attempt})`
+            }`,
+          );
+        }
+        if (ledgerFile !== undefined) {
+          out(
+            `ledger      ${ledgerFile}${
+              ledgerEntry === null
+                ? " (not written)"
+                : ` (${updatedLedger?.entries.length ?? 0} entries)`
+            }`,
+          );
+        }
+        out(`RESULT      ${result.accepted ? "pass" : result.status}`);
+      }
+      return result.accepted ? EXIT.ok : result.status === "unknown" ? EXIT.ok : EXIT.conformance;
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+  throw new UsageError("spec needs a subcommand: freeze, check, strength, coverage or repair");
 }
 
 async function commandRunVerify(args: Args): Promise<number> {
@@ -1045,6 +1292,17 @@ async function commandRunVerify(args: Args): Promise<number> {
   if (has(args, "dafny") && dafnyFile === undefined) {
     throw new UsageError("run verify needs --dafny <file.dfy>");
   }
+  const lawsDir = flag(args, "laws");
+  if (has(args, "laws") && lawsDir === undefined) {
+    throw new UsageError("run verify needs --laws <dir>");
+  }
+  const ledgerFile = flag(args, "ledger");
+  if (has(args, "ledger") && ledgerFile === undefined) {
+    throw new UsageError("run verify needs --ledger <file>");
+  }
+  if (ledgerFile !== undefined && lawsDir === undefined) {
+    throw new UsageError("run verify --ledger needs --laws <dir>");
+  }
   for (const checkerFile of [bendFile, dafnyFile]) {
     if (checkerFile !== undefined && !existsSync(checkerFile)) {
       throw new UsageError(`cannot read "${checkerFile}"`);
@@ -1056,10 +1314,44 @@ async function commandRunVerify(args: Args): Promise<number> {
     verifiers.push(bendVerifier(bendFile, { timeoutMs, verdict: has(args, "verdict") }));
   }
   if (dafnyFile !== undefined) verifiers.push(dafnyVerifier(dafnyFile, { timeoutMs }));
+  if (ledgerFile !== undefined && verifiers.length === 0) {
+    throw new UsageError("run verify --ledger needs at least one verifier");
+  }
+  const lawsHash = lawsDir === undefined ? null : snapshotSpec(await collectSpecTree(lawsDir)).hash;
+  const existingLedger =
+    ledgerFile === undefined ? null : await readEvidenceLedgerFile(ledgerFile);
   const verifierReports =
     verifiers.length === 0
       ? []
       : await runVerifiers(verifiers, { program, pack, output: record.output });
+  const verifiersAllPass =
+    verifierReports.length > 0 && verifierReports.every((entry) => entry.verdict === "pass");
+  let ledgerEntry = null;
+  let updatedLedger: EvidenceLedger | null = null;
+  if (ledgerFile !== undefined && report.ok && verifiersAllPass) {
+    ledgerEntry = createEvidenceEntry({
+      artifact: `run:${record.runId}`,
+      artifactHash: sha256Hex(record.output),
+      lawsHash,
+      programId: record.programId,
+      packHash: record.packHash,
+      reports: verifierReports,
+      mutantKillRate: null,
+      attempts: 1,
+    });
+    updatedLedger = appendEvidenceEntry(existingLedger, ledgerEntry);
+    await writeEvidenceLedgerFile(ledgerFile, updatedLedger);
+  }
+  const ledgerInfo =
+    ledgerFile === undefined
+      ? undefined
+      : {
+          file: ledgerFile,
+          written: ledgerEntry !== null,
+          ...(ledgerEntry === null || updatedLedger === null
+            ? {}
+            : { entry: ledgerEntry, entries: updatedLedger.entries.length }),
+        };
 
   if (has(args, "json")) {
     out(
@@ -1067,6 +1359,7 @@ async function commandRunVerify(args: Args): Promise<number> {
         {
           ...report,
           ...(verifierReports.length === 0 ? {} : { verifiers: verifierReports }),
+          ...(ledgerInfo === undefined ? {} : { ledger: ledgerInfo }),
         },
         null,
         2,
@@ -1080,6 +1373,15 @@ async function commandRunVerify(args: Args): Promise<number> {
       out(`verifier    ${entry.id}:${entry.verdict}  ${entry.evidence.join(" · ")}`);
     }
     for (const problem of report.problems) out(`  ${problem}`);
+    if (ledgerFile !== undefined) {
+      out(
+        `ledger      ${ledgerFile}${
+          ledgerEntry === null
+            ? " (not written: record or verifiers did not all pass)"
+            : ` (${updatedLedger?.entries.length ?? 0} entries)`
+        }`,
+      );
+    }
   }
   const verifierFailed = verifierReports.some((entry) => entry.verdict === "fail");
   return report.ok && !verifierFailed ? EXIT.ok : EXIT.conformance;

@@ -203,8 +203,21 @@ parses Bend `law` statements and non-proof `def` signatures, follows calls from
 law-named behaviours to the defs they use, and reports covered and uncovered
 behaviours (23 laws cover all 20 behaviours in `laws/spike` at the time of
 writing). It is a signature-coverage report, not a claim about law strength.
-The automatic repair-prompt loop (item 4) is still to build; no checker
-version/verdict/fuel evidence-ledger record is written by the meter yet.
+The repair-prompt loop (item 4) and evidence-ledger record (item 5) are built in
+`packages/core/src/verification.ts` and exposed as `gimbal spec repair <artifact>
+--checker "cmd with {file}" [--repair "cmd"] [--max-attempts 3] [--laws <dir>]
+[--mutants <json>] [--ledger <file>] [--prompt-out <file>]`. Only a `fail`
+produces a repair prompt; `unknown` (timeout, crash, missing checker) stops the
+loop immediately, is never accepted and is never ledgered. A prompt is a
+`gimbal-repair-prompt-1` record carrying the artifact and optional laws hashes
+plus non-pass diagnostics; it is passed to the repair command on stdin and its
+stdout becomes the next candidate. Accepted artifacts can append a
+`gimbal-evidence-1` record to a `gimbal-evidence-ledger-1` file with artifact
+and laws hashes, checker name/version/mode, `fuel: null` where the checker does
+not report fuel, attempts and an optional mutant-kill rate. `gimbal run verify
+--laws <dir> --ledger <file>` appends the same record for an accepted Run
+Record when at least one verifier is selected and every verifier passes; a
+fail or unknown leaves the ledger untouched.
 
 ### 6.4 What this can and cannot reduce
 

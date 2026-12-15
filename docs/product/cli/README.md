@@ -67,13 +67,14 @@ fails on a stale table and on any console example below whose output differs.
 | `check <file.steer.yaml>` | Validate a program without generating | `[--pack pack.json] [--mean-norm 1] [--max-budget-frac 1.5] [--json]` |
 | `prompt <file.steer.yaml>` | Render the program for a prompt backend | `[--pack pack.json]` |
 | `run show <record.json>` | Summarise a Run Record | `[--json]` |
-| `run verify <record.json>` | Check a record against its program and pack | `--steer <file.steer.yaml> --pack <pack.json> [--verifier "cmd"] [--bend <file.bend> [--verdict]] [--dafny <file.dfy>] [--timeout 10000] [--json]` |
+| `run verify <record.json>` | Check a record against its program and pack | `--steer <file.steer.yaml> --pack <pack.json> [--verifier "cmd"] [--bend <file.bend> [--verdict]] [--dafny <file.dfy>] [--laws <dir>] [--ledger <file>] [--timeout 10000] [--json]` |
 | `run diff <a.json> <b.json>` | Compare two Run Records and their metrics | `[--json]` |
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `spec freeze <dir>` | Write a frozen-spec lock over a spec tree | `[--out spec.lock.json]` |
 | `spec check <dir>` | Refuse any change to a frozen spec tree | `--lock spec.lock.json [--json]` |
 | `spec strength <file>` | Measure how many seeded mutants a checker kills | `--mutants mutants.json --checker "cmd with {file}" [--timeout 10000] [--json]` |
 | `spec coverage <dir>` | Report which Bend behaviours have no law | `[--json]` |
+| `spec repair <artifact>` | Check and repair an artifact within a budget | `--checker "cmd with {file}" [--repair "cmd"] [--max-attempts 3] [--laws <dir>] [--mutants <json>] [--ledger <file>] [--prompt-out <file>] [--checker-name name] [--checker-version version] [--timeout 10000] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
 | `compare <a> <b> [<c>…]` | Compare compiled programs by exact ticks | `[--json]` |
 | `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--runner "cmd"] [--url <gsp-server>] [--timeout 10000] [--json] [--compare <gsp-server> [--max-delta <n>]]` |
@@ -679,6 +680,15 @@ gimbal run verify examples/review-bot/run.synthetic.json \
   --bend laws/spike/phase0.bend --verdict --timeout 120000
 ```
 
+Adding `--laws <dir> --ledger <file>` appends a `gimbal-evidence-1` record to
+the ledger only when the Run Record checks and at least one selected verifier
+passes every report. The record carries the artifact hash, laws-tree hash,
+program id, pack hash, checker id/name/version/mode (and `fuel: null` where the
+checker reports no fuel), attempts and `mutantKillRate: null` when no mutant run
+was requested. `--ledger` requires `--laws` and at least one verifier; a `fail`
+or `unknown` leaves an existing ledger untouched. The `--json` report includes
+`checker` metadata on each verifier and, when requested, `ledger.written`.
+
 ## Frozen specs, spec strength and law coverage
 
 `spec freeze <dir> [--out spec.lock.json]` writes a `gimbal-spec-lock-1` snapshot
@@ -707,8 +717,31 @@ calls from a law-named behaviour to the defs it uses, and reports the laws,
 proof defs, behaviours, covered count, coverage rate and any uncovered
 `file:name` gaps. It exits 0 even when gaps remain; the JSON `ok` field says
 whether any do. Signature coverage is not proof strength — that is `spec
-strength` — and the meter is a local report rather than an evidence-ledger
-writer.
+strength` — and the meter alone is a local report; `spec repair --mutants ...`
+can record its kill rate in an evidence-ledger entry for an accepted artifact.
+
+`spec repair <artifact> --checker "cmd with {file}" [--repair "cmd"]
+[--max-attempts 3] [--laws <dir>] [--mutants <json>] [--ledger <file>]
+[--prompt-out <file>] [--checker-name name] [--checker-version version]` runs a
+bounded check → prompt → repair loop. A checker exit `0` accepts the candidate;
+exit non-zero is `fail` and builds a `gimbal-repair-prompt-1` prompt carrying
+the artifact hash, optional laws hash, remaining attempt count and non-pass
+diagnostics. The repair command receives that prompt text on stdin and its
+full stdout becomes the next candidate. `unknown` (timeout, crash, missing
+checker) stops immediately without calling the repair command and is never
+accepted or ledgered. `--prompt-out` writes the last generated prompt JSON
+even when `--repair` is omitted. An accepted candidate with `--ledger` (which
+requires `--laws`) appends a `gimbal-evidence-1` record with checker
+metadata, attempts and the optional mutant-kill rate; if `--mutants` is given,
+the field is `null` rather than a guessed value when no accepted candidate was
+measured. The exit code is `0` for accepted or `unknown`, `3` for a failed
+budget; `RESULT` prints `pass`, `failed` or `unknown` accordingly.
+
+```bash
+gimbal spec repair laws/spike/phase2.bend \
+  --checker "bend {file} --check-only" \
+  --laws laws/spike --max-attempts 3 --prompt-out /tmp/repair.prompt.json
+```
 
 ```console
 $ gimbal spec coverage laws/spike
