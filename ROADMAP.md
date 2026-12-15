@@ -108,8 +108,9 @@ Exit: a pre-registered report, published whether or not it supports the thesis.
 
 ## Phase 3 — verified and scoped
 
-- The verifier seam exists with a test-runner adapter; a proof-checker backend
-  (Dafny, Bend, Lean) is still to come.
+- The verifier seam exists with test-runner, Bend (`--bend`, `--check-only`
+  or `--verdict`) and Dafny (`--dafny`) adapters in the CLI; a Lean adapter and
+  OS-level sandboxing are still to come.
 - The G1 flip and G2 rotation Dial are built in the Cockpit and the IR; their
   behavioural advantage over additive steering is still a hypothesis (RQ6a/6b).
 - The Bend 2 stability gate decision: blocking or not, with the evidence.

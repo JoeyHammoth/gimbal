@@ -10,6 +10,14 @@ an RFC and a migration note.
 
 ### Added
 
+- `gimbal run verify` accepts `--bend <file.bend>` (`bend --check-only` by
+  default, `--verdict` with Lean 4.34 on `PATH`) and `--dafny <file.dfy>`
+  (`dafny verify`) alongside `--verifier`. The adapters spawn the checker in
+  `packages/cli/src/verifiers.ts` without a shell under `--timeout`: exit 0 is
+  `pass`, another exit is `fail`, and a missing executable, missing file or
+  timeout is `unknown` with the mode named in the evidence. A failing checker
+  exits 3; an unknown verdict is reported and is neither a pass nor a failure.
+
 - The docs site publishes a tutorials section with "Your first steering
   vector": a fifteen-minute, no-GPU walk through the synthetic example pack,
   orthogonalization collateral, the grammar, `.steer.yaml` check, prompt

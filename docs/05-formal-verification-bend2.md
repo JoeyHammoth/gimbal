@@ -198,6 +198,14 @@ type Verdict = { status: "pass" | "fail" | "unknown"; evidence: Diag[]; checker:
 ```
 `unknown` (timeout/fuel exhaustion/`--verdict` disagreement) is a first-class outcome and never rendered as success.
 
+`gimbal run verify` implements the seam over external processes: `--verifier`
+runs a test command with the recorded output on stdin, `--bend <file.bend>`
+runs Bend's `--check-only` (or `--verdict` with Lean 4.34 on `PATH`), and
+`--dafny <file.dfy>` runs `dafny verify`. The proof-checker adapters spawn the
+checker without a shell under a timeout and map exit 0 to `pass`, another exit
+to `fail`, and a missing executable or timeout to `unknown`. There is no
+OS-level sandbox or network isolation yet; that remains a Phase 3 task.
+
 ## 8. Using Bend as a *language the LLM writes* — design notes
 - Keep the **human-owned** `LAWS.bend` separate from the **model-owned** `PROOF.bend` / implementation, mirroring Bend's own workflow guidance [creativeainews summary].
 - Because proofs are explicit terms without tactics, a failed proof gives sparse feedback; the repair loop should also use **counterexample-style** probes (property tests over the TS mirror) to give the model concrete failing inputs.

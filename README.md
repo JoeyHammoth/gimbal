@@ -116,7 +116,7 @@ Honest status, December 2026.
 | Part | State |
 |---|---|
 | `packages/core` — linalg, Gram/κ, GS/Löwdin with locks, Control IR, `.steer.yaml`, packs, signatures, budget, response matrix, Run Records, conformance, GSP codec, verifier seam, bench planning | **built**, property-tested |
-| `packages/cli` — `init`, `axes`, `steer`, `matrix`, `solve`, `check`, `prompt`, `sweep`, `compare`, `interaction`, `serve`, `conformance`, `key`, `run`, `pack`, `bench` | **built**, exit codes `0`/`2`/`3`/`4` |
+| `packages/cli` — `init`, `axes`, `steer`, `matrix`, `solve`, `check`, `prompt`, `sweep`, `compare`, `interaction`, `serve`, `conformance`, `key`, `run` (with Bend and Dafny verifier adapters), `pack`, `bench` | **built**, exit codes `0`/`2`/`3`/`4` |
 | `packages/cockpit` — axes rail, Gram heat map, budget, text render, dial, verifier lane, A/B/n compare, targets, sweep, run drawer | **built**, headless-Chrome smoke test; demo pack only |
 | docs site on GitHub Pages | **built** from `docs/product/`: tutorial, CLI, Cockpit and the demo at `/app/` |
 | `python/gimbal_lab` — capture, diffmean/PCA, gauge, packs, σ, stability, blind scorer, Neuronpedia adapter, fluency harness | **scaffold**, tested against recorded fixtures; no reference model loaded |

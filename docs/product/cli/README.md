@@ -67,7 +67,7 @@ fails on a stale table and on any console example below whose output differs.
 | `check <file.steer.yaml>` | Validate a program without generating | `[--pack pack.json] [--mean-norm 1] [--max-budget-frac 1.5] [--json]` |
 | `prompt <file.steer.yaml>` | Render the program for a prompt backend | `[--pack pack.json]` |
 | `run show <record.json>` | Summarise a Run Record | `[--json]` |
-| `run verify <record.json>` | Check a record against its program and pack | `--steer <file.steer.yaml> --pack <pack.json> [--verifier "cmd"] [--timeout 10000] [--json]` |
+| `run verify <record.json>` | Check a record against its program and pack | `--steer <file.steer.yaml> --pack <pack.json> [--verifier "cmd"] [--bend <file.bend> [--verdict]] [--dafny <file.dfy>] [--timeout 10000] [--json]` |
 | `run diff <a.json> <b.json>` | Compare two Run Records and their metrics | `[--json]` |
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
@@ -657,6 +657,23 @@ verifier    command:pass  exit 0
 The example command is the reader's; nothing in the repository runs a model or
 ships a verifier for one. `--json` adds a `verifiers` list when a command was
 run.
+
+Two proof-checker adapters sit behind the same seam. `--bend <file.bend>` runs
+`bend <file.bend> --check-only`; add `--verdict` to recheck with the
+Lean-proved kernel, which needs Lean 4.34 on `PATH`. `--dafny <file.dfy>` runs
+`dafny verify <file.dfy>`. Each checker is spawned without a shell with its file
+as the argument, under the same `--timeout`: exit `0` is `pass`, another exit
+is `fail`, and a missing executable, missing file or timeout is `unknown`. The
+evidence names the mode (`--check-only`, `--verdict` or `verify`). The flags can
+be combined with each other and with `--verifier`; any `fail` makes the command
+exit `3`, while `unknown` is reported and is neither a pass nor a failure.
+
+```bash
+gimbal run verify examples/review-bot/run.synthetic.json \
+  --steer examples/review-bot/review-bot.steer.yaml \
+  --pack examples/review-bot/pack.json \
+  --bend laws/spike/phase0.bend --verdict --timeout 120000
+```
 
 ## Signing a pack
 

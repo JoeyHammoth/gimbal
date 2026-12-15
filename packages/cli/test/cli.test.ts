@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { EXIT, main } from "../src/index.js";
@@ -223,6 +224,93 @@ test("run verify runs a command verifier and maps its exit status", async () => 
       verifiers?: { verdict?: string }[];
     };
     assert.equal(parsed.verifiers?.[0]?.verdict, "unknown");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("run verify runs the Bend and Dafny adapters and maps an unavailable checker to unknown", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-checkers-"));
+  const repoRoot = path.resolve(examples, "..", "..");
+  const cliBin = path.join(repoRoot, "packages", "cli", "bin", "gimbal.mjs");
+  const originalPath = process.env.PATH ?? "";
+  // Run the CLI as a child process so PATH decides which checker is found and
+  // the test runner's own stdout is not part of the captured JSON.
+  const runCli = (argv: string[], pathValue: string) =>
+    spawnSync(process.execPath, [cliBin, ...argv], {
+      cwd: repoRoot,
+      env: { ...process.env, PATH: pathValue },
+      encoding: "utf8",
+    });
+  try {
+    const bendSource = path.join(dir, "law.bend");
+    const dafnySource = path.join(dir, "law.dfy");
+    writeFileSync(bendSource, "law x: {True == True : Bool}\n", "utf8");
+    writeFileSync(dafnySource, "method M() ensures true {}\n", "utf8");
+    const passBin = path.join(dir, "pass-bin");
+    const failBin = path.join(dir, "fail-bin");
+    const emptyBin = path.join(dir, "empty-bin");
+    for (const bin of [passBin, failBin, emptyBin]) mkdirSync(bin);
+    writeFileSync(
+      path.join(passBin, "bend"),
+      "#!/bin/sh\ncase \"$*\" in *--verdict*|*--check-only*) echo \"ALL PROOFS CHECK\"; exit 0;; esac\n" +
+        "echo bad mode >&2; exit 2\n",
+      "utf8",
+    );
+    writeFileSync(
+      path.join(passBin, "dafny"),
+      "#!/bin/sh\n[ \"$1\" = \"verify\" ] || { echo bad args >&2; exit 2; }\n" +
+        "echo \"Dafny program verifier finished with 1 verified, 0 errors\"\nexit 0\n",
+      "utf8",
+    );
+    writeFileSync(
+      path.join(failBin, "bend"),
+      "#!/bin/sh\necho \"law x failed\" >&2\nexit 1\n",
+      "utf8",
+    );
+    for (const file of [
+      path.join(passBin, "bend"),
+      path.join(passBin, "dafny"),
+      path.join(failBin, "bend"),
+    ]) {
+      chmodSync(file, 0o755);
+    }
+    const base = ["run", "verify", runFile, "--steer", steerFile, "--pack", pack];
+
+    const passed = runCli(
+      [...base, "--bend", bendSource, "--verdict", "--dafny", dafnySource, "--json"],
+      `${passBin}${path.delimiter}${originalPath}`,
+    );
+    assert.equal(passed.status, EXIT.ok, passed.stderr);
+    const parsed = JSON.parse(passed.stdout) as {
+      verifiers?: { id?: string; verdict?: string; evidence?: string[] }[];
+    };
+    assert.deepEqual(
+      parsed.verifiers?.map((entry) => [entry.id, entry.verdict]),
+      [
+        ["bend", "pass"],
+        ["dafny", "pass"],
+      ],
+    );
+    assert.ok(parsed.verifiers?.[0]?.evidence?.some((line) => line.includes("ALL PROOFS CHECK")));
+
+    const failed = runCli(
+      [...base, "--bend", bendSource],
+      `${failBin}${path.delimiter}${originalPath}`,
+    );
+    assert.equal(failed.status, EXIT.conformance);
+
+    // A checker that is not installed did not answer: unknown, not fail.
+    const unknown = runCli([...base, "--dafny", dafnySource, "--json"], emptyBin);
+    assert.equal(unknown.status, EXIT.ok, unknown.stderr);
+    const unknownParsed = JSON.parse(unknown.stdout) as { verifiers?: { verdict?: string }[] };
+    assert.equal(unknownParsed.verifiers?.[0]?.verdict, "unknown");
+
+    assert.equal(runCli([...base, "--verdict"], originalPath).status, EXIT.usage);
+    assert.equal(
+      runCli([...base, "--bend", path.join(dir, "missing.bend")], originalPath).status,
+      EXIT.usage,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

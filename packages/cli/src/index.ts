@@ -102,8 +102,8 @@ import {
   type OrthoMode,
   type Program,
   type Verifier,
-  type VerifierReport,
 } from "@gimbal/core";
+import { bendVerifier, commandVerifier, dafnyVerifier } from "./verifiers.js";
 
 export const EXIT = { ok: 0, usage: 2, conformance: 3, failure: 4 } as const;
 
@@ -225,7 +225,8 @@ COMMANDS
         [--json]
   run verify <record.json>        Check a record against its program and pack
         --steer <file.steer.yaml> --pack <pack.json>
-        [--verifier "cmd"] [--timeout 10000] [--json]
+        [--verifier "cmd"] [--bend <file.bend> [--verdict]] [--dafny <file.dfy>]
+        [--timeout 10000] [--json]
   run diff <a.json> <b.json>      Compare two Run Records and their metrics
         [--json]
   run replay <record.json>        Print the deterministic replay inputs
@@ -772,54 +773,6 @@ function firstLine(text: string): string {
   return text.split(/\r?\n/, 1)[0]?.trim() ?? "";
 }
 
-/** A verifier that runs a command, with the recorded output on stdin. */
-function commandVerifier(command: string, timeoutMs: number): Verifier {
-  return {
-    id: "command",
-    verify(context): Promise<VerifierReport> {
-      return new Promise((resolve) => {
-        let settled = false;
-        let stdout = "";
-        let stderr = "";
-        let timer: ReturnType<typeof setTimeout>;
-        const child = spawn(command, { shell: true, stdio: ["pipe", "pipe", "pipe"] });
-        const finish = (verdict: VerifierReport["verdict"], evidence: string[]): void => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          resolve({ id: "command", verdict, evidence });
-        };
-        timer = setTimeout(() => {
-          child.kill("SIGKILL");
-          finish("unknown", [`timed out after ${timeoutMs} ms`]);
-        }, timeoutMs);
-        child.stdout.on("data", (chunk) => {
-          stdout = (stdout + String(chunk)).slice(0, 65_536);
-        });
-        child.stderr.on("data", (chunk) => {
-          stderr = (stderr + String(chunk)).slice(0, 65_536);
-        });
-        child.on("error", (error) => finish("unknown", [`could not start: ${error.message}`]));
-        child.on("close", (code, signal) => {
-          if (signal !== null) {
-            finish("unknown", [`killed by ${signal}`]);
-          } else if (code === 0) {
-            finish("pass", ["exit 0", firstLine(stdout)].filter((line) => line.length > 0));
-          } else {
-            finish(
-              "fail",
-              [`exit ${code ?? "unknown"}`, firstLine(stderr) || firstLine(stdout)].filter(
-                (line) => line.length > 0,
-              ),
-            );
-          }
-        });
-        child.stdin.end(context.output ?? "");
-      });
-    },
-  };
-}
-
 async function readRunRecord(file: string): Promise<ReturnType<typeof parseRunRecordJson>> {
   const text = await readText(file);
   let parsed: unknown;
@@ -898,18 +851,39 @@ async function commandRunVerify(args: Args): Promise<number> {
   const pack = await readPack(packFile);
   const report = verifyRunRecord(record, program, pack);
 
-  // A test-runner adapter for the verifier seam: the command gets the recorded
-  // output on stdin, and its exit status becomes a verdict. A command that
-  // cannot be started or times out is `unknown`, not `fail`: the check did not
-  // run, so it has not decided anything.
+  // Test-runner and proof-checker adapters for the verifier seam. The command
+  // gets the recorded output on stdin; the Bend and Dafny adapters check the
+  // named file. A command or checker that cannot be started or times out is
+  // `unknown`, not `fail`: the check did not run, so it has not decided
+  // anything.
+  const timeoutMs = Math.max(1, numberFlag(args, "timeout", 10_000));
   const verifierCommand = flag(args, "verifier");
+  const bendFile = flag(args, "bend");
+  const dafnyFile = flag(args, "dafny");
+  if (has(args, "bend") && bendFile === undefined) {
+    throw new UsageError("run verify needs --bend <file.bend>");
+  }
+  if (has(args, "verdict") && bendFile === undefined) {
+    throw new UsageError("run verify needs --bend <file.bend> to use --verdict");
+  }
+  if (has(args, "dafny") && dafnyFile === undefined) {
+    throw new UsageError("run verify needs --dafny <file.dfy>");
+  }
+  for (const checkerFile of [bendFile, dafnyFile]) {
+    if (checkerFile !== undefined && !existsSync(checkerFile)) {
+      throw new UsageError(`cannot read "${checkerFile}"`);
+    }
+  }
+  const verifiers: Verifier[] = [];
+  if (verifierCommand !== undefined) verifiers.push(commandVerifier(verifierCommand, timeoutMs));
+  if (bendFile !== undefined) {
+    verifiers.push(bendVerifier(bendFile, { timeoutMs, verdict: has(args, "verdict") }));
+  }
+  if (dafnyFile !== undefined) verifiers.push(dafnyVerifier(dafnyFile, { timeoutMs }));
   const verifierReports =
-    verifierCommand === undefined
+    verifiers.length === 0
       ? []
-      : await runVerifiers(
-          [commandVerifier(verifierCommand, Math.max(1, numberFlag(args, "timeout", 10_000)))],
-          { program, pack, output: record.output },
-        );
+      : await runVerifiers(verifiers, { program, pack, output: record.output });
 
   if (has(args, "json")) {
     out(
