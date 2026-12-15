@@ -4,12 +4,13 @@ This directory is the **only** source for the published site
 (`scripts/build-site.mjs`):
 
 ```
-docs/product/cli/       Markdown for the `gimbal` command line
-docs/product/cockpit/   Markdown for the Cockpit instrument panel
+docs/product/cli/        Markdown for the `gimbal` command line
+docs/product/cockpit/    Markdown for the Cockpit instrument panel
+docs/product/tutorials/  Markdown for the guided tutorial
 ```
 
 Each section is optional. A section with no files is rendered on the landing
-page as “No developer documentation yet”. Both sections have a page today; the
+page as “No developer documentation yet”. Every section has a page today; the
 builder still tolerates an empty or missing one.
 
 The built Cockpit is published beside the docs at `/app/`, with the core build at

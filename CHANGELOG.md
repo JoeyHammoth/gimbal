@@ -10,6 +10,12 @@ an RFC and a migration note.
 
 ### Added
 
+- The docs site publishes a tutorials section with "Your first steering
+  vector": a fifteen-minute, no-GPU walk through the synthetic example pack,
+  orthogonalization collateral, the grammar, `.steer.yaml` check, prompt
+  rendering and the Cockpit demo. Its console transcript is replayed by the
+  docs check, and the site navigation and landing page link to it.
+
 - The README, wiki and Pages site were rebuilt around the `terminal` preset in
   one `site.config.mjs` manifest: a generated light/dark banner and 1280 × 640
   social preview, a three-step quick start, an on-this-page rail, a CSS-only

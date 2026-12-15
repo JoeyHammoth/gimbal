@@ -3,7 +3,7 @@
  * Headless-Chrome check of every published page.
  *
  * `smoke-cockpit.mjs` drives the Cockpit's behaviour under the Pages sub-path;
- * this check covers what a reader gets on all four pages: exactly one `h1`, no
+ * this check covers what a reader gets on all five pages: exactly one `h1`, no
  * horizontal overflow at 1280px, 1024px, 390px and 320px, no console errors,
  * and every internal link resolving. It doubles every font size at 1280px,
  * 1024px and 390px, and at 320px with a desktop viewport so the layout stays a
@@ -115,7 +115,7 @@ if (urlIndex !== -1 && remote === undefined) {
   console.error("site check: --url needs a base URL");
   process.exit(1);
 }
-const PAGES = ["/", "/cli/", "/cockpit/", "/app/"];
+const PAGES = ["/", "/tutorials/", "/cli/", "/cockpit/", "/app/"];
 const VIEWPORTS = [
   { width: 1280, height: 900 },
   { width: 1024, height: 768 },
@@ -3968,7 +3968,7 @@ try {
     await pass(`${route} keyboard`, () => keyboardReport(route));
     await pass(`${route} skip link`, () => skipReport(route));
   }
-  for (const route of ["/", "/cli/", "/cockpit/"]) {
+  for (const route of ["/", "/tutorials/", "/cli/", "/cockpit/"]) {
     for (const scheme of ["light", "dark"]) {
       await pass(`${route} ${scheme} contrast`, () => contrastReport(route, { scheme }));
     }
@@ -4016,7 +4016,7 @@ try {
   }
   // A visited colour is declared by the theme and readable from its rule; the
   // pages with prose links are the ones where it is painted.
-  for (const route of ["/cli/", "/cockpit/"]) {
+  for (const route of ["/tutorials/", "/cli/", "/cockpit/"]) {
     for (const scheme of ["light", "dark"]) {
       await pass(`${route} ${scheme} visited links`, () => visitedReport(route, { scheme }));
       await pass(`${route} ${scheme} visited links under prefers-contrast: more`, () =>
@@ -4059,9 +4059,9 @@ try {
     await pass(`${route} at 400% text in a 320px layout`, () =>
       zoomReport(route, { factor: 4 }));
   }
-  // Only these two pages carry docs tables; running the pass on a page without
+  // Only these three pages carry docs tables; running the pass on a page without
   // one would be a check that measures nothing.
-  for (const route of ["/cli/", "/cockpit/"]) {
+  for (const route of ["/tutorials/", "/cli/", "/cockpit/"]) {
     await pass(`${route} tables at 400% text in a 320px layout`, () => tableReachReport(route));
   }
   await pass("/app/ program block", panelWrapReport);

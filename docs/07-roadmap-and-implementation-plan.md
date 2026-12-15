@@ -106,8 +106,9 @@ run and no real pack exists.
   sha256 `7cbd8dce10d01fb4…`, with a manifest and a CI reproducibility check. The
   pack hash is still PIN-BEFORE-RUN and steward approval is pending, so the pilot
   has not started.
-- **1.7**'s token-lane prototype and **1.11** are not started; the axes rail
-  and Gram panel are built. **1.8**'s planner, coverage check and
+- **1.7**'s token-lane prototype is not started; **1.11** now has the first
+  tutorial page, "Your first steering vector", on the docs site, with concept
+  pages still open. The axes rail and Gram panel are built. **1.8**'s planner, coverage check and
   execution seam exist: `gimbal bench` builds the exact cell plan from a config,
   checks Run Record coverage, and `--execute` runs every sigma cell through a
   runner command, refusing a record that names another program, pack or cell.

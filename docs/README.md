@@ -1,9 +1,9 @@
 # Gimbal documents
 
 **Published or not:** the GitHub Pages site publishes developer documentation for
-the product only, from `docs/product/{cli,cockpit}/`, plus the Cockpit demo at
-`/app/`. The documents in this directory are for contributors and are **not**
-published to the site.
+the product only, from `docs/product/{tutorials,cli,cockpit}/`, plus the Cockpit
+demo at `/app/`. The documents in this directory are for contributors and are
+**not** published to the site.
 
 **Status of this set:** December 2026. The core, CLI, Cockpit and docs site are
 **built and tested**, and `python/gimbal_lab` is a tested scaffold that has never
