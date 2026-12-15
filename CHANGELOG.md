@@ -31,7 +31,7 @@ an RFC and a migration note.
   behaviours, covered count, coverage rate and uncovered `file:name` gaps. It
   is a static signature report: it exits 0 even with gaps (`ok` in JSON says
   whether any remain) and does not claim a law is strong enough. On
-  `laws/spike` it reports 30 laws covering all 34 behaviours.
+  `laws/spike` it reports 35 laws covering all 65 behaviours.
 
 - `gimbal spec freeze <dir>`, `gimbal spec check <dir> --lock <file>` and
   `gimbal spec strength <file> --mutants <json> --checker "cmd with {file}"`
@@ -76,16 +76,22 @@ an RFC and a migration note.
   mutants, all killed by Bend (4/4). The model uses pair-of-`Nat` quotient
   equality rather than canonical sign-magnitude.
 
-- `laws/spike/control-ir.bend` adds seven Bend 2 laws for a finite Control IR
-  normalizer model: same-site add merging and commutativity, ablation
-  suppressing add, zero-add drop, duplicate ablate/flip/clamp/rot dedupe, lock
-  filtering to order, and `normalize_program` idempotence over two keyed sites
-  and two-axis order/locks. `--check-only` and the Lean 4.34.0 `--verdict`
-  recheck print `ALL PROOFS CHECK`; `laws/spike/control-ir.mutants.json` has
-  four seeded mutants, all killed by Bend (4/4). Limits: positive successor
-  ticks (the signed lattice is phase2), Boolean order membership rather than
-  arbitrary lists, and no arbitrary key strings/scope/layer/schedule values or
-  canonical JSON/SHA-256 `programId`.
+- `laws/spike/control-ir.bend` adds twelve Bend 2 laws for a finite Control IR
+  model: seven normalizer laws (same-site add merging and commutativity,
+  ablation suppressing add, zero-add drop, duplicate ablate/flip/clamp/rot
+  dedupe, lock filtering to order, and `normalize_program` idempotence over two
+  keyed sites and two-axis order/locks), three arbitrary ordered lock-list laws
+  over the two-axis alphabet (first-occurrence dedupe membership, order-filter
+  membership and normalized-lock membership), and two canonical serialization
+  laws (the fixed-order token encoding of a normalized program shape decodes
+  back to the original, and a `programId` digest of those bytes decodes back to
+  the program). `--check-only` and the Lean 4.34.0 `--verdict` recheck print
+  `ALL PROOFS CHECK`; `laws/spike/control-ir.mutants.json` has eight seeded
+  mutants, all killed by Bend (8/8). Limits: positive successor ticks (the
+  signed lattice is phase2), a two-axis list alphabet, no arbitrary key
+  strings/scope/layer/schedule values, no JSON byte escaping and no SHA-256
+  compression/collision-resistance proof (hash collision resistance remains an
+  external assumption).
 
 - `gimbal run verify` accepts `--bend <file.bend>` (`bend --check-only` by
   default, `--verdict` with Lean 4.34 on `PATH`) and `--dafny <file.dfy>`

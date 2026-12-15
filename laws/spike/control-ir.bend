@@ -8,14 +8,29 @@
 #   * duplicate ablate/flip/clamp/rot terms are deduplicated;
 #   * locks are filtered to the order and order/lock normalization is idempotent.
 #
-# The model keeps the normalizer's shape but not its whole surface: two
+# The first model keeps the normalizer's shape but not its whole surface: two
 # representative sites stand for the arbitrary key map, coefficients are the
 # positive successor magnitudes (the full signed Z-lattice is phase2.bend),
-# axis strings/scopes/layers/schedules are represented by the two finite site
-# slots, and the order/lock model has two axes and Boolean membership rather
-# than arbitrary list order. The canonical JSON/SHA-256 programId is not in
-# this proof. Those limits are deliberate: a smaller model that Bend can prove
-# is stronger than a sketch that cannot be checked.
+# and axis strings/scopes/layers/schedules are represented by the two finite
+# site slots, with Boolean lock membership.
+#
+# The appended sections extend the finite model with:
+#   * arbitrary ordered lock lists over the two-axis alphabet: first-occurrence
+#     dedupe and an order-preserving filter whose membership is proved exactly
+#     (dedupe, filter and normalized-lock membership laws);
+#   * a canonical token serialization for a normalized program shape with fixed
+#     JSON field order and a decoder. Decoding the encoded program returns the
+#     original normalized program, so canonical bytes are injective on that
+#     model; a Digest of those bytes decodes back to the program, giving the
+#     programId determinism/injectivity witness.
+#
+# Limits, stated rather than hidden: arbitrary AxisId strings, scopes, layers,
+# schedules, the full signed coefficient surface in the normalizer, JSON
+# escaping/byte-level formatting and SHA-256 compression/collision resistance
+# are not modelled here. Digest wraps the canonical token list; collision
+# resistance of the real hash remains an external cryptographic assumption.
+# Those limits are deliberate: a smaller model that Bend can prove is stronger
+# than a sketch that cannot be checked.
 #
 # Check with:  bend laws/spike/control-ir.bend --check-only
 # Verdict:     bend laws/spike/control-ir.bend --verdict
@@ -445,3 +460,750 @@ def control_ir_locks_filtered_by_order(l, o):
   match l o:
     case AxisFlags{la, lb} AxisFlags{oa, ob}:
       {==}
+
+# ===========================================================================
+# Ordered lock lists (arbitrary list length, two-axis alphabet)
+# ===========================================================================
+
+type LockAxis is Data:
+  A{}
+  B{}
+
+def lock_axis_eq(a: LockAxis, b: LockAxis) -> Bool:
+  match a b:
+    case A{} A{}:
+      True{}
+    case A{} B{}:
+      False{}
+    case B{} A{}:
+      False{}
+    case B{} B{}:
+      True{}
+
+def bool_or_commutes(a: Bool, b: Bool) -> {Bool.or(a, b) == Bool.or(b, a) : Bool}:
+  match a b:
+    case False{} False{}:
+      {==}
+    case False{} True{}:
+      {==}
+    case True{} False{}:
+      {==}
+    case True{} True{}:
+      {==}
+
+def bool_or_associates(a: Bool, b: Bool, c: Bool)
+  -> {Bool.or(Bool.or(a, b), c) == Bool.or(a, Bool.or(b, c)) : Bool}:
+  match a b c:
+    case False{} False{} False{}: {==}
+    case False{} False{} True{}: {==}
+    case False{} True{} False{}: {==}
+    case False{} True{} True{}: {==}
+    case True{} False{} False{}: {==}
+    case True{} False{} True{}: {==}
+    case True{} True{} False{}: {==}
+    case True{} True{} True{}: {==}
+
+def lock_contains(+x: LockAxis, xs: +List<LockAxis>) -> Bool:
+  match xs:
+    case Nil{}:
+      False{}
+    case Con{+h, +t}:
+      Bool.or(lock_axis_eq(x, h), lock_contains(x, t))
+
+def lock_insert_new(h: LockAxis, rest: +List<LockAxis>, keep: Bool) -> +List<LockAxis>:
+  match keep:
+    case True{}:
+      rest
+    case False{}:
+      Con{h, rest}
+
+def dedupe_locks_seen(xs: +List<LockAxis>, +seen: +List<LockAxis>) -> +List<LockAxis>:
+  match xs:
+    case Nil{}:
+      Nil{}
+    case Con{+h, +t}:
+      +next_seen : +List<LockAxis> = Con{h, seen}
+      +rest = dedupe_locks_seen(t, next_seen)
+      lock_insert_new(h, rest, lock_contains(h, seen))
+
+def dedupe_locks(xs: +List<LockAxis>) -> +List<LockAxis>:
+  dedupe_locks_seen(xs, Nil{})
+
+def bool_and_true_r(a: Bool) -> {Bool.and(a, True{}) == a : Bool}:
+  match a:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def bool_or_false_r(a: Bool) -> {Bool.or(a, False{}) == a : Bool}:
+  match a:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def bool_dedupe_step_false(keep: Bool, s: Bool, t: Bool)
+  -> {Bool.or(Bool.and(t, Bool.not(Bool.or(False{}, s))),
+        Bool.and(Bool.not(keep), False{}))
+      == Bool.and(Bool.or(False{}, t), Bool.not(s)) : Bool}:
+  match keep s t:
+    case False{} False{} False{}: {==}
+    case False{} False{} True{}: {==}
+    case False{} True{} False{}: {==}
+    case False{} True{} True{}: {==}
+    case True{} False{} False{}: {==}
+    case True{} False{} True{}: {==}
+    case True{} True{} False{}: {==}
+    case True{} True{} True{}: {==}
+
+def bool_dedupe_step_true(s: Bool, t: Bool)
+  -> {Bool.or(Bool.and(t, Bool.not(Bool.or(True{}, s))),
+        Bool.and(Bool.not(s), True{}))
+      == Bool.and(Bool.or(True{}, t), Bool.not(s)) : Bool}:
+  match s t:
+    case False{} False{}: {==}
+    case False{} True{}: {==}
+    case True{} False{}: {==}
+    case True{} True{}: {==}
+
+def lock_insert_new_contains(+x: LockAxis, +h: LockAxis, rest: +List<LockAxis>, +keep: Bool)
+  -> {lock_contains(x, lock_insert_new(h, rest, keep))
+      == Bool.or(lock_contains(x, rest),
+        Bool.and(Bool.not(keep), lock_axis_eq(x, h))) : Bool}:
+  match keep:
+    case True{}:
+      +rr = rest
+      +eh = lock_axis_eq(x, h)
+      Equal.trans(Bool,
+        lock_contains(x, lock_insert_new(h, rr, True{})),
+        lock_contains(x, rr),
+        Bool.or(lock_contains(x, rr), Bool.and(False{}, eh)),
+        {==},
+        Equal.sym(Bool,
+          Bool.or(lock_contains(x, rr), Bool.and(False{}, eh)),
+          lock_contains(x, rr),
+          bool_or_false_r(lock_contains(x, rr))))
+    case False{}:
+      +rr = rest
+      +eh = lock_axis_eq(x, h)
+      Equal.trans(Bool,
+        lock_contains(x, lock_insert_new(h, rr, False{})),
+        Bool.or(eh, lock_contains(x, rr)),
+        Bool.or(lock_contains(x, rr), Bool.and(True{}, eh)),
+        {==},
+        Equal.trans(Bool,
+          Bool.or(eh, lock_contains(x, rr)),
+          Bool.or(lock_contains(x, rr), eh),
+          Bool.or(lock_contains(x, rr), Bool.and(True{}, eh)),
+          bool_or_commutes(eh, lock_contains(x, rr)),
+          {==}))
+
+def dedupe_locks_step_identity(+x: LockAxis, +h: LockAxis, +seen: +List<LockAxis>, +tt: +List<LockAxis>)
+  -> {Bool.or(
+        Bool.and(lock_contains(x, tt), Bool.not(Bool.or(lock_axis_eq(x, h), lock_contains(x, seen)))),
+        Bool.and(Bool.not(lock_contains(h, seen)), lock_axis_eq(x, h)))
+      == Bool.and(Bool.or(lock_axis_eq(x, h), lock_contains(x, tt)),
+        Bool.not(lock_contains(x, seen))) : Bool}:
+  match x h:
+    case A{} A{}:
+      bool_dedupe_step_true(lock_contains(A{}, seen), lock_contains(A{}, tt))
+    case A{} B{}:
+      bool_dedupe_step_false(
+        lock_contains(B{}, seen), lock_contains(A{}, seen), lock_contains(A{}, tt))
+    case B{} A{}:
+      bool_dedupe_step_false(
+        lock_contains(A{}, seen), lock_contains(B{}, seen), lock_contains(B{}, tt))
+    case B{} B{}:
+      bool_dedupe_step_true(lock_contains(B{}, seen), lock_contains(B{}, tt))
+
+def dedupe_locks_seen_membership(xs: +List<LockAxis>, seen: +List<LockAxis>, x: LockAxis)
+  -> {lock_contains(x, dedupe_locks_seen(xs, seen))
+      == Bool.and(lock_contains(x, xs), Bool.not(lock_contains(x, seen))) : Bool}:
+  match xs:
+    case Nil{}:
+      {==}
+    case Con{+h, +t}:
+      +xx = x
+      +ss = seen
+      +hh = h
+      +tt = t
+      +next_seen : +List<LockAxis> = Con{hh, ss}
+      +rest = dedupe_locks_seen(tt, next_seen)
+      +rec = dedupe_locks_seen_membership(tt, next_seen, xx)
+      +ins = lock_insert_new_contains(xx, hh, rest, lock_contains(hh, ss))
+      +step = dedupe_locks_step_identity(xx, hh, ss, tt)
+      +tail_before : Bool = lock_contains(xx, dedupe_locks_seen(tt, next_seen))
+      +tail_after : Bool = Bool.and(lock_contains(xx, tt), Bool.not(lock_contains(xx, next_seen)))
+      +rhs_before : Bool = Bool.or(tail_before,
+        Bool.and(Bool.not(lock_contains(hh, ss)), lock_axis_eq(xx, hh)))
+      +rhs_after : Bool = Bool.or(tail_after,
+        Bool.and(Bool.not(lock_contains(hh, ss)), lock_axis_eq(xx, hh)))
+      +goal : Bool = Bool.and(
+        Bool.or(lock_axis_eq(xx, hh), lock_contains(xx, tt)),
+        Bool.not(lock_contains(xx, ss)))
+      e_tail = Equal.cong(Bool, Bool,
+        u => Bool.or(u, Bool.and(Bool.not(lock_contains(hh, ss)), lock_axis_eq(xx, hh))),
+        tail_before, tail_after, rec)
+      e_ins = Equal.trans(Bool,
+        lock_contains(xx, lock_insert_new(hh, rest, lock_contains(hh, ss))),
+        rhs_before, rhs_after, ins, e_tail)
+      Equal.trans(Bool,
+        lock_contains(xx, lock_insert_new(hh, rest, lock_contains(hh, ss))),
+        rhs_after, goal, e_ins, step)
+
+def dedupe_locks_membership(xs: +List<LockAxis>, x: LockAxis)
+  -> {lock_contains(x, dedupe_locks(xs)) == lock_contains(x, xs) : Bool}:
+  +xx = x
+  +xxs = xs
+  +rec = dedupe_locks_seen_membership(xxs, Nil{}, xx)
+  +n = lock_contains(xx, Nil{})
+  +c = lock_contains(xx, xxs)
+  +e_n = Equal.trans(Bool,
+    Bool.and(c, Bool.not(n)),
+    Bool.and(c, True{}),
+    c,
+    Equal.cong(Bool, Bool, u => Bool.and(c, Bool.not(u)), n, False{}, {==}),
+    bool_and_true_r(c))
+  Equal.trans(Bool,
+    lock_contains(xx, dedupe_locks_seen(xxs, Nil{})),
+    Bool.and(c, Bool.not(n)),
+    c,
+    rec, e_n)
+
+def lock_filter_put(h: LockAxis, rest: +List<LockAxis>, keep: Bool) -> +List<LockAxis>:
+  match keep:
+    case True{}:
+      Con{h, rest}
+    case False{}:
+      rest
+
+def filter_locks_list(xs: +List<LockAxis>, +order: +List<LockAxis>) -> +List<LockAxis>:
+  match xs:
+    case Nil{}:
+      Nil{}
+    case Con{+h, +t}:
+      lock_filter_put(h, filter_locks_list(t, order), lock_contains(h, order))
+
+def bool_filter_step_false(keep: Bool, s: Bool, t: Bool)
+  -> {Bool.or(Bool.and(t, s), Bool.and(keep, False{}))
+      == Bool.and(Bool.or(False{}, t), s) : Bool}:
+  match keep s t:
+    case False{} False{} False{}: {==}
+    case False{} False{} True{}: {==}
+    case False{} True{} False{}: {==}
+    case False{} True{} True{}: {==}
+    case True{} False{} False{}: {==}
+    case True{} False{} True{}: {==}
+    case True{} True{} False{}: {==}
+    case True{} True{} True{}: {==}
+
+def bool_filter_step_true(keep: Bool, t: Bool)
+  -> {Bool.or(Bool.and(t, keep), Bool.and(keep, True{}))
+      == Bool.and(Bool.or(True{}, t), keep) : Bool}:
+  match keep t:
+    case False{} False{}: {==}
+    case False{} True{}: {==}
+    case True{} False{}: {==}
+    case True{} True{}: {==}
+
+def lock_filter_put_contains(+x: LockAxis, +h: LockAxis, rest: +List<LockAxis>, +keep: Bool)
+  -> {lock_contains(x, lock_filter_put(h, rest, keep))
+      == Bool.or(lock_contains(x, rest),
+        Bool.and(keep, lock_axis_eq(x, h))) : Bool}:
+  match keep:
+    case True{}:
+      +rr = rest
+      +eh = lock_axis_eq(x, h)
+      Equal.trans(Bool,
+        lock_contains(x, lock_filter_put(h, rr, True{})),
+        Bool.or(eh, lock_contains(x, rr)),
+        Bool.or(lock_contains(x, rr), Bool.and(True{}, eh)),
+        {==},
+        Equal.trans(Bool,
+          Bool.or(eh, lock_contains(x, rr)),
+          Bool.or(lock_contains(x, rr), eh),
+          Bool.or(lock_contains(x, rr), Bool.and(True{}, eh)),
+          bool_or_commutes(eh, lock_contains(x, rr)),
+          {==}))
+    case False{}:
+      +rr = rest
+      Equal.trans(Bool,
+        lock_contains(x, lock_filter_put(h, rr, False{})),
+        lock_contains(x, rr),
+        Bool.or(lock_contains(x, rr), Bool.and(False{}, lock_axis_eq(x, h))),
+        {==},
+        Equal.sym(Bool,
+          Bool.or(lock_contains(x, rr), Bool.and(False{}, lock_axis_eq(x, h))),
+          lock_contains(x, rr),
+          bool_or_false_r(lock_contains(x, rr))))
+
+def lock_filter_step_identity(+x: LockAxis, +h: LockAxis, +order: +List<LockAxis>, +tt: +List<LockAxis>)
+  -> {Bool.or(
+        Bool.and(lock_contains(x, tt), lock_contains(x, order)),
+        Bool.and(lock_contains(h, order), lock_axis_eq(x, h)))
+      == Bool.and(Bool.or(lock_axis_eq(x, h), lock_contains(x, tt)),
+        lock_contains(x, order)) : Bool}:
+  match x h:
+    case A{} A{}:
+      bool_filter_step_true(lock_contains(A{}, order), lock_contains(A{}, tt))
+    case A{} B{}:
+      bool_filter_step_false(
+        lock_contains(B{}, order), lock_contains(A{}, order), lock_contains(A{}, tt))
+    case B{} A{}:
+      bool_filter_step_false(
+        lock_contains(A{}, order), lock_contains(B{}, order), lock_contains(B{}, tt))
+    case B{} B{}:
+      bool_filter_step_true(lock_contains(B{}, order), lock_contains(B{}, tt))
+
+def filter_locks_list_membership(xs: +List<LockAxis>, +order: +List<LockAxis>, x: LockAxis)
+  -> {lock_contains(x, filter_locks_list(xs, order))
+      == Bool.and(lock_contains(x, xs), lock_contains(x, order)) : Bool}:
+  match xs:
+    case Nil{}:
+      {==}
+    case Con{+h, +t}:
+      +xx = x
+      +oo = order
+      +hh = h
+      +tt = t
+      +rest = filter_locks_list(tt, oo)
+      +rec = filter_locks_list_membership(tt, oo, xx)
+      +put = lock_filter_put_contains(xx, hh, rest, lock_contains(hh, oo))
+      +step = lock_filter_step_identity(xx, hh, oo, tt)
+      +tail_before : Bool = lock_contains(xx, rest)
+      +tail_after : Bool = Bool.and(lock_contains(xx, tt), lock_contains(xx, oo))
+      +rhs_before : Bool = Bool.or(tail_before,
+        Bool.and(lock_contains(hh, oo), lock_axis_eq(xx, hh)))
+      +rhs_after : Bool = Bool.or(tail_after,
+        Bool.and(lock_contains(hh, oo), lock_axis_eq(xx, hh)))
+      +goal : Bool = Bool.and(
+        Bool.or(lock_axis_eq(xx, hh), lock_contains(xx, tt)),
+        lock_contains(xx, oo))
+      e_tail = Equal.cong(Bool, Bool,
+        u => Bool.or(u, Bool.and(lock_contains(hh, oo), lock_axis_eq(xx, hh))),
+        tail_before, tail_after, rec)
+      e_put = Equal.trans(Bool,
+        lock_contains(xx, lock_filter_put(hh, rest, lock_contains(hh, oo))),
+        rhs_before, rhs_after, put, e_tail)
+      Equal.trans(Bool,
+        lock_contains(xx, lock_filter_put(hh, rest, lock_contains(hh, oo))),
+        rhs_after, goal, e_put, step)
+
+def normalize_locks(locks: +List<LockAxis>, +order: +List<LockAxis>) -> +List<LockAxis>:
+  filter_locks_list(dedupe_locks(locks), order)
+
+def normalize_locks_membership(locks: +List<LockAxis>, order: +List<LockAxis>, x: LockAxis)
+  -> {lock_contains(x, normalize_locks(locks, order))
+      == Bool.and(lock_contains(x, locks), lock_contains(x, order)) : Bool}:
+  +xx = x
+  +ll = locks
+  +oo = order
+  +dl = dedupe_locks(ll)
+  +f = filter_locks_list_membership(dl, oo, xx)
+  +d = dedupe_locks_membership(ll, xx)
+  +ord = lock_contains(xx, oo)
+  +before = lock_contains(xx, dl)
+  +after = lock_contains(xx, ll)
+  +e = Equal.cong(Bool, Bool, u => Bool.and(u, ord), before, after, d)
+  Equal.trans(Bool,
+    lock_contains(xx, filter_locks_list(dl, oo)),
+    Bool.and(before, ord),
+    Bool.and(after, ord),
+    f, e)
+
+# ===========================================================================
+# Canonical token serialization and content address
+# ===========================================================================
+
+def axis_tok(a: LockAxis) -> Tok:
+  match a:
+    case A{}:
+      TA{}
+    case B{}:
+      TB{}
+
+def bool_tok(b: Bool) -> Tok:
+  match b:
+    case False{}:
+      TFalse{}
+    case True{}:
+      TTrue{}
+
+type Tok is Data:
+  TPack{}
+  TMetric{}
+  TOrder{}
+  TLocks{}
+  TTerm{}
+  TEnd{}
+  TAdd{}
+  TAblate{}
+  TA{}
+  TB{}
+  TTrue{}
+  TFalse{}
+
+def enc_list(xs: +List<LockAxis>, tail: +List<Tok>) -> +List<Tok>:
+  match xs:
+    case Nil{}:
+      Con{TEnd{}, tail}
+    case Con{+h, +t}:
+      Con{axis_tok(h), enc_list(t, tail)}
+
+type OpTag is Data:
+  Add{axis: LockAxis, coeff: Bool}
+  Ablate{axis: LockAxis}
+
+def enc_op(op: OpTag, tail: +List<Tok>) -> +List<Tok>:
+  match op:
+    case Add{a, b}:
+      Con{TAdd{}, Con{axis_tok(a), Con{bool_tok(b), tail}}}
+    case Ablate{a}:
+      Con{TAblate{}, Con{axis_tok(a), tail}}
+
+type NormProg is Data:
+  NormProg{pack: Bool, metric: Bool, order: +List<LockAxis>, locks: +List<LockAxis>, op: OpTag}
+
+def enc_prog(p: NormProg) -> +List<Tok>:
+  match p:
+    case NormProg{+pack, +metric, +order, +locks, +op}:
+      Con{TPack{}, Con{bool_tok(pack), Con{TMetric{}, Con{bool_tok(metric),
+        Con{TOrder{}, enc_list(order, Con{TLocks{}, enc_list(locks,
+          Con{TTerm{}, enc_op(op, Nil{})})})}}}}}
+
+type AxisRes is Data:
+  AxisOk{a: LockAxis}
+  AxisErr{}
+
+def dec_axis_tok(tok: Tok) -> AxisRes:
+  match tok:
+    case TA{}:
+      AxisOk{A{}}
+    case TB{}:
+      AxisOk{B{}}
+    case _:
+      AxisErr{}
+
+type BoolRes is Data:
+  BoolOk{b: Bool}
+  BoolErr{}
+
+def dec_bool_tok(tok: Tok) -> BoolRes:
+  match tok:
+    case TTrue{}:
+      BoolOk{True{}}
+    case TFalse{}:
+      BoolOk{False{}}
+    case _:
+      BoolErr{}
+
+type DListRes is Data:
+  DLOk{axes: +List<LockAxis>, rest: +List<Tok>}
+  DLErr{}
+
+def prepend_axis(a: LockAxis, res: DListRes) -> DListRes:
+  match res:
+    case DLErr{}:
+      DLErr{}
+    case DLOk{axes, rest}:
+      DLOk{Con{a, axes}, rest}
+
+def dec_list(ts: +List<Tok>) -> DListRes:
+  match ts:
+    case Nil{}:
+      DLErr{}
+    case Con{TEnd{}, +rest}:
+      DLOk{Nil{}, rest}
+    case Con{TA{}, +rest}:
+      prepend_axis(A{}, dec_list(rest))
+    case Con{TB{}, +rest}:
+      prepend_axis(B{}, dec_list(rest))
+    case Con{_, +rest}:
+      DLErr{}
+
+type DProgRes is Data:
+  DProgOk{prog: NormProg}
+  DProgErr{}
+
+def dec_axis_tok_enc(+a: LockAxis)
+  -> {dec_axis_tok(axis_tok(a)) == AxisOk{a} : AxisRes}:
+  match a:
+    case A{}:
+      {==}
+    case B{}:
+      {==}
+
+def dec_bool_tok_enc(+b: Bool)
+  -> {dec_bool_tok(bool_tok(b)) == BoolOk{b} : BoolRes}:
+  match b:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def dec_axis_cons_roundtrip(+h: LockAxis, rest: +List<Tok>)
+  -> {dec_list(Con{axis_tok(h), rest})
+      == prepend_axis(h, dec_list(rest)) : DListRes}:
+  match h:
+    case A{}:
+      {==}
+    case B{}:
+      {==}
+
+def dec_list_enc(xs: +List<LockAxis>, tail: +List<Tok>)
+  -> {dec_list(enc_list(xs, tail)) == DLOk{xs, tail} : DListRes}:
+  match xs:
+    case Nil{}:
+      {==}
+    case Con{+h, +t}:
+      +hh = h
+      +tt = t
+      +tl = tail
+      +rec = dec_list_enc(tt, tl)
+      +step = dec_axis_cons_roundtrip(hh, enc_list(tt, tl))
+      c = Equal.cong(DListRes, DListRes,
+        u => prepend_axis(hh, u),
+        dec_list(enc_list(tt, tl)),
+        DLOk{tt, tl},
+        rec)
+      Equal.trans(DListRes,
+        dec_list(Con{axis_tok(hh), enc_list(tt, tl)}),
+        prepend_axis(hh, dec_list(enc_list(tt, tl))),
+        DLOk{Con{hh, tt}, tl},
+        step,
+        Equal.trans(DListRes,
+          prepend_axis(hh, dec_list(enc_list(tt, tl))),
+          prepend_axis(hh, DLOk{tt, tl}),
+          DLOk{Con{hh, tt}, tl},
+          c, {==}))
+
+def finish_add_res(ares: AxisRes, bres: BoolRes, order: +List<LockAxis>, locks: +List<LockAxis>, pack: Bool, metric: Bool) -> DProgRes:
+  match ares bres:
+    case AxisOk{a} BoolOk{b}:
+      DProgOk{NormProg{pack, metric, order, locks, Add{a, b}}}
+    case _ _:
+      DProgErr{}
+
+def finish_ablate_res(ares: AxisRes, order: +List<LockAxis>, locks: +List<LockAxis>, pack: Bool, metric: Bool) -> DProgRes:
+  match ares:
+    case AxisOk{a}:
+      DProgOk{NormProg{pack, metric, order, locks, Ablate{a}}}
+    case AxisErr{}:
+      DProgErr{}
+
+def dec_op_tok(tok: Tok, rest: +List<Tok>, order: +List<LockAxis>, locks: +List<LockAxis>, pack: Bool, metric: Bool) -> DProgRes:
+  match tok rest:
+    case TAdd{} Con{at, Con{bt, Nil{}}}:
+      finish_add_res(dec_axis_tok(at), dec_bool_tok(bt), order, locks, pack, metric)
+    case TAblate{} Con{at, Nil{}}:
+      finish_ablate_res(dec_axis_tok(at), order, locks, pack, metric)
+    case _ _:
+      DProgErr{}
+
+def dec_op_stream(ts: +List<Tok>, order: +List<LockAxis>, locks: +List<LockAxis>, pack: Bool, metric: Bool) -> DProgRes:
+  match ts:
+    case Con{tok, +rest}:
+      dec_op_tok(tok, rest, order, locks, pack, metric)
+    case Nil{}:
+      DProgErr{}
+
+def dec_term_tail(rest: +List<Tok>, order: +List<LockAxis>, locks: +List<LockAxis>, pack: Bool, metric: Bool) -> DProgRes:
+  match rest:
+    case Con{TTerm{}, +after_term}:
+      dec_op_stream(after_term, order, locks, pack, metric)
+    case _:
+      DProgErr{}
+
+def after_locks_dec(res: DListRes, order: +List<LockAxis>, pack: Bool, metric: Bool) -> DProgRes:
+  match res:
+    case DLOk{locks, rest}:
+      dec_term_tail(rest, order, locks, pack, metric)
+    case DLErr{}:
+      DProgErr{}
+
+def after_order_tail(rest: +List<Tok>, order: +List<LockAxis>, pack: Bool, metric: Bool) -> DProgRes:
+  match rest:
+    case Con{TLocks{}, +after_locks}:
+      after_locks_dec(dec_list(after_locks), order, pack, metric)
+    case _:
+      DProgErr{}
+
+def after_order_dec(res: DListRes, pack: Bool, metric: Bool) -> DProgRes:
+  match res:
+    case DLOk{order, rest}:
+      after_order_tail(rest, order, pack, metric)
+    case DLErr{}:
+      DProgErr{}
+
+def after_metric(mres: BoolRes, pack: Bool, after_order: +List<Tok>) -> DProgRes:
+  match mres:
+    case BoolOk{metric}:
+      after_order_dec(dec_list(after_order), pack, metric)
+    case BoolErr{}:
+      DProgErr{}
+
+def after_pack(bres: BoolRes, metric_tok: Tok, after_order: +List<Tok>) -> DProgRes:
+  match bres:
+    case BoolOk{pack}:
+      after_metric(dec_bool_tok(metric_tok), pack, after_order)
+    case BoolErr{}:
+      DProgErr{}
+
+def dec_prog(ts: +List<Tok>) -> DProgRes:
+  match ts:
+    case Con{TPack{}, Con{pack_tok, Con{TMetric{}, Con{metric_tok, Con{TOrder{}, +after_order}}}}}:
+      after_pack(dec_bool_tok(pack_tok), metric_tok, after_order)
+    case _:
+      DProgErr{}
+
+def dec_op_stream_enc(+op: OpTag, +order: +List<LockAxis>, +locks: +List<LockAxis>, +pack: Bool, +metric: Bool)
+  -> {dec_op_stream(enc_op(op, Nil{}), order, locks, pack, metric)
+      == DProgOk{NormProg{pack, metric, order, locks, op}} : DProgRes}:
+  match op:
+    case Add{a, b}:
+      +aa = a
+      +bb = b
+      +oo = order
+      +ll = locks
+      +pk = pack
+      +mt = metric
+      +ar = dec_axis_tok_enc(aa)
+      +br = dec_bool_tok_enc(bb)
+      +lbs : DProgRes = finish_add_res(
+        dec_axis_tok(axis_tok(aa)), dec_bool_tok(bool_tok(bb)), oo, ll, pk, mt)
+      +mid : DProgRes = finish_add_res(AxisOk{aa}, dec_bool_tok(bool_tok(bb)), oo, ll, pk, mt)
+      +goal : DProgRes = DProgOk{NormProg{pk, mt, oo, ll, Add{aa, bb}}}
+      c1 = Equal.cong(AxisRes, DProgRes,
+        x => finish_add_res(x, dec_bool_tok(bool_tok(bb)), oo, ll, pk, mt),
+        dec_axis_tok(axis_tok(aa)), AxisOk{aa}, ar)
+      c2 = Equal.cong(BoolRes, DProgRes,
+        y => finish_add_res(AxisOk{aa}, y, oo, ll, pk, mt),
+        dec_bool_tok(bool_tok(bb)), BoolOk{bb}, br)
+      Equal.trans(DProgRes, lbs, mid, goal, c1,
+        Equal.trans(DProgRes, mid,
+          finish_add_res(AxisOk{aa}, BoolOk{bb}, oo, ll, pk, mt),
+          goal, c2, {==}))
+    case Ablate{a}:
+      +aa = a
+      +oo = order
+      +ll = locks
+      +pk = pack
+      +mt = metric
+      +ar = dec_axis_tok_enc(aa)
+      +lbs : DProgRes = finish_ablate_res(
+        dec_axis_tok(axis_tok(aa)), oo, ll, pk, mt)
+      +goal : DProgRes = DProgOk{NormProg{pk, mt, oo, ll, Ablate{aa}}}
+      c1 = Equal.cong(AxisRes, DProgRes,
+        x => finish_ablate_res(x, oo, ll, pk, mt),
+        dec_axis_tok(axis_tok(aa)), AxisOk{aa}, ar)
+      Equal.trans(DProgRes, lbs,
+        finish_ablate_res(AxisOk{aa}, oo, ll, pk, mt), goal, c1, {==})
+
+def dec_prog_enc(p: NormProg)
+  -> {dec_prog(enc_prog(p)) == DProgOk{p} : DProgRes}:
+  match p:
+    case NormProg{+pack, +metric, +order, +locks, +op}:
+      +pk = pack
+      +mt = metric
+      +or0 = order
+      +lk = locks
+      +opv = op
+      +tail_op : +List<Tok> = Con{TTerm{}, enc_op(opv, Nil{})}
+      +after_locks : +List<Tok> = enc_list(lk, tail_op)
+      +after_all : +List<Tok> = Con{TLocks{}, after_locks}
+      +after_order : +List<Tok> = enc_list(or0, after_all)
+      +enc_ts : +List<Tok> = Con{TPack{}, Con{bool_tok(pk), Con{TMetric{}, Con{bool_tok(mt), Con{TOrder{}, after_order}}}}}
+      +lhs : DProgRes = dec_prog(enc_ts)
+      +s0 : DProgRes = after_pack(dec_bool_tok(bool_tok(pk)), bool_tok(mt), after_order)
+      +s1 : DProgRes = after_pack(BoolOk{pk}, bool_tok(mt), after_order)
+      +s2 : DProgRes = after_metric(BoolOk{mt}, pk, after_order)
+      +s3 : DProgRes = after_order_dec(DLOk{or0, after_all}, pk, mt)
+      +s4 : DProgRes = after_locks_dec(DLOk{lk, tail_op}, or0, pk, mt)
+      +s5 : DProgRes = dec_op_stream(enc_op(opv, Nil{}), or0, lk, pk, mt)
+      +goal : DProgRes = DProgOk{p}
+      +d_bool_pk = dec_bool_tok_enc(pk)
+      +d_bool_mt = dec_bool_tok_enc(mt)
+      +d_list_or = dec_list_enc(or0, after_all)
+      +d_list_lk = dec_list_enc(lk, tail_op)
+      +d_op = dec_op_stream_enc(opv, or0, lk, pk, mt)
+      c0 = Equal.cong(BoolRes, DProgRes,
+        x => after_pack(x, bool_tok(mt), after_order),
+        dec_bool_tok(bool_tok(pk)), BoolOk{pk}, d_bool_pk)
+      c1 = Equal.cong(BoolRes, DProgRes,
+        u => after_metric(u, pk, after_order),
+        dec_bool_tok(bool_tok(mt)), BoolOk{mt}, d_bool_mt)
+      c2 = Equal.cong(DListRes, DProgRes,
+        u => after_order_dec(u, pk, mt),
+        dec_list(after_order), DLOk{or0, after_all}, d_list_or)
+      c3 = Equal.cong(DListRes, DProgRes,
+        u => after_locks_dec(u, or0, pk, mt),
+        dec_list(after_locks), DLOk{lk, tail_op}, d_list_lk)
+      a01 = Equal.trans(DProgRes, lhs, s0, s1, {==}, c0)
+      a02 = Equal.trans(DProgRes, lhs, s1, s2, a01, c1)
+      a03 = Equal.trans(DProgRes, lhs, s2, s3, a02, c2)
+      a04 = Equal.trans(DProgRes, lhs, s3, s4, a03, c3)
+      a05 = Equal.trans(DProgRes, lhs, s4, s5, a04, {==})
+      +decoded : DProgRes = DProgOk{NormProg{pk, mt, or0, lk, opv}}
+      a06 = Equal.trans(DProgRes, lhs, s5, decoded, a05, d_op)
+      Equal.trans(DProgRes, lhs, decoded, goal, a06, {==})
+
+type Digest is Data:
+  Digest{bytes: +List<Tok>}
+
+def canonical_json(p: NormProg) -> +List<Tok>:
+  enc_prog(p)
+
+def program_id(p: NormProg) -> Digest:
+  Digest{canonical_json(p)}
+
+def decode_program_id(d: Digest) -> DProgRes:
+  match d:
+    case Digest{bytes}:
+      dec_prog(bytes)
+
+# ---------------------------------------------------------------------------
+# Ordered lock-list laws and canonical serialization / programId model.
+# ---------------------------------------------------------------------------
+
+law control_ir_ordered_locks_dedupe_membership:
+  for locks: +List<LockAxis>
+  for x: LockAxis
+  {lock_contains(x, dedupe_locks(locks)) == lock_contains(x, locks) : Bool}
+
+def control_ir_ordered_locks_dedupe_membership(locks, x):
+  dedupe_locks_membership(locks, x)
+
+law control_ir_ordered_locks_filter_membership:
+  for locks: +List<LockAxis>
+  for order: +List<LockAxis>
+  for x: LockAxis
+  {lock_contains(x, filter_locks_list(locks, order))
+    == Bool.and(lock_contains(x, locks), lock_contains(x, order)) : Bool}
+
+def control_ir_ordered_locks_filter_membership(locks, order, x):
+  filter_locks_list_membership(locks, order, x)
+
+law control_ir_ordered_locks_normalize_membership:
+  for locks: +List<LockAxis>
+  for order: +List<LockAxis>
+  for x: LockAxis
+  {lock_contains(x, normalize_locks(locks, order))
+    == Bool.and(lock_contains(x, locks), lock_contains(x, order)) : Bool}
+
+def control_ir_ordered_locks_normalize_membership(locks, order, x):
+  normalize_locks_membership(locks, order, x)
+
+law control_ir_canonical_json_roundtrips:
+  for p: NormProg
+  {dec_prog(canonical_json(p)) == DProgOk{p} : DProgRes}
+
+def control_ir_canonical_json_roundtrips(p):
+  dec_prog_enc(p)
+
+law control_ir_program_id_decodes:
+  for p: NormProg
+  {decode_program_id(program_id(p)) == DProgOk{p} : DProgRes}
+
+def control_ir_program_id_decodes(p):
+  dec_prog_enc(p)

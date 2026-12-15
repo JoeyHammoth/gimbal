@@ -168,18 +168,34 @@ The four seeded phase2 mutants are: replacing `coeff_negate` with identity,
 dropping the right negative component in `coeff_add`, making `coeff_zero`
 `(1, 0)`, and making `signed_invert` the identity. Bend kills all four.
 
-## 7. Phase 3 extension: Control IR normalizer model (2026-12-15)
+## 7. Phase 3 extension: Control IR model, ordered locks and canonical serialization (2026-12-15)
 
-`laws/spike/control-ir.bend` adds seven laws for the normalizer rules in
-`packages/core/src/program.ts`: equal-key `add` merging, ablation suppressing an
-addition, zero-add drop, duplicate ablate/flip/clamp/rot normalization, lock
-filtering to the order, and `normalize` idempotence over a two-site program.
+`laws/spike/control-ir.bend` now has twelve laws. The seven normalizer laws
+cover equal-key `add` merging, ablation suppressing an addition, zero-add drop,
+duplicate ablate/flip/clamp/rot normalization, lock filtering to the order, and
+`normalize` idempotence over a two-site program. Five further laws extend the
+finite model:
+
+- **Arbitrary ordered lock lists** over a two-axis alphabet (`List<LockAxis>`,
+  arbitrary length): first-occurrence dedupe preserves membership, the
+  order-preserving filter preserves membership iff the element is in both the
+  locks and the order, and normalized locks have the same membership. Order is
+  preserved by construction (dedupe keeps first occurrences, filter keeps input
+  order); the laws prove the membership characterisation, not an index-order
+  predicate.
+- **Canonical serialization / `programId`** for a normalized program shape
+  with fixed JSON field order (`pack`, `metric`, `order`, `locks`, term tokens):
+  a token encoding followed by a decoder proves
+  `dec_prog(canonical_json(p)) == DProgOk{p}`. A `Digest` of those canonical
+  tokens decodes back to the program (`decode_program_id(program_id(p)) ==
+  DProgOk{p}`), giving a deterministic injectivity witness on the model.
 
 | Check | Command | Result |
 |---|---|---|
 | Default checker | `bend laws/spike/control-ir.bend --check-only` | **`ALL PROOFS CHECK`** |
 | Proven kernel | `bend laws/spike/control-ir.bend --verdict` | **`ALL PROOFS CHECK`** (Lean 4.34.0, 2026-12-15) |
-| Seeded mutants | `gimbal spec strength laws/spike/control-ir.bend --mutants laws/spike/control-ir.mutants.json --checker "bend {file} --check-only"` | **4 of 4 killed** (100%), 0 survived, 0 unknown |
+| Seeded mutants | `gimbal spec strength laws/spike/control-ir.bend --mutants laws/spike/control-ir.mutants.json --checker "bend {file} --check-only"` | **8 of 8 killed** (100%), 0 survived, 0 unknown |
+| Coverage | `gimbal spec coverage laws/spike` | 4 files, 35 laws, 65 behaviours, 100% |
 | Real ledger run | `gimbal spec repair laws/spike/control-ir.bend --checker "bend {file} --check-only" --laws laws/spike --mutants laws/spike/control-ir.mutants.json --ledger /tmp/ledger.json --json` | accepted, `checker.version` `bend 2.0.40`, `mutantKillRate` 1, ledger entry appended |
 
 What `control-ir.bend` proves:
@@ -194,26 +210,40 @@ What `control-ir.bend` proves:
 - **Duplicate op dedupe** — ablate/flip/clamp/rot duplicate flags normalize to
   `Dup{Bool.or(a, b), False{}}`; `normalize_dup_idem` and
   `normalize_ops_idem` establish the canonical flag shape.
-- **Locks** — `filter_locks` keeps only locks that are in the order, and
-  `filter_locks_idem` makes lock filtering and lock-list normalization
-  idempotent over the two-axis Boolean model.
-- **BL-3 over the model** — `normalize_program_idem` proves
+- **Finite Boolean locks and BL-3** — `filter_locks` keeps only locks in the
+  order; `normalize_program_idem` proves
   `normalize_program(normalize_program(p)) == normalize_program(p)` over a
-  program with two keyed sites, order and locks.
+  program with two keyed sites, order and Boolean locks.
+- **Ordered locks** — `lock_contains` membership is preserved by
+  `dedupe_locks`, exact for `filter_locks_list` (in locks and in order), and
+  therefore exact for `normalize_locks`; all proved over arbitrary
+  `List<LockAxis>` by structural induction.
+- **Canonical JSON/programId** — `NormProg` is encoded to a token stream in
+  fixed field order and decoded back; the decoder round-trip proves canonical
+  encoding injective on this model, and `Digest` decode gives the `programId`
+  witness.
 
 Limits, stated rather than hidden: the model has two representative sites and
 an arbitrary-key map is represented by those two slots; coefficients are
-positive successor magnitudes (the full signed ℤ-lattice is phase2.bend);
-order and locks use two axes with Boolean membership rather than arbitrary
-ordered lists; scopes, layers, schedules and the canonical JSON/SHA-256
-`programId` are not modelled. The four seeded mutants are: `coeff_add`
-returning the left tick, `pick_add` ignoring ablation, `normalize_dup` keeping
-the duplicate slot, and `filter_locks` keeping locks not in the order. Bend
-kills all four.
+positive successor magnitudes (the full signed ℤ-lattice is phase2.bend); the
+lock alphabet has two axes; scopes, layers, schedules, arbitrary `AxisId`
+strings, JSON escaping/byte-level formatting and SHA-256 compression/collision
+resistance are not modelled. `Digest` wraps the canonical token list;
+collision resistance of the real hash remains an external cryptographic
+assumption.
+
+The eight seeded mutants are: `coeff_add` returning the left tick, `pick_add`
+ignoring ablation, `normalize_dup` keeping the duplicate slot, `filter_locks`
+keeping locks not in the order, `lock_insert_new` dropping an unseen element,
+`filter_locks_list` ignoring the order, `prepend_axis` dropping a decoded axis,
+and `finish_add_res` returning an Ablate term for an Add token. Bend kills all
+eight.
 
 Friction observed in this extension: Bend does not infer an unannotated
 constructor-valued `let` in a proof, so equality-chain intermediate values need
 `+name : Type = ...`; reusing a matched field in both a computation and a proof
-needs a `+field` binding; and `match` cannot be nested on the same outer binder,
-so `coeff_add` and the proofs match multiple arguments in one `match a b`
-header. The `--verdict` run took under a few seconds with Lean 4.34.0.
+needs a `+field` binding; a `match` cannot scrutinize a computed expression or
+be nested after local statements, so list predicates use small helper defs that
+match a Boolean or result parameter; and `List` values passed through helper
+proofs need explicit reusable quantities (`+List<Axis>`). The `--verdict` run
+took under a second with Lean 4.34.0.

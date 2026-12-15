@@ -54,11 +54,12 @@ not: **no model has been run and no real pack exists.**
   BL-5 tick magnitudes), `laws/spike/phase2.bend` (full signed ℤ-lattice as
   pair-of-`Nat` coefficients with quotient equality, opposite-sign cancellation
   and `SignedProgram` merge/inverse) and `laws/spike/control-ir.bend` (finite
-  two-site Control IR normalizer model: merge, ablation, zero drop, op dedupe,
-  lock filtering and normalize idempotence, 7 laws) pass `--check-only` and
-  `--verdict` with Lean 4.34.0; 4/4 seeded mutants for each of Phase 1, Phase 2
-  and Control IR are killed by Bend (12/12). The math-library survey and the
-  SymPy differential check are recorded in `research/notes/`.
+  two-site Control IR model: seven normalizer laws, three arbitrary ordered
+  lock-list membership laws and two canonical-token/programId round-trip laws,
+  12 laws) pass `--check-only` and `--verdict` with Lean 4.34.0; 4/4 seeded
+  mutants for Phase 1, 4/4 for Phase 2 and 8/8 for Control IR are killed by
+  Bend (16/16). The math-library survey and the SymPy differential check are
+  recorded in `research/notes/`.
 
 **Not built**
 
@@ -81,13 +82,14 @@ not: **no model has been run and no real pack exists.**
   `--tolerance`. No hosted or self-hosted engine with a live model has run it;
   the EasySteer path is tested only with a stand-in module and fake engine.
 - The full production Bend 2 law set. The Phase 0–3 spike laws pass `--verdict`
-  under Lean 4.34.0 and `control-ir.bend` proves the normalizer rules over a
-  finite two-site/two-axis model, but arbitrary key strings, scope/layer/
-  schedule coefficients, arbitrary ordered lock lists, canonical JSON/SHA-256
-  `programId` and the stability gate are still open. The signed proof
-  represents coefficients as pairs of `Nat` with quotient equality, not as a
-  canonical sign-magnitude type. `gimbal spec coverage` statically reports how
-  many Bend behaviours the laws name, directly or through calls.
+  under Lean 4.34.0 and `control-ir.bend` proves the normalizer rules, arbitrary
+  ordered lock-list membership and canonical-token/programId round-trips over
+  finite two-axis models, but arbitrary key strings, scope/layer/schedule
+  coefficients, JSON byte escaping, SHA-256 compression/collision resistance
+  and the stability gate are still open. The signed proof represents
+  coefficients as pairs of `Nat` with quotient equality, not as a canonical
+  sign-magnitude type. `gimbal spec coverage` statically reports how many Bend
+  behaviours the laws name, directly or through calls.
 
 **Phase 0 exit criteria:** CI green and docs live are met; the remaining
 criterion is a first external contributor PR, which needs outreach rather than
