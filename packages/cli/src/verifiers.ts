@@ -38,21 +38,26 @@ function runProcess(options: ProcessOptions): Promise<VerifierReport> {
       clearTimeout(timer);
       resolve({ id: options.id, verdict, evidence });
     };
+    // Only a test-runner command receives stdin. A proof checker that exits
+    // before a piped stdin closes can emit EPIPE on the parent stream, which
+    // is an unhandled error and turns a conformance failure into exit 1.
+    const stdio: ["ignore" | "pipe", "pipe", "pipe"] = [
+      options.stdin === undefined ? "ignore" : "pipe",
+      "pipe",
+      "pipe",
+    ];
     const child =
       options.shell === true
-        ? spawn(options.executable, { shell: true, stdio: ["pipe", "pipe", "pipe"] })
-        : spawn(options.executable, [...options.args], {
-            shell: false,
-            stdio: ["pipe", "pipe", "pipe"],
-          });
+        ? spawn(options.executable, { shell: true, stdio })
+        : spawn(options.executable, [...options.args], { shell: false, stdio });
     timer = setTimeout(() => {
       child.kill("SIGKILL");
       finish("unknown", [`timed out after ${options.timeoutMs} ms`]);
     }, options.timeoutMs);
-    child.stdout.on("data", (chunk) => {
+    child.stdout?.on("data", (chunk) => {
       stdout = (stdout + String(chunk)).slice(0, 65_536);
     });
-    child.stderr.on("data", (chunk) => {
+    child.stderr?.on("data", (chunk) => {
       stderr = (stderr + String(chunk)).slice(0, 65_536);
     });
     child.on("error", (error) =>
@@ -75,7 +80,10 @@ function runProcess(options: ProcessOptions): Promise<VerifierReport> {
         );
       }
     });
-    child.stdin.end(options.stdin ?? "");
+    if (options.stdin !== undefined) {
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(options.stdin);
+    }
   });
 }
 

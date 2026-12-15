@@ -298,7 +298,7 @@ test("run verify runs the Bend and Dafny adapters and maps an unavailable checke
       [...base, "--bend", bendSource],
       `${failBin}${path.delimiter}${originalPath}`,
     );
-    assert.equal(failed.status, EXIT.conformance);
+    assert.equal(failed.status, EXIT.conformance, failed.stderr);
 
     // A checker that is not installed did not answer: unknown, not fail.
     const unknown = runCli([...base, "--dafny", dafnySource, "--json"], emptyBin);
