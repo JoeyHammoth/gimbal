@@ -147,7 +147,7 @@ POST /v1/gimbal/steer_update                  # mid-stream coefficient change (i
 { "stream_id":"…", "from_token":128, "program_delta":{…} }
 ```
 
-**Server obligations:** reject programs exceeding `max_budget_frac`; verify pack hash; apply σ-calibration from the pack; report any clamp that fired; be deterministic given `seed`; pass the lens-law check (`gimbal check server`).
+**Server obligations:** reject programs exceeding `max_budget_frac`; verify pack hash; apply σ-calibration from the pack; report any clamp that fired; be deterministic given `seed`; pass the lens-law check (`gimbal check server`). The alpha extension reports readouts as projections in σ-units plus the residual norm outside the pack span in an optional `readouts`/`residual` pair on the apply response.
 
 **Adapters:** `neuronpedia` (custom vectors uploaded as `NPVector` with model/layer/hook/strength; calls `/api/steer-chat`; rate-limit aware: 240/h [T1]); `easysteer` and `vllm-steering` (translate to `SteeringSpec`/`steering` field); `saklas` (grammar string); `prompt` (any OpenAI-compatible or provider API).
 
@@ -208,6 +208,24 @@ Upload vector once (`NPVector.new(label, model_id, layer_num, hook_type, vector,
 
 ### 7.2 Reference server (`gimbal-serve`)
 Base: EasySteer's vLLM engine (v2 declarative `SteeringSpec`/`ApplySpec`, hidden-state capture, continuous batching, prefix-cache-compatible steering per its README [T3]). Adds: GSP endpoints, capability negotiation, budget enforcement, readout streaming, lens-law self-test endpoint. Deployment targets: **local GPU/Docker** (primary), **Modal** (scale-to-zero; free monthly credit), HF Spaces ZeroGPU (demo only; short bursts), Kaggle/Colab (research jobs). Cold-start latency on serverless GPUs can be many seconds — measure in RQ and surface in the UI. *Version coupling risk:* EasySteer tracks specific vLLM releases and steering plugins use private APIs (one public steering repo pins an exact vLLM version and refuses others [steering-vectors repo]) — pin versions and run an upgrade canary in CI.
+
+**Alpha implemented (Dec 2026).** `python/gimbal_serve` is the GSP v0 alpha:
+`GET /gsp/v0/health`, `GET /gsp/v0/capabilities` and `POST /gsp/v0/apply` over a
+standard-library HTTP server, with the same request/response JSON as the
+TypeScript reference server plus optional `readouts` (σ-units) and `residual` on
+the response (preserved by the core codec). Each request is checked against its
+pack hash and the intervention-norm budget before the backend runs; an over-cap
+program is refused with coded `GIMBAL_E_BUDGET` (HTTP 400) rather than answered.
+`ExactBackend` is the deterministic numpy contract used to pass the nine GSP
+conformance checks over HTTP and in tests. `EasySteerBackend` lazily imports
+`vllm.steer_vectors` (`SteeringSpec`/`VectorSpec`/`ApplySpec`) and translates
+`add` terms to a declarative spec; a missing dependency, an unsupported op, or
+an engine without an activation apply hook is refused with an actionable error,
+never silently treated as exact. The translation is tested with a stand-in
+module and an attached fake engine; **no live EasySteer/vLLM engine or model has
+run it**, and `python/gimbal_serve/modal_app.py` is an unexecuted Modal recipe
+that pins its dependencies separately. The FastAPI/SSE generation surface and
+lens-law self-test endpoint remain planned.
 
 ### 7.3 Prompt backend (closed APIs and fallback)
 Prompt composition: the system prompt defines semantics of *key phrases = content, controls = manner*, strength words with operational definitions (strong dominates; moderate clear throughout; slight appears in one or two touches and never sets overall character). The quantizer maps ticks→{5 grades × 3 strengths}. Readouts come from a **judge** (decision-model style question) or logprob-based classifier; both labelled *statistical*.

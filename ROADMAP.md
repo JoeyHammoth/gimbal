@@ -30,8 +30,13 @@ not: **no model has been run and no real pack exists.**
   exit codes.
 - `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
   writer/reader with hash verification, σ calibration, stability bootstrap, and
-  the blind RQ7 scorer, and safetensors packs. 70 tests. None of it has seen a
-  real model.
+  the blind RQ7 scorer, and safetensors packs. None of it has seen a real model.
+- `python/gimbal_serve`: GSP v0 alpha HTTP server with health, capabilities and
+  apply routes, pack-hash verification, budget refusal, σ-unit readouts and
+  residual, an exact backend that passes the nine GSP conformance checks over
+  HTTP, a lazy EasySteer `SteeringSpec` backend tested with a stand-in module
+  and fake engine, and an unexecuted Modal recipe. No live EasySteer/vLLM
+  engine or model has run it.
 - `packages/cockpit`: a static panel over a synthetic demo pack, with a verifier
   lane, an A/B/n program compare lane, a targets bar that solves readout targets
   through observations or a `gimbal matrix --json` report, a sweep strip, a run
@@ -67,8 +72,9 @@ not: **no model has been run and no real pack exists.**
   run against the bundle, so cross-tool compatibility is unverified.
 - A real server against the GSP conformance suite: the suite exists, catches
   10 of 10 seeded bugs against an in-process reference, runs over HTTP against
-  `gimbal serve` (the same exact core behind a socket), and declares its
-  `--tolerance`. No hosted or self-hosted engine has run it.
+  `gimbal serve` and the Python `gimbal_serve` exact backend, and declares its
+  `--tolerance`. No hosted or self-hosted engine with a live model has run it;
+  the EasySteer path is tested only with a stand-in module and fake engine.
 - The production Bend 2 law set. The Phase 0 and Phase 1 spike laws pass
   `--verdict` under Lean 4.34.0; the full signed ℤ-lattice, real Control IR,
   stability gate and law-coverage report are still open.
@@ -95,8 +101,9 @@ reported, and one externally contributed pack.
 - Response matrix estimation on a real model, leakage and dead-knob reports.
 - Conformance suite for the wire protocol: built against an in-process
   reference and runnable over HTTP against `gimbal serve` (model-free), with a
-  declared `--tolerance` so a quantized server can be judged honestly. A real
-  steering server and the EasySteer-based alpha are still needed.
+  declared `--tolerance` so a quantized server can be judged honestly. The
+  EasySteer-based alpha exists in `python/gimbal_serve`; a live steering engine
+  and model still need to run it.
 - Interaction (G4) and order (G5) estimators exist; `gimbal interaction` runs
   them over the exact core on a synthetic probe or over `--runner`-supplied
   readouts. A measured map from a real model still needs that model.

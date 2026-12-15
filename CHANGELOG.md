@@ -21,6 +21,18 @@ an RFC and a migration note.
   `packages/core/src/spec.ts`. `laws/spike/phase1.mutants.json` carries four
   seeded mutants of the Phase 1 Bend spike, and Bend kills all four (100%).
 
+- The Python GSP v0 alpha (`python/gimbal_serve`) serves
+  `/gsp/v0/health`, `/gsp/v0/capabilities` and `/gsp/v0/apply` with pack-hash
+  verification, refusal of over-budget programs (`GIMBAL_E_BUDGET`) and
+  optional σ-unit `readouts` plus `residual` on the apply response (now
+  preserved by the TS wire codec). `ExactBackend` passes all nine GSP
+  conformance checks over HTTP; `EasySteerBackend` lazily imports EasySteer's
+  `vllm.steer_vectors` and translates `add` terms into a declarative
+  `SteeringSpec`, refusing missing dependencies or unsupported operations
+  clearly. It is tested with a stand-in module and attached fake engine; no
+  live EasySteer/vLLM engine or model has been run. `modal_app.py` is an
+  unexecuted Modal recipe.
+
 - `laws/spike/phase1.bend` extends the Bend spike with nine laws: the BL-1
   three-bit scope lift (pointwise commutes, idempotence, De Morgan via
   `Equal.cong`), BL-4 merge commutes/associates/inverse-zero on a finite Z/3

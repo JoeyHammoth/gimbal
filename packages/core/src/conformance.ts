@@ -43,6 +43,9 @@ export interface ConformanceResponse {
   readonly clamped: readonly string[];
   readonly budgetUsed: number;
   readonly budgetCap: number;
+  /** Optional readout projections (σ-units) and residual from a model-backed server. */
+  readonly readouts?: Readonly<Record<string, number>>;
+  readonly residual?: number;
 }
 
 export interface ConformanceServer {

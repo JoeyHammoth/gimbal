@@ -1,0 +1,86 @@
+{
+  "program": {
+    "v": 1,
+    "pack": "4470216d3fd3ccb1c873eb3122a79ee3adc09acdc4a0c2b5abb69cdb0ba0a622",
+    "order": [
+      "terse"
+    ],
+    "locks": [],
+    "terms": [
+      {
+        "op": "add",
+        "axis": "terse",
+        "c": 8,
+        "scope": {
+          "k": "all"
+        },
+        "layers": {
+          "from": 0,
+          "to": 1000000
+        },
+        "sched": {
+          "k": "const"
+        }
+      }
+    ],
+    "metric": "euclid"
+  },
+  "pack": {
+    "format": "gimbal-1",
+    "id": "conformance/synthetic",
+    "model": "toy (synthetic; no model was run)",
+    "layer": 14,
+    "license": "Apache-2.0 (synthetic)",
+    "axes": [
+      {
+        "id": "terse",
+        "label": "terse",
+        "layer": 14,
+        "direction": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "sigma": 1
+      },
+      {
+        "id": "caution",
+        "label": "caution",
+        "layer": 14,
+        "direction": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "sigma": 1
+      },
+      {
+        "id": "formal",
+        "label": "formal",
+        "layer": 14,
+        "direction": [
+          0,
+          0,
+          1,
+          0
+        ],
+        "sigma": 1
+      }
+    ]
+  },
+  "activation": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "position": {
+    "index": 0,
+    "phase": "decode",
+    "role": "user"
+  },
+  "meanNorm": 1,
+  "maxBudgetFrac": 1.5
+}

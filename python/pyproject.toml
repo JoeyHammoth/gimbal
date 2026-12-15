@@ -13,6 +13,10 @@ dependencies = ["numpy>=1.24"]
 [project.optional-dependencies]
 # Only needed to capture hidden states from a real model; nothing here is run in CI.
 hf = ["torch>=2.2", "transformers>=4.40"]
+# Deployment recipe only; the server itself uses the standard library + numpy.
+modal = ["modal>=0.73"]
+# The EasySteer-backed backend lazily imports the pinned EasySteer/vLLM fork;
+# install that fork separately (see python/gimbal_serve/modal_app.py).
 
 [tool.setuptools.packages.find]
-include = ["gimbal_lab*"]
+include = ["gimbal_lab*", "gimbal_serve*"]
