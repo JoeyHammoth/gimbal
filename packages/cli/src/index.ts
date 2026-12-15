@@ -43,6 +43,7 @@ import {
   compareSpec,
   parseSpecMutants,
   runSpecStrength,
+  analyzeLawCoverage,
   applyProgram,
   createReferenceServer,
   seededBugs,
@@ -244,6 +245,8 @@ COMMANDS
         --lock spec.lock.json [--json]
   spec strength <file>            Measure how many seeded mutants a checker kills
         --mutants mutants.json --checker "cmd with {file}" [--timeout 10000] [--json]
+  spec coverage <dir>             Report which Bend behaviours have no law
+        [--json]
   sweep <points.json>             Dose–response summary and Pareto front
         [--cliff 0.5] [--json]
   compare <a> <b> [<c>…]           Compare compiled programs by exact ticks
@@ -988,7 +991,27 @@ async function commandSpec(args: Args): Promise<number> {
       await rm(scratch, { recursive: true, force: true });
     }
   }
-  throw new UsageError("spec needs a subcommand: freeze, check or strength");
+  if (subcommand === "coverage") {
+    if (target === undefined) throw new UsageError("spec coverage needs a spec directory");
+    const report = analyzeLawCoverage(await collectSpecTree(target));
+    if (has(args, "json")) {
+      out(JSON.stringify(report, null, 2));
+    } else {
+      out(`spec        ${target}`);
+      out(`files       ${report.files.length}`);
+      out(`laws        ${report.laws.length}`);
+      out(`proofs      ${report.proofDefs}`);
+      out(`behaviours  ${report.behaviours.length}`);
+      out(`covered     ${report.covered}`);
+      out(
+        `coverage    ${report.coverageRate === null ? "n/a" : `${(report.coverageRate * 100).toFixed(0)}%`}`,
+      );
+      for (const gap of report.uncovered) out(`uncovered   ${gap.file}:${gap.name}`);
+      out(`RESULT      ${report.ok ? "pass" : "gaps"}`);
+    }
+    return EXIT.ok;
+  }
+  throw new UsageError("spec needs a subcommand: freeze, check, strength or coverage");
 }
 
 async function commandRunVerify(args: Args): Promise<number> {

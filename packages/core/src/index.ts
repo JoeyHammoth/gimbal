@@ -302,6 +302,7 @@ export {
   parseSpecMutants,
   applySpecMutant,
   runSpecStrength,
+  analyzeLawCoverage,
   type SpecFileHash,
   type SpecSnapshot,
   type SpecDiff,
@@ -311,6 +312,10 @@ export {
   type SpecChecker,
   type SpecMutantResult,
   type SpecStrengthReport,
+  type LawCoverageLaw,
+  type LawCoverageBehaviour,
+  type LawCoverageGap,
+  type LawCoverageReport,
 } from "./spec.js";
 
 export {

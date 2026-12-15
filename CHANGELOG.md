@@ -10,6 +10,15 @@ an RFC and a migration note.
 
 ### Added
 
+- `gimbal spec coverage <dir> [--json]` adds the law-coverage view from
+  docs/05 §6.3. The pure analyzer in `packages/core/src/spec.ts` parses Bend
+  `law` statements and non-proof `def` signatures, follows calls from a
+  law-named behaviour to the defs it uses, and reports laws, proof defs,
+  behaviours, covered count, coverage rate and uncovered `file:name` gaps. It
+  is a static signature report: it exits 0 even with gaps (`ok` in JSON says
+  whether any remain) and does not claim a law is strong enough. On
+  `laws/spike` it reports 13 laws covering all 10 behaviours.
+
 - `gimbal spec freeze <dir>`, `gimbal spec check <dir> --lock <file>` and
   `gimbal spec strength <file> --mutants <json> --checker "cmd with {file}"`
   implement the frozen-spec guard and spec-strength meter from docs/05 §6.3.

@@ -76,6 +76,40 @@ export interface SpecStrengthReport {
   readonly results: readonly SpecMutantResult[];
 }
 
+export interface LawCoverageLaw {
+  readonly id: string;
+  readonly file: string;
+  /** Non-proof defs named directly in this law's statement. */
+  readonly behaviours: readonly string[];
+}
+
+export interface LawCoverageBehaviour {
+  readonly name: string;
+  readonly file: string;
+  /** Laws whose statement names the behaviour directly. */
+  readonly directLaws: readonly string[];
+  /** Laws that cover it directly or through a called behaviour. */
+  readonly laws: readonly string[];
+  readonly covered: boolean;
+}
+
+export interface LawCoverageGap {
+  readonly name: string;
+  readonly file: string;
+}
+
+export interface LawCoverageReport {
+  readonly files: readonly string[];
+  readonly laws: readonly LawCoverageLaw[];
+  readonly behaviours: readonly LawCoverageBehaviour[];
+  readonly proofDefs: number;
+  readonly covered: number;
+  readonly uncovered: readonly LawCoverageGap[];
+  /** `covered / behaviours`; null when there is no behaviour to cover. */
+  readonly coverageRate: number | null;
+  readonly ok: boolean;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -218,6 +252,213 @@ export function applySpecMutant(source: string, mutant: SpecMutant): string | nu
  * that leaves the source unchanged is reported `unknown` so a broken fixture
  * cannot inflate the kill rate.
  */
+/** Remove Bend line comments while leaving string literals alone. */
+function stripBendComment(line: string): string {
+  let quoted = false;
+  let escaped = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line.charAt(index);
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') quoted = false;
+      continue;
+    }
+    if (char === '"') quoted = true;
+    else if (char === "#") return line.slice(0, index);
+  }
+  return line;
+}
+
+/** Top-level Bend declarations start at column zero. */
+function bendBlockEnd(lines: readonly string[], start: number): number {
+  let end = start + 1;
+  while (end < lines.length) {
+    const line = lines[end] ?? "";
+    if (line.trim() !== "" && !/^\s/.test(line)) break;
+    end += 1;
+  }
+  return end;
+}
+
+function bendTokens(text: string): Set<string> {
+  const tokens = new Set<string>();
+  for (const match of text.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) tokens.add(match[0]);
+  return tokens;
+}
+
+interface ParsedBendLaw {
+  readonly id: string;
+  readonly file: string;
+  readonly refs: ReadonlySet<string>;
+}
+
+interface ParsedBendDef {
+  readonly name: string;
+  readonly file: string;
+  readonly proof: boolean;
+  readonly refs: ReadonlySet<string>;
+}
+
+function parseBendLawDeclarations(
+  file: string,
+  lines: readonly string[],
+): ParsedBendLaw[] {
+  const laws: ParsedBendLaw[] = [];
+  for (let start = 0; start < lines.length; start += 1) {
+    const line = lines[start] ?? "";
+    if (!/^law\s+/.test(line)) continue;
+    const match = /^law\s+([A-Za-z_][A-Za-z0-9_.]*)\s*:/.exec(line);
+    const id = match?.[1];
+    if (id === undefined) fail("GIMBAL_E_PARSE", `${file}: malformed law declaration on line ${start + 1}`);
+    const end = bendBlockEnd(lines, start);
+    const statement = lines.slice(start, end).join("\n");
+    laws.push({ id, file, refs: bendTokens(statement) });
+    start = end - 1;
+  }
+  return laws;
+}
+
+function parseBendDefDeclarations(
+  file: string,
+  lines: readonly string[],
+  lawNames: ReadonlySet<string>,
+): ParsedBendDef[] {
+  const defs: ParsedBendDef[] = [];
+  const seen = new Set<string>();
+  for (let start = 0; start < lines.length; start += 1) {
+    const line = lines[start] ?? "";
+    if (!/^def\s+/.test(line)) continue;
+    const match = /^def\s+([A-Za-z_][A-Za-z0-9_.]*)/.exec(line);
+    const name = match?.[1];
+    if (name === undefined) fail("GIMBAL_E_PARSE", `${file}: malformed def declaration on line ${start + 1}`);
+    if (seen.has(name)) fail("GIMBAL_E_PARSE", `${file}: duplicate def "${name}"`);
+    seen.add(name);
+    const end = bendBlockEnd(lines, start);
+    const block = lines.slice(start, end);
+    let headerEnd = block.findIndex((line) => line.trimEnd().endsWith(":"));
+    if (headerEnd === -1) headerEnd = block.length - 1;
+    const header = block.slice(0, headerEnd + 1).join("\n");
+    const proof = lawNames.has(name) || /->\s*\{/.test(header);
+    defs.push({ name, file, proof, refs: bendTokens(block.join("\n")) });
+    start = end - 1;
+  }
+  return defs;
+}
+
+/**
+ * Static law-coverage view (docs/05 §6.3 item 3).
+ *
+ * Parses Bend `law` statements and non-proof `def` signatures in a spec tree.
+ * A behaviour is covered when a law statement names it directly, or when the
+ * law names another behaviour that reaches it through calls. Proof defs are
+ * excluded from behaviours: a law-named proof or a def whose return type is
+ * an equality is evidence, not a public behaviour. This is a static report of
+ * signatures, not a proof that the laws are strong enough — that is the
+ * spec-strength meter.
+ */
+export function analyzeLawCoverage(
+  sources: Readonly<Record<string, string>>,
+): LawCoverageReport {
+  const files = Object.keys(sources)
+    .filter((file) => file.endsWith(".bend"))
+    .sort();
+  if (files.length === 0) {
+    fail("GIMBAL_E_PARSE", "law coverage needs at least one .bend file");
+  }
+  const lawIds = new Set<string>();
+  const laws: LawCoverageLaw[] = [];
+  const behaviours: LawCoverageBehaviour[] = [];
+  let proofDefs = 0;
+
+  for (const file of files) {
+    const source = sources[file];
+    if (typeof source !== "string") {
+      fail("GIMBAL_E_PARSE", `spec file "${file}" must be text`);
+    }
+    const lines = source.split(/\r?\n/).map(stripBendComment);
+    const parsedLaws = parseBendLawDeclarations(file, lines);
+    for (const law of parsedLaws) {
+      if (lawIds.has(law.id)) fail("GIMBAL_E_PARSE", `duplicate law id "${law.id}"`);
+      lawIds.add(law.id);
+    }
+    const lawNames = new Set(parsedLaws.map((law) => law.id));
+    const defs = parseBendDefDeclarations(file, lines, lawNames);
+    const behaviourDefs = defs.filter((def) => !def.proof);
+    proofDefs += defs.length - behaviourDefs.length;
+    const behaviourNames = new Set(behaviourDefs.map((def) => def.name));
+    const references = new Map<string, string[]>();
+    for (const def of behaviourDefs) {
+      references.set(
+        def.name,
+        [...def.refs].filter((name) => behaviourNames.has(name)),
+      );
+    }
+
+    const grants = parsedLaws.map((law) => {
+      const direct = [...law.refs]
+        .filter((name) => behaviourNames.has(name))
+        .sort();
+      const reached = new Set(direct);
+      const stack = [...direct];
+      while (stack.length > 0) {
+        const current = stack.pop() as string;
+        for (const next of references.get(current) ?? []) {
+          if (!reached.has(next)) {
+            reached.add(next);
+            stack.push(next);
+          }
+        }
+      }
+      laws.push({ id: law.id, file, behaviours: direct });
+      return { law, direct: new Set(direct), reached };
+    });
+
+    for (const def of behaviourDefs) {
+      const directLaws = grants
+        .filter((grant) => grant.direct.has(def.name))
+        .map((grant) => grant.law.id)
+        .sort();
+      const coveringLaws = grants
+        .filter((grant) => grant.reached.has(def.name))
+        .map((grant) => grant.law.id)
+        .sort();
+      behaviours.push({
+        name: def.name,
+        file,
+        directLaws,
+        laws: coveringLaws,
+        covered: coveringLaws.length > 0,
+      });
+    }
+  }
+
+  behaviours.sort((left, right) =>
+    left.file === right.file
+      ? left.name.localeCompare(right.name)
+      : left.file.localeCompare(right.file),
+  );
+  laws.sort((left, right) =>
+    left.file === right.file
+      ? left.id.localeCompare(right.id)
+      : left.file.localeCompare(right.file),
+  );
+  const uncovered = behaviours
+    .filter((behaviour) => !behaviour.covered)
+    .map((behaviour) => ({ name: behaviour.name, file: behaviour.file }));
+  const covered = behaviours.length - uncovered.length;
+  return {
+    files,
+    laws,
+    behaviours,
+    proofDefs,
+    covered,
+    uncovered,
+    coverageRate: behaviours.length === 0 ? null : covered / behaviours.length,
+    ok: uncovered.length === 0,
+  };
+}
+
 export async function runSpecStrength(
   source: string,
   mutants: readonly SpecMutant[],

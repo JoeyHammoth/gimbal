@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  analyzeLawCoverage,
   applySpecMutant,
   compareSpec,
   parseSpecMutants,
@@ -88,4 +89,62 @@ test("runSpecStrength refuses an empty source or empty mutant set", async () => 
   const mutant: SpecMutant = { id: "m", description: "", find: "a", replace: "b", all: false };
   await assert.rejects(runSpecStrength("", [mutant], () => ({ verdict: "fail" })), /non-empty source/);
   await assert.rejects(runSpecStrength("a", [], () => ({ verdict: "fail" })), /at least one mutant/);
+});
+
+test("analyzeLawCoverage follows law statements through called behaviours and skips proofs", () => {
+  const source = [
+    "# a comment naming uncovered",
+    "def helper(a: Nat) -> Nat:",
+    "  a",
+    "def used(a: Nat) -> Nat:",
+    "  helper(a)",
+    "def unused(a: Nat) -> Nat:",
+    "  a",
+    "def used_zero(a):",
+    "  {==}",
+    "law used_zero:",
+    "  for a: Nat",
+    "  {used(a) == a : Nat}",
+    "def nat_proof(a: Nat) -> {a == a : Nat}:",
+    "  {==}",
+  ].join("\n");
+  const report = analyzeLawCoverage({ "spec.bend": source, "notes.txt": "ignored" });
+  assert.deepEqual(report.files, ["spec.bend"]);
+  assert.equal(report.laws.length, 1);
+  assert.deepEqual(report.laws[0]?.behaviours, ["used"]);
+  assert.equal(report.proofDefs, 2);
+  assert.equal(report.behaviours.length, 3);
+  const byName = new Map(report.behaviours.map((entry) => [entry.name, entry]));
+  assert.equal(byName.get("used")?.covered, true);
+  assert.deepEqual(byName.get("used")?.directLaws, ["used_zero"]);
+  assert.equal(byName.get("helper")?.covered, true);
+  assert.deepEqual(byName.get("helper")?.directLaws, []);
+  assert.deepEqual(byName.get("helper")?.laws, ["used_zero"]);
+  assert.equal(byName.get("unused")?.covered, false);
+  assert.equal(report.covered, 2);
+  assert.equal(report.coverageRate, 2 / 3);
+  assert.deepEqual(report.uncovered, [{ name: "unused", file: "spec.bend" }]);
+  assert.equal(report.ok, false);
+});
+
+test("analyzeLawCoverage refuses a tree with no Bend files or duplicate laws", () => {
+  assert.throws(() => analyzeLawCoverage({ "README.md": "prose" }), /at least one \.bend/);
+  assert.throws(
+    () =>
+      analyzeLawCoverage({
+        "a.bend": "law same:\n  for a: Nat\n  {a == a : Nat}\n",
+        "b.bend": "law same:\n  for a: Nat\n  {a == a : Nat}\n",
+      }),
+    /duplicate law/,
+  );
+});
+
+test("analyzeLawCoverage reports an empty law set as gaps rather than coverage", () => {
+  const report = analyzeLawCoverage({
+    "a.bend": "def value() -> Nat:\n  0n\n",
+  });
+  assert.equal(report.laws.length, 0);
+  assert.equal(report.behaviours.length, 1);
+  assert.equal(report.coverageRate, 0);
+  assert.equal(report.ok, false);
 });

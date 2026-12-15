@@ -25,7 +25,7 @@ not: **no model has been run and no real pack exists.**
   `replay`,   `pack sign` / `verify`, `key inspect`, `compare`, `interaction`
   (synthetic, `--runner` or `--url`), `serve` (the model-free GSP reference
   server), `conformance --url` (with `--tolerance`), `spec freeze` / `check` /
-  `strength`, and `bench` (plan, coverage, and `--execute` through a runner
+  `strength` / `coverage`, and `bench` (plan, coverage, and `--execute` through a runner
   command), with a test-runner verifier adapter on `run verify` and meaningful
   exit codes.
 - `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
@@ -76,8 +76,9 @@ not: **no model has been run and no real pack exists.**
   `--tolerance`. No hosted or self-hosted engine with a live model has run it;
   the EasySteer path is tested only with a stand-in module and fake engine.
 - The production Bend 2 law set. The Phase 0 and Phase 1 spike laws pass
-  `--verdict` under Lean 4.34.0; the full signed ℤ-lattice, real Control IR,
-  stability gate and law-coverage report are still open.
+  `--verdict` under Lean 4.34.0; the full signed ℤ-lattice, real Control IR and
+  stability gate are still open. `gimbal spec coverage` statically reports how
+  many Bend behaviours the laws name, directly or through calls.
 
 **Phase 0 exit criteria:** CI green and docs live are met; the remaining
 criterion is a first external contributor PR, which needs outreach rather than
@@ -123,9 +124,10 @@ Exit: a pre-registered report, published whether or not it supports the thesis.
   OS-level sandboxing are still to come.
 - The G1 flip and G2 rotation Dial are built in the Cockpit and the IR; their
   behavioural advantage over additive steering is still a hypothesis (RQ6a/6b).
-- The frozen-spec guard (`gimbal spec freeze|check`) and spec-strength meter
-  (`gimbal spec strength`) exist with seeded mutants; the law-coverage report
-  is not built.
+- The frozen-spec guard (`gimbal spec freeze|check`), spec-strength meter
+  (`gimbal spec strength`) and static law-coverage view (`gimbal spec
+  coverage`) exist with seeded mutants; signature coverage is not evidence
+  that a law is strong enough.
 - The Bend 2 stability gate decision: blocking or not, with the evidence.
 
 ## Phase 4 — reach
