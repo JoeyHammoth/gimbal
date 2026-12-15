@@ -18,15 +18,16 @@ not: **no model has been run and no real pack exists.**
   safetensors packs, the norm budget, the response matrix and the decoupler, the
   GSP conformance suite and the verifier seam, pack signature envelopes and
   Sigstore-shaped bundles, program comparison, bench planning and per-cell
-  programs, the GSP v0 wire codec, and the G4 interaction and G5 order defects.
-  181 tests.
+  programs, the GSP v0 wire codec, the frozen-spec guard and spec-strength
+  meter, and the G4 interaction and G5 order defects.
 - `packages/cli`: `init`, `axes check`, `axes ortho`, `axes source`, `steer`,
   `matrix`, `solve`, `check`, `prompt`, `sweep`, `run show` / `verify` / `diff` /
   `replay`,   `pack sign` / `verify`, `key inspect`, `compare`, `interaction`
   (synthetic, `--runner` or `--url`), `serve` (the model-free GSP reference
-  server), `conformance --url` (with `--tolerance`), and `bench` (plan,
-  coverage, and `--execute` through a runner command), with a test-runner
-  verifier adapter on `run verify` and meaningful exit codes. 43 tests.
+  server), `conformance --url` (with `--tolerance`), `spec freeze` / `check` /
+  `strength`, and `bench` (plan, coverage, and `--execute` through a runner
+  command), with a test-runner verifier adapter on `run verify` and meaningful
+  exit codes.
 - `python/gimbal_lab`: capture and extraction (diffmean/PCA, G7 gauge), JSON pack
   writer/reader with hash verification, σ calibration, stability bootstrap, and
   the blind RQ7 scorer, and safetensors packs. 70 tests. None of it has seen a
@@ -115,6 +116,9 @@ Exit: a pre-registered report, published whether or not it supports the thesis.
   OS-level sandboxing are still to come.
 - The G1 flip and G2 rotation Dial are built in the Cockpit and the IR; their
   behavioural advantage over additive steering is still a hypothesis (RQ6a/6b).
+- The frozen-spec guard (`gimbal spec freeze|check`) and spec-strength meter
+  (`gimbal spec strength`) exist with seeded mutants; the law-coverage report
+  is not built.
 - The Bend 2 stability gate decision: blocking or not, with the evidence.
 
 ## Phase 4 — reach

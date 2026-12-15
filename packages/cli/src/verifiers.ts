@@ -92,18 +92,25 @@ function runProcess(options: ProcessOptions): Promise<VerifierReport> {
  * its exit status becomes a verdict. The command runs through a shell because
  * it is written as one string, as the CLI flag accepts it.
  */
+export function runShellCommand(
+  command: string,
+  timeoutMs: number,
+  options: { readonly id?: string; readonly stdin?: string } = {},
+): Promise<VerifierReport> {
+  return runProcess({
+    id: options.id ?? "command",
+    executable: command,
+    args: [],
+    timeoutMs,
+    stdin: options.stdin,
+    shell: true,
+  });
+}
+
 export function commandVerifier(command: string, timeoutMs: number): Verifier {
   return {
     id: "command",
-    verify: (context) =>
-      runProcess({
-        id: "command",
-        executable: command,
-        args: [],
-        timeoutMs,
-        stdin: context.output ?? "",
-        shell: true,
-      }),
+    verify: (context) => runShellCommand(command, timeoutMs, { stdin: context.output ?? "" }),
   };
 }
 

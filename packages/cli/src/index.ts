@@ -5,8 +5,9 @@
  * branch on. `gimbal` is the stable contract; the Cockpit is a projection of
  * the same files.
  */
-import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -37,6 +38,11 @@ import {
   parsePackSafetensors,
   isSafetensorsContainer,
   runVerifiers,
+  snapshotSpec,
+  parseSpecSnapshot,
+  compareSpec,
+  parseSpecMutants,
+  runSpecStrength,
   applyProgram,
   createReferenceServer,
   seededBugs,
@@ -103,7 +109,7 @@ import {
   type Program,
   type Verifier,
 } from "@gimbal/core";
-import { bendVerifier, commandVerifier, dafnyVerifier } from "./verifiers.js";
+import { bendVerifier, commandVerifier, dafnyVerifier, runShellCommand } from "./verifiers.js";
 
 export const EXIT = { ok: 0, usage: 2, conformance: 3, failure: 4 } as const;
 
@@ -232,6 +238,12 @@ COMMANDS
   run replay <record.json>        Print the deterministic replay inputs
         --steer <file.steer.yaml> --pack <pack.json>
         [--prompt "text"] [--json]
+  spec freeze <dir>               Write a frozen-spec lock over a spec tree
+        [--out spec.lock.json]
+  spec check <dir>                Refuse any change to a frozen spec tree
+        --lock spec.lock.json [--json]
+  spec strength <file>            Measure how many seeded mutants a checker kills
+        --mutants mutants.json --checker "cmd with {file}" [--timeout 10000] [--json]
   sweep <points.json>             Dose–response summary and Pareto front
         [--cliff 0.5] [--json]
   compare <a> <b> [<c>…]           Compare compiled programs by exact ticks
@@ -836,6 +848,147 @@ async function commandRunReplay(args: Args): Promise<number> {
     out("note        this prints the inputs; no model was run");
   }
   return plan.ok ? EXIT.ok : EXIT.conformance;
+}
+
+async function collectSpecTree(dir: string): Promise<Record<string, string>> {
+  const root = path.resolve(dir);
+  const files: Record<string, string> = {};
+  const visit = async (current: string): Promise<void> => {
+    let entries;
+    try {
+      entries = await readdir(current, { withFileTypes: true });
+    } catch {
+      throw new UsageError(`cannot read spec directory "${dir}"`);
+    }
+    entries.sort((left, right) => left.name.localeCompare(right.name));
+    for (const entry of entries) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        await visit(full);
+      } else if (entry.isFile()) {
+        const relative = path.relative(root, full).split(path.sep).join("/");
+        files[relative] = await readFile(full, "utf8");
+      }
+    }
+  };
+  await visit(root);
+  return files;
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * Frozen-spec guard and spec-strength meter (docs/05 §6.3). The guard hashes a
+ * human-owned spec tree; any edit, addition or deletion is refused. The meter
+ * runs seeded source mutations through a checker (or through stdin when the
+ * command has no `{file}` placeholder) and reports kills, survivors and
+ * unknowns without treating an unanswered check as a kill.
+ */
+async function commandSpec(args: Args): Promise<number> {
+  const subcommand = args.positionals[1];
+  const target = args.positionals[2];
+  if (subcommand === "freeze") {
+    if (target === undefined) throw new UsageError("spec freeze needs a spec directory");
+    const snapshot = snapshotSpec(await collectSpecTree(target));
+    const outFile = flag(args, "out");
+    const document = `${JSON.stringify(snapshot, null, 2)}\n`;
+    if (outFile === undefined) {
+      out(document);
+    } else {
+      await mkdir(path.dirname(path.resolve(outFile)), { recursive: true });
+      await writeFile(outFile, document, "utf8");
+      out(`lock        ${outFile}`);
+      out(`files       ${snapshot.files.length}`);
+      out(`sha256      ${snapshot.hash}`);
+    }
+    return EXIT.ok;
+  }
+  if (subcommand === "check") {
+    if (target === undefined) throw new UsageError("spec check needs a spec directory");
+    const lockFile = flag(args, "lock");
+    if (lockFile === undefined) throw new UsageError("spec check needs --lock <spec.lock.json>");
+    let parsedLock: unknown;
+    try {
+      parsedLock = JSON.parse(await readText(lockFile));
+    } catch {
+      throw new UsageError(`"${lockFile}" is not JSON`);
+    }
+    const snapshot = parseSpecSnapshot(parsedLock);
+    const report = compareSpec(snapshot, await collectSpecTree(target));
+    if (has(args, "json")) {
+      out(JSON.stringify(report, null, 2));
+    } else {
+      out(`lock        ${report.snapshotHash}`);
+      out(`current     ${report.currentHash}`);
+      for (const file of report.changed) out(`changed     ${file}`);
+      for (const file of report.added) out(`added       ${file}`);
+      for (const file of report.removed) out(`removed     ${file}`);
+      out(`RESULT      ${report.ok ? "pass" : "fail"}`);
+    }
+    return report.ok ? EXIT.ok : EXIT.conformance;
+  }
+  if (subcommand === "strength") {
+    if (target === undefined) throw new UsageError("spec strength needs a source file");
+    const mutantsFile = flag(args, "mutants");
+    const checker = flag(args, "checker");
+    if (mutantsFile === undefined) {
+      throw new UsageError("spec strength needs --mutants <mutants.json>");
+    }
+    if (checker === undefined) {
+      throw new UsageError("spec strength needs --checker \"cmd with {file}\"");
+    }
+    let parsedMutants: unknown;
+    try {
+      parsedMutants = JSON.parse(await readText(mutantsFile));
+    } catch {
+      throw new UsageError(`"${mutantsFile}" is not JSON`);
+    }
+    const mutants = parseSpecMutants(parsedMutants);
+    const source = await readText(target);
+    const timeoutMs = Math.max(1, numberFlag(args, "timeout", 10_000));
+    const scratch = await mkdtemp(path.join(tmpdir(), "gimbal-spec-strength-"));
+    const mutantFile = path.join(scratch, `mutant${path.extname(target)}`);
+    try {
+      const report = await runSpecStrength(source, mutants, async (mutated) => {
+        let result;
+        if (checker.includes("{file}")) {
+          await writeFile(mutantFile, mutated, "utf8");
+          result = await runShellCommand(
+            checker.replaceAll("{file}", shellQuote(mutantFile)),
+            timeoutMs,
+            { id: "spec-checker" },
+          );
+        } else {
+          result = await runShellCommand(checker, timeoutMs, {
+            id: "spec-checker",
+            stdin: mutated,
+          });
+        }
+        return { verdict: result.verdict, evidence: result.evidence };
+      });
+      if (has(args, "json")) {
+        out(JSON.stringify(report, null, 2));
+      } else {
+        out(`mutants     ${report.total}`);
+        out(`killed      ${report.killed}`);
+        out(`survived    ${report.survived}`);
+        out(`unknown     ${report.unknown}`);
+        out(
+          `kill rate   ${report.killRate === null ? "n/a" : `${(report.killRate * 100).toFixed(0)}%`}`,
+        );
+        for (const id of report.survivors) out(`survivor    ${id}`);
+        for (const entry of report.results.filter((result) => result.verdict === "unknown")) {
+          out(`unknown     ${entry.id}: ${entry.evidence.join(" · ")}`);
+        }
+      }
+      return EXIT.ok;
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+  throw new UsageError("spec needs a subcommand: freeze, check or strength");
 }
 
 async function commandRunVerify(args: Args): Promise<number> {
@@ -2754,6 +2907,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         return await commandServe(args);
       case "conformance":
         return await commandConformance(args);
+      case "spec":
+        return await commandSpec(args);
       case "key":
         if (subcommand === "inspect") return await commandKeyInspect(args);
         throw new UsageError("key needs a subcommand: inspect");

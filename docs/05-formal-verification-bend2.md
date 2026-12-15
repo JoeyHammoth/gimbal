@@ -180,6 +180,20 @@ Steering's role is *not* to prove anything; it modulates **how the generator beh
 4. **Repair prompts from diagnostics**, with budget limits and an explicit "unknown/timeout ≠ pass" verdict.
 5. **Evidence ledger entry per accepted artifact:** laws hash, checker version (+ `--verdict` status when used), prover fuel, mutant-kill rate. "Verified" in the UI always expands to *"verified against **these** laws by **this** checker"*.
 
+**Implemented now (Dec 2026).** `@gimbal/core` exports the pure guard and
+meter in `packages/core/src/spec.ts`: `snapshotSpec` hashes a spec tree with
+SHA-256, `compareSpec` reports changed/added/removed files, `parseSpecMutants`
+and `runSpecStrength` run seeded find/replace mutants. The CLI exposes
+`gimbal spec freeze <dir> [--out spec.lock.json]`, `gimbal spec check <dir>
+--lock spec.lock.json` (exits 3 on any change) and `gimbal spec strength <file>
+--mutants <json> --checker "cmd with {file}"` (exit 0 with the report, including
+survivors and unknowns; an unanswered checker is never a kill). Four seeded
+mutants of `laws/spike/phase1.bend` are shipped in
+`laws/spike/phase1.mutants.json` and all four are killed by Bend. The law-
+coverage report (item 3) and automatic repair-prompt loop (item 4) are still
+to build; no checker version/verdict/fuel evidence-ledger record is written by
+the meter yet.
+
 ### 6.4 What this can and cannot reduce
 
 | Reduced | Not reduced |
@@ -212,7 +226,12 @@ runs Bend's `--check-only` (or `--verdict` with Lean 4.34 on `PATH`), and
 `--dafny <file.dfy>` runs `dafny verify`. The proof-checker adapters spawn the
 checker without a shell under a timeout and map exit 0 to `pass`, another exit
 to `fail`, and a missing executable or timeout to `unknown`. There is no
-OS-level sandbox or network isolation yet; that remains a Phase 3 task.
+OS-level sandbox or network isolation yet; that remains a Phase 3 task. The
+frozen-spec guard and spec-strength meter are implemented as `gimbal spec
+freeze|check|strength` with their pure logic in `packages/core/src/spec.ts`;
+`gimbal spec strength` invokes an external checker with the mutated file (or
+stdin without a `{file}` placeholder) under the same `pass`/`fail`/`unknown`
+mapping.
 
 ## 8. Using Bend as a *language the LLM writes* — design notes
 - Keep the **human-owned** `LAWS.bend` separate from the **model-owned** `PROOF.bend` / implementation, mirroring Bend's own workflow guidance [creativeainews summary].
