@@ -46,8 +46,8 @@
 
 **Status (Dec 2026):** 0.1–0.8, 0.10, 0.11 and 0.14 are done; 0.9 and 0.12 are
 recorded in `research/notes/bend-spike.md` and
-`research/notes/math-libs-spikes.md` in the repository (Bend's `--verdict` arm is
-unknown until a Lean 4.34 toolchain is available), and 0.13's differential arm
+`research/notes/math-libs-spikes.md` in the repository (Bend's `--verdict` arm
+passed on the spike file with Lean 4.34.0), and 0.13's differential arm
 runs as `scripts/check-sympy.mjs`. Name clearance is recorded in
 `NAME-CLEARANCE.md` at the repository root. The one exit criterion still open is
 a first external contributor PR.
@@ -113,7 +113,8 @@ run and no real pack exists.
   runner command, refusing a record that names another program, pack or cell.
   The shipped runner is a synthetic reference (it applies the compiled program
   with the core); no model has executed a bench. **1.10** has two spike laws;
-  `--verdict` remains unknown without Lean 4.34.
+  both pass the default checker and `--verdict` with Lean 4.34.0, and the
+  production law set is still to come.
 
 Next by dependency: a real pack (1.1–1.2, needs HF access and a
 `transformers` upgrade), then RQ1's prompt set and RQ7 (1.12).

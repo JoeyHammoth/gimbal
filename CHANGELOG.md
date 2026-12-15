@@ -571,6 +571,11 @@ an RFC and a migration note.
 
 ### Changed
 
+- `research/notes/bend-spike.md` records a passing `--verdict` run on
+  `laws/spike/phase0.bend` with Lean 4.34.0: Bend 2.0.40 printed
+  `ALL PROOFS CHECK` in 79 seconds. The roadmap and README now say that arm
+  passes for the two spike laws; the production law set and the stability gate
+  remain open, and Lean is not added to CI.
 - `gimbal interaction --runner` and `--url` read δ(p_i, p_i) from a program the
   probe never asked for, so the diagonal printed 0.000. Both modes now request
   B(p_i ⊕ p_i); the URL test compares the whole map with the synthetic one, and
