@@ -190,9 +190,13 @@ and `runSpecStrength` run seeded find/replace mutants. The CLI exposes
 survivors and unknowns; an unanswered checker is never a kill). Four seeded
 mutants of `laws/spike/phase1.bend` are shipped in
 `laws/spike/phase1.mutants.json` and all four are killed by Bend. The law-
-coverage report (item 3) and automatic repair-prompt loop (item 4) are still
-to build; no checker version/verdict/fuel evidence-ledger record is written by
-the meter yet.
+coverage view (item 3) is `gimbal spec coverage <dir> [--json]`: it statically
+parses Bend `law` statements and non-proof `def` signatures, follows calls from
+law-named behaviours to the defs they use, and reports covered and uncovered
+behaviours (13 laws cover all 10 behaviours in `laws/spike` at the time of
+writing). It is a signature-coverage report, not a claim about law strength.
+The automatic repair-prompt loop (item 4) is still to build; no checker
+version/verdict/fuel evidence-ledger record is written by the meter yet.
 
 ### 6.4 What this can and cannot reduce
 

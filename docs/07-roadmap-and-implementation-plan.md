@@ -155,10 +155,11 @@ against a bundle. 3.1's seam and three adapters exist in
 (`--bend`, `--check-only` or `--verdict`) and Dafny (`--dafny`), and the
 Cockpit renders the verdicts. The checkers run as external processes with a
 timeout and no shell; no OS-level sandbox or network isolation is applied, and
-the Lean adapter is not built. 3.3's frozen-spec guard and spec-strength
-meter exist as `gimbal spec freeze|check|strength` and pure functions in
-`packages/core/src/spec.ts`, tested with seeded mutants of `phase1.bend`
-(4/4 killed by the real Bend checker); the law-coverage report is not built.
+the Lean adapter is not built. 3.3's frozen-spec guard, spec-strength meter
+and law-coverage view exist as `gimbal spec freeze|check|strength|coverage` and
+pure functions in `packages/core/src/spec.ts`, tested with seeded mutants of
+`phase1.bend` (4/4 killed by the real Bend checker). The coverage report is
+static from Bend signatures; it is not a proof that a law is strong enough.
 
 **Why 1.12 is here and not in Phase 2.** Phase 1 was ordered by dependency — pack, then measurement, then control — which is not the same as ordered by what would falsify the project. RQ7 needs only the pack from 1.1–1.2 and the two backends Phase 0 and Phase 1 already build; the orthogonalizer, the response matrix and the conformance suite are worth building only if the activation arm is not a clear loss against a compiled prompt. Moving the pilot forward costs nothing and buys the decision a phase earlier. It is a reordering, not new scope: the confirmatory RQ7 number still lands in Phase 2 on three models.
 

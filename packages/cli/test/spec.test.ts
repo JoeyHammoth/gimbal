@@ -99,6 +99,32 @@ test("spec strength kills a mutant through a file-placeholder checker and report
     );
     assert.equal(await main(["spec", "strength", source]), EXIT.usage);
     assert.equal(await main(["spec", "bogus"]), EXIT.usage);
+    assert.equal(await main(["spec", "coverage"]), EXIT.usage);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("spec coverage reports a spec tree and its gaps without failing the command", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gimbal-coverage-"));
+  try {
+    writeFileSync(
+      path.join(dir, "laws.bend"),
+      [
+        "def good(a: Nat) -> Nat:",
+        "  a",
+        "def missing(a: Nat) -> Nat:",
+        "  a",
+        "law good_refl:",
+        "  for a: Nat",
+        "  {good(a) == a : Nat}",
+        "def good_refl(a):",
+        "  {==}",
+      ].join("\n"),
+      "utf8",
+    );
+    assert.equal(await main(["spec", "coverage", dir]), EXIT.ok);
+    assert.equal(await main(["spec", "coverage", dir, "--json"]), EXIT.ok);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

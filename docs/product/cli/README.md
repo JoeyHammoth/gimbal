@@ -73,6 +73,7 @@ fails on a stale table and on any console example below whose output differs.
 | `spec freeze <dir>` | Write a frozen-spec lock over a spec tree | `[--out spec.lock.json]` |
 | `spec check <dir>` | Refuse any change to a frozen spec tree | `--lock spec.lock.json [--json]` |
 | `spec strength <file>` | Measure how many seeded mutants a checker kills | `--mutants mutants.json --checker "cmd with {file}" [--timeout 10000] [--json]` |
+| `spec coverage <dir>` | Report which Bend behaviours have no law | `[--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
 | `compare <a> <b> [<c>…]` | Compare compiled programs by exact ticks | `[--json]` |
 | `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--runner "cmd"] [--url <gsp-server>] [--timeout 10000] [--json] [--compare <gsp-server> [--max-delta <n>]]` |
@@ -678,7 +679,7 @@ gimbal run verify examples/review-bot/run.synthetic.json \
   --bend laws/spike/phase0.bend --verdict --timeout 120000
 ```
 
-## Frozen specs and spec strength
+## Frozen specs, spec strength and law coverage
 
 `spec freeze <dir> [--out spec.lock.json]` writes a `gimbal-spec-lock-1` snapshot
 whose files are sorted and SHA-256 hashed. `spec check <dir> --lock
@@ -700,8 +701,26 @@ gimbal spec strength laws/spike/phase1.bend \
   --checker "bend {file} --check-only" --timeout 120000
 ```
 
-The law-coverage report is not built yet, and the meter is a local report rather
-than an evidence-ledger writer.
+`spec coverage <dir> [--json]` is the static law-coverage view from docs/05
+§6.3: it parses Bend `law` statements and non-proof `def` signatures, follows
+calls from a law-named behaviour to the defs it uses, and reports the laws,
+proof defs, behaviours, covered count, coverage rate and any uncovered
+`file:name` gaps. It exits 0 even when gaps remain; the JSON `ok` field says
+whether any do. Signature coverage is not proof strength — that is `spec
+strength` — and the meter is a local report rather than an evidence-ledger
+writer.
+
+```console
+$ gimbal spec coverage laws/spike
+spec        laws/spike
+files       2
+laws        13
+proofs      20
+behaviours  10
+covered     10
+coverage    100%
+RESULT      pass
+```
 
 ## Signing a pack
 
