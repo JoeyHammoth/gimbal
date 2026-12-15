@@ -19,6 +19,13 @@ an RFC and a migration note.
   `gimbal-evidence-1` entry (laws hash, checker name/version/mode, fuel `null`
   when unreported, attempts, optional mutant-kill rate from `--mutants`). The
   pure loop and ledger codec are in `packages/core/src/verification.ts`.
+- `research/notes/easysteer-live-blocker.md` records the blocked EasySteer
+  live GPU follow-up: the exact missing `vllm.steer_vectors` startup failure,
+  the current macOS/no-CUDA/no-credential environment, what fake-engine tests
+  already cover, and the GPU host, pinned EasySteer/vLLM fork, engine
+  `apply_activation` hook, model/licence and credential prerequisites needed to
+  unblock it.
+
 - `gimbal run verify --laws <dir> --ledger <file>` appends an evidence entry
   for an accepted Run Record only when at least one verifier runs and all
   verifiers pass; `fail` and `unknown` leave the ledger unchanged. Verifier
