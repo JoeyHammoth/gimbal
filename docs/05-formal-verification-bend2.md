@@ -77,12 +77,19 @@ components (`pos - neg`), equality is the quotient relation
 `a.pos + b.neg == b.pos + a.neg`, and ten laws prove addition commutes and
 associates, zero is the identity, every signed pair cancels with its inverse,
 explicit opposite-sign cancellation `(m, 0) + (0, m) ~ (0, 0)`, negation is an
-involution, and merge/inverse/zero lift to `SignedProgram`. All three files
-pass `--check-only` and `--verdict` with Lean 4.34.0; phase1 and phase2 each
-ship four seeded mutants and all eight are killed by `bend --check-only` (see
-`research/notes/bend-spike.md`). The signed proof uses pair-of-`Nat` quotient
-equality rather than a canonical sign-magnitude type; the real Control IR
-remains open.
+involution, and merge/inverse/zero lift to `SignedProgram`. `laws/spike/control-ir.bend`
+models the Control IR normalizer rules in Bend: two keyed sites, equal-key
+`add` merging, ablation suppressing `add`, zero-add drop, duplicate op
+normalization, lock filtering to order, and `normalize` idempotence, with seven
+laws. All four files pass `--check-only` and `--verdict` with Lean 4.34.0;
+phase1, phase2 and control-ir each ship four seeded mutants and all twelve are
+killed by `bend --check-only` (see `research/notes/bend-spike.md`). The signed
+proof uses pair-of-`Nat` quotient equality rather than a canonical sign-magnitude
+type; the control-ir proof is a finite two-site/two-axis model (positive
+successor magnitudes, Boolean lock membership) and does not cover arbitrary
+key strings, scope/layer/schedule coefficients, arbitrary list order or the
+canonical JSON/SHA-256 `programId`. The full real Control IR surface remains
+open.
 
 ### 5.2 Illustrative sketch — Boolean scopes (UNCHECKED)
 
@@ -196,13 +203,13 @@ and `runSpecStrength` run seeded find/replace mutants. The CLI exposes
 --lock spec.lock.json` (exits 3 on any change) and `gimbal spec strength <file>
 --mutants <json> --checker "cmd with {file}"` (exit 0 with the report, including
 survivors and unknowns; an unanswered checker is never a kill). Seeded mutants
-of `laws/spike/phase1.bend` and `laws/spike/phase2.bend` are shipped in their
-`*.mutants.json` files (four each) and all eight are killed by Bend. The law-
-coverage view (item 3) is `gimbal spec coverage <dir> [--json]`: it statically
-parses Bend `law` statements and non-proof `def` signatures, follows calls from
-law-named behaviours to the defs they use, and reports covered and uncovered
-behaviours (23 laws cover all 20 behaviours in `laws/spike` at the time of
-writing). It is a signature-coverage report, not a claim about law strength.
+of `laws/spike/phase1.bend`, `laws/spike/phase2.bend` and
+`laws/spike/control-ir.bend` are shipped in their `*.mutants.json` files (four
+each) and all twelve are killed by Bend. The law-coverage view (item 3) is
+`gimbal spec coverage <dir> [--json]`: it statically parses Bend `law`
+statements and non-proof `def` signatures, follows calls from law-named
+behaviours to the defs they use, and reports covered and uncovered behaviours
+(30 laws cover all 34 behaviours in `laws/spike` at the time of writing). It is a signature-coverage report, not a claim about law strength.
 The repair-prompt loop (item 4) and evidence-ledger record (item 5) are built in
 `packages/core/src/verification.ts` and exposed as `gimbal spec repair <artifact>
 --checker "cmd with {file}" [--repair "cmd"] [--max-attempts 3] [--laws <dir>]

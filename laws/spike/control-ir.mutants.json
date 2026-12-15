@@ -1,0 +1,28 @@
+{
+  "mutants": [
+    {
+      "id": "coeff-add-returns-left",
+      "description": "coeff_add drops the right tick; coeff_add_commutes and control_ir_merge_commutes should reject it",
+      "find": "    case CPos{p} CPos{q}:\n      CPos{1n+Nat.add(p, q)}",
+      "replace": "    case CPos{p} CPos{q}:\n      CPos{p}"
+    },
+    {
+      "id": "ablate-does-not-clear-add",
+      "description": "pick_add ignores ablation and keeps the merged coefficient; control_ir_ablate_suppresses_add should reject it",
+      "find": "def pick_add(ablated: Bool, merged: Coeff) -> Coeff:\n  match ablated:\n    case True{}:\n      CZero{}\n    case False{}:\n      merged",
+      "replace": "def pick_add(ablated: Bool, merged: Coeff) -> Coeff:\n  merged"
+    },
+    {
+      "id": "normalize-dup-keeps-duplicate",
+      "description": "normalize_dup leaves the duplicate slot intact; control_ir_dedupes_ops should reject it",
+      "find": "def normalize_dup(d: Dup) -> Dup:\n  match d:\n    case Dup{a, b}:\n      Dup{Bool.or(a, b), False{}}",
+      "replace": "def normalize_dup(d: Dup) -> Dup:\n  match d:\n    case Dup{a, b}:\n      Dup{a, b}"
+    },
+    {
+      "id": "locks-unfiltered",
+      "description": "filter_locks keeps every lock without checking the order; control_ir_locks_filtered_by_order should reject it",
+      "find": "def filter_locks(l: AxisFlags, o: AxisFlags) -> AxisFlags:\n  match l o:\n    case AxisFlags{la, lb} AxisFlags{oa, ob}:\n      AxisFlags{Bool.and(la, oa), Bool.and(lb, ob)}",
+      "replace": "def filter_locks(l: AxisFlags, o: AxisFlags) -> AxisFlags:\n  match l o:\n    case AxisFlags{la, lb} AxisFlags{oa, ob}:\n      AxisFlags{la, lb}"
+    }
+  ]
+}
