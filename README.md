@@ -120,7 +120,8 @@ Honest status, December 2026.
 | `packages/cockpit` — axes rail, Gram heat map, budget, text render, dial, verifier lane, A/B/n compare, targets, sweep, run drawer | **built**, headless-Chrome smoke test; demo pack only |
 | docs site on GitHub Pages | **built** from `docs/product/`: tutorial, CLI, Cockpit and the demo at `/app/` |
 | `python/gimbal_lab` — capture, diffmean/PCA, gauge, packs, σ, stability, blind scorer, Neuronpedia adapter, fluency harness | **scaffold**, tested against recorded fixtures; no reference model loaded |
-| model-free GSP server; a real model backend | reference server and HTTP conformance **built**; a real model backend is **not built** |
+| `python/gimbal_serve` — GSP v0 HTTP server, exact backend, lazy EasySteer `SteeringSpec` backend, budget refusal, readouts/residual, Modal recipe | **alpha built**; exact backend passes HTTP conformance 9/9, EasySteer path tested with a stand-in/fake engine, no live EasySteer/vLLM engine or model run |
+| model-free GSP server; a real model backend | reference servers and HTTP conformance **built**; a real model backend is **not built** |
 | published release key; Sigstore-shaped bundle | **public key only**; nothing is signed with it and `cosign` has not run |
 | symmetry-breaking laws, real-model interaction defects, production Bend 2 proofs | **not measured / not built**; Phase 0 and Phase 1 spike laws pass `--verdict` with Lean 4.34.0, and 4/4 seeded Phase 1 mutants are killed |
 

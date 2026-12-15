@@ -148,6 +148,8 @@ export function encodeGspResponse(response: ConformanceResponse): unknown {
     clamped: [...response.clamped],
     budgetUsed: response.budgetUsed,
     budgetCap: response.budgetCap,
+    ...(response.readouts === undefined ? {} : { readouts: response.readouts }),
+    ...(response.residual === undefined ? {} : { residual: response.residual }),
   };
 }
 
@@ -155,11 +157,22 @@ export function decodeGspResponse(value: unknown): ConformanceResponse {
   const entry = record(value, "response");
   const clamped = entry.clamped;
   if (!Array.isArray(clamped)) fail("GIMBAL_E_PARSE", "response clamped must be an array");
+  let readouts: Record<string, number> | undefined;
+  if (entry.readouts !== undefined) {
+    readouts = {};
+    for (const [axis, projection] of Object.entries(record(entry.readouts, "response readouts"))) {
+      readouts[axis] = number(projection, `response readouts.${axis}`);
+    }
+  }
   return {
     programId: text(entry.programId, "response programId"),
     activation: Float64Array.from(numbers(entry.activation, "response activation")),
     clamped: clamped.map((axis, index) => text(axis, `response clamped[${index}]`)),
     budgetUsed: number(entry.budgetUsed, "response budgetUsed"),
     budgetCap: number(entry.budgetCap, "response budgetCap"),
+    ...(readouts === undefined ? {} : { readouts }),
+    ...(entry.residual === undefined
+      ? {}
+      : { residual: number(entry.residual, "response residual") }),
   };
 }

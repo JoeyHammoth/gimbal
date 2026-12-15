@@ -131,7 +131,13 @@ Next by dependency: a real pack (1.1–1.2, needs HF access and a
   `--tolerance` states the numeric slack, so a server whose activations are
   quantized passes only when the caller says so; but no real server has run the
   suite, so it is not evidence about one.
-  2.5's model-free reference server exists; the EasySteer-based alpha does not.
+  2.5's model-free TypeScript reference server exists, and the Python
+  `gimbal_serve` alpha now has GSP v0 `health`/`apply`/`capabilities` routes,
+  pack-hash verification, budget refusal, readouts, and a lazy EasySteer
+  `SteeringSpec` translation with a Modal recipe. Its exact and fake-EasySteer
+  tests pass and it passes the nine GSP conformance checks over HTTP with the
+  exact backend; **no live EasySteer/vLLM engine or model has run it**, and the
+  FastAPI generation/SSE surface is not built.
   2.6's interaction and order estimators exist (`gimbal interaction`); the
   default probe is the exact core, `--runner` takes readouts from a
   runner-supplied Run Record, and `--url` takes activations from a GSP server

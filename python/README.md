@@ -14,6 +14,7 @@ activations, and **no model has been run**.
 | `capture.py` | optional Hugging Face capture through `output_hidden_states`; needs the `[hf]` extra and has not been executed here |
 | `neuronpedia.py` | vector upload, `steer-chat`, a 240-request-per-hour meter and retry with backoff; **tested against recorded fixtures only**, never the live API |
 | `fluency.py` | reference-model perplexity and the fractional fluency delta, emitting the sweep document `gimbal sweep` reads; the pure math is tested, `HfReference` has never loaded a model |
+| `gimbal_serve/` | GSP v0 alpha server: `/gsp/v0/health`, `/gsp/v0/capabilities`, `/gsp/v0/apply`, pack-hash check, budget refusal, σ-unit readouts and residual; exact backend tested over HTTP against the nine-law conformance suite, lazy EasySteer `SteeringSpec` backend tested with a stand-in engine, no live model run |
 
 ## Run the tests
 
@@ -27,6 +28,20 @@ fixture (`examples/review-bot/pack.safetensors`), so a hash drift between the
 Python and TypeScript implementations fails one side or the other.
 
 CI runs exactly that in the `lab` job.
+
+## Reference server alpha (`gimbal_serve`)
+
+`PYTHONPATH=python python3 -m gimbal_serve --backend exact --port 8787` starts
+the model-free protocol server (no model is run); the default `--backend
+easysteer` lazily imports EasySteer's pinned `vllm.steer_vectors` fork and
+refuses clearly when it is not installed. The apply response carries
+`programId`, `activation`, `clamped`, `budgetUsed`, `budgetCap` and optional
+`readouts` (projections in σ-units) plus `residual`; programs over
+`maxBudgetFrac` are refused with `GIMBAL_E_BUDGET`. The exact backend passes all
+nine GSP conformance checks over HTTP. The EasySteer translation and fake-engine
+path are tested; no live EasySteer/vLLM engine or model has been run, and
+`gimbal_serve/modal_app.py` is an unexecuted deployment recipe. The FastAPI/SSE
+generation surface and lens-law self-test endpoint are not built.
 
 ## What is deliberately not here
 

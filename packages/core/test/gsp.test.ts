@@ -77,6 +77,19 @@ test("the reference server's response survives the wire form", async () => {
   assert.equal(decoded.budgetCap, response.budgetCap);
 });
 
+test("optional readouts and residual survive the response wire form", async () => {
+  const request = sampleRequest();
+  const response = await createReferenceServer().apply(request);
+  const encoded = encodeGspResponse({ ...response, readouts: { terse: 1.25 }, residual: 0.5 });
+  const decoded = decodeGspResponse(JSON.parse(JSON.stringify(encoded)));
+  assert.deepEqual(decoded.readouts, { terse: 1.25 });
+  assert.equal(decoded.residual, 0.5);
+  assert.throws(
+    () => decodeGspResponse({ ...(encoded as Record<string, unknown>), readouts: { terse: "nope" } }),
+    /finite number/,
+  );
+});
+
 test("a malformed document is refused, not coerced", () => {
   const encoded = encodeGspRequest(sampleRequest()) as Record<string, unknown>;
   assert.throws(
