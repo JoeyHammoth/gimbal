@@ -23,6 +23,30 @@
       "description": "filter_locks keeps every lock without checking the order; control_ir_locks_filtered_by_order should reject it",
       "find": "def filter_locks(l: AxisFlags, o: AxisFlags) -> AxisFlags:\n  match l o:\n    case AxisFlags{la, lb} AxisFlags{oa, ob}:\n      AxisFlags{Bool.and(la, oa), Bool.and(lb, ob)}",
       "replace": "def filter_locks(l: AxisFlags, o: AxisFlags) -> AxisFlags:\n  match l o:\n    case AxisFlags{la, lb} AxisFlags{oa, ob}:\n      AxisFlags{la, lb}"
+    },
+    {
+      "id": "dedupe-drops-new-element",
+      "description": "lock_insert_new always returns the rest list, dropping the unseen element; control_ir_ordered_locks_dedupe_membership should reject it",
+      "find": "def lock_insert_new(h: LockAxis, rest: +List<LockAxis>, keep: Bool) -> +List<LockAxis>:\n  match keep:\n    case True{}:\n      rest\n    case False{}:\n      Con{h, rest}",
+      "replace": "def lock_insert_new(h: LockAxis, rest: +List<LockAxis>, keep: Bool) -> +List<LockAxis>:\n  match keep:\n    case True{}:\n      rest\n    case False{}:\n      rest"
+    },
+    {
+      "id": "filter-ignores-order",
+      "description": "filter_locks_list keeps every lock instead of checking the order; control_ir_ordered_locks_filter_membership should reject it",
+      "find": "      lock_filter_put(h, filter_locks_list(t, order), lock_contains(h, order))",
+      "replace": "      lock_filter_put(h, filter_locks_list(t, order), True{})"
+    },
+    {
+      "id": "dec-list-drops-axis",
+      "description": "prepend_axis drops the decoded axis; control_ir_canonical_json_roundtrips and program_id decode law should reject it",
+      "find": "    case DLOk{axes, rest}:\n      DLOk{Con{a, axes}, rest}",
+      "replace": "    case DLOk{axes, rest}:\n      DLOk{axes, rest}"
+    },
+    {
+      "id": "decoder-wrong-term-kind",
+      "description": "finish_add_res returns an Ablate term for Add tokens; control_ir_canonical_json_roundtrips should reject it",
+      "find": "    case AxisOk{a} BoolOk{b}:\n      DProgOk{NormProg{pack, metric, order, locks, Add{a, b}}}",
+      "replace": "    case AxisOk{a} BoolOk{b}:\n      DProgOk{NormProg{pack, metric, order, locks, Ablate{a}}}"
     }
   ]
 }

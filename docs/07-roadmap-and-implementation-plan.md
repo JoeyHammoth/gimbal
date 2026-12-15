@@ -119,12 +119,13 @@ run and no real pack exists.
   Nat BL-5 tick magnitudes), `laws/spike/phase2.bend` (full signed ℤ-lattice
   as pair-of-`Nat` coefficients with quotient equality: ten laws covering
   addition, zero, opposite-sign cancellation, negation and `SignedProgram`
-  merge/inverse) and `laws/spike/control-ir.bend` (seven laws for a finite
-  two-site normalizer model: merge, ablation, zero drop, op dedupe, lock
-  filtering and normalize idempotence). All four pass `--check-only` and
-  `--verdict` with Lean 4.34.0; four seeded mutants each for phase1, phase2
-  and control-ir are all killed by Bend (12/12 total). The full arbitrary-key/
-  JSON/hash Control IR law set is still to come.
+  merge/inverse) and `laws/spike/control-ir.bend` (twelve laws for a finite
+  Control IR model: seven normalizer laws, three arbitrary ordered lock-list
+  membership laws and two canonical-token/programId round-trip laws). All four
+  pass `--check-only` and `--verdict` with Lean 4.34.0; four seeded mutants
+  each for phase1 and phase2 and eight for control-ir are all killed by Bend
+  (16/16 total). The full arbitrary-key/scalar/byte-level JSON and SHA-256 law
+  set is still to come.
 
 Next by dependency: a real pack (1.1–1.2, needs HF access and a
 `transformers` upgrade), then RQ1's prompt set and RQ7 (1.12).
@@ -165,7 +166,7 @@ law-coverage view, bounded repair loop and evidence ledger exist as `gimbal spec
 freeze|check|strength|coverage|repair` and `run verify --ledger`, with pure
 functions in `packages/core/src/spec.ts` and
 `packages/core/src/verification.ts`, tested with seeded mutants of `phase1.bend`
-and `phase2.bend` plus `control-ir.bend` (12/12 killed by the real Bend checker). The coverage report is
+and `phase2.bend` plus `control-ir.bend` (16/16 killed by the real Bend checker). The coverage report is
 static from Bend signatures; it is not a proof that a law is strong enough.
 The repair loop never turns `unknown` into a pass and ledger entries record
 checker metadata, attempts and mutant kill rate; prover fuel is `null` until a
