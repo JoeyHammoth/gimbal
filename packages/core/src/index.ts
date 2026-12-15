@@ -295,6 +295,25 @@ export {
 } from "./verifier.js";
 
 export {
+  SPEC_LOCK_FORMAT,
+  snapshotSpec,
+  parseSpecSnapshot,
+  compareSpec,
+  parseSpecMutants,
+  applySpecMutant,
+  runSpecStrength,
+  type SpecFileHash,
+  type SpecSnapshot,
+  type SpecDiff,
+  type SpecGuardReport,
+  type SpecMutant,
+  type SpecMutationCheck,
+  type SpecChecker,
+  type SpecMutantResult,
+  type SpecStrengthReport,
+} from "./spec.js";
+
+export {
   diffRunRecords,
   formatRunDiff,
   planReplay,

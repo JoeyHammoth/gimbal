@@ -70,6 +70,9 @@ fails on a stale table and on any console example below whose output differs.
 | `run verify <record.json>` | Check a record against its program and pack | `--steer <file.steer.yaml> --pack <pack.json> [--verifier "cmd"] [--bend <file.bend> [--verdict]] [--dafny <file.dfy>] [--timeout 10000] [--json]` |
 | `run diff <a.json> <b.json>` | Compare two Run Records and their metrics | `[--json]` |
 | `run replay <record.json>` | Print the deterministic replay inputs | `--steer <file.steer.yaml> --pack <pack.json> [--prompt "text"] [--json]` |
+| `spec freeze <dir>` | Write a frozen-spec lock over a spec tree | `[--out spec.lock.json]` |
+| `spec check <dir>` | Refuse any change to a frozen spec tree | `--lock spec.lock.json [--json]` |
+| `spec strength <file>` | Measure how many seeded mutants a checker kills | `--mutants mutants.json --checker "cmd with {file}" [--timeout 10000] [--json]` |
 | `sweep <points.json>` | Dose–response summary and Pareto front | `[--cliff 0.5] [--json]` |
 | `compare <a> <b> [<c>…]` | Compare compiled programs by exact ticks | `[--json]` |
 | `interaction <pack.json>` | G4 interaction map and G5 order defect | `[--runner "cmd"] [--url <gsp-server>] [--timeout 10000] [--json] [--compare <gsp-server> [--max-delta <n>]]` |
@@ -674,6 +677,31 @@ gimbal run verify examples/review-bot/run.synthetic.json \
   --pack examples/review-bot/pack.json \
   --bend laws/spike/phase0.bend --verdict --timeout 120000
 ```
+
+## Frozen specs and spec strength
+
+`spec freeze <dir> [--out spec.lock.json]` writes a `gimbal-spec-lock-1` snapshot
+whose files are sorted and SHA-256 hashed. `spec check <dir> --lock
+spec.lock.json` exits 3 on any changed, added or removed file; `--json` carries
+the changed/added/removed paths. `spec strength <file> --mutants mutants.json
+--checker "cmd with {file}"` applies each seeded find/replace mutant to the
+source, passes the mutated file to the checker (or its stdin when the command
+has no `{file}` placeholder) under `--timeout`, and reports `killed` (`fail`),
+`survived` (`pass`), `unknown` (timeout, throw, missing pattern or unchanged
+source) and the kill rate. Unknown is never counted as a kill. The committed
+`laws/spike/phase1.mutants.json` has four mutants of the Bend spike; Bend's
+checker kills all four.
+
+```bash
+gimbal spec freeze laws/spike --out /tmp/spike.lock.json
+gimbal spec check laws/spike --lock /tmp/spike.lock.json
+gimbal spec strength laws/spike/phase1.bend \
+  --mutants laws/spike/phase1.mutants.json \
+  --checker "bend {file} --check-only" --timeout 120000
+```
+
+The law-coverage report is not built yet, and the meter is a local report rather
+than an evidence-ledger writer.
 
 ## Signing a pack
 

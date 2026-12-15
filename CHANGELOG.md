@@ -10,6 +10,17 @@ an RFC and a migration note.
 
 ### Added
 
+- `gimbal spec freeze <dir>`, `gimbal spec check <dir> --lock <file>` and
+  `gimbal spec strength <file> --mutants <json> --checker "cmd with {file}"`
+  implement the frozen-spec guard and spec-strength meter from docs/05 §6.3.
+  The guard snapshots a spec tree with sorted SHA-256 file hashes and exits 3
+  on any changed, added or removed file. The meter runs seeded find/replace
+  mutants through an external checker and reports kills, survivors, unknowns
+  and the kill rate; exit 0 is pass, any other exit kills, and a timeout,
+  missing pattern or throw stays unknown (never a kill). The pure logic is in
+  `packages/core/src/spec.ts`. `laws/spike/phase1.mutants.json` carries four
+  seeded mutants of the Phase 1 Bend spike, and Bend kills all four (100%).
+
 - `laws/spike/phase1.bend` extends the Bend spike with nine laws: the BL-1
   three-bit scope lift (pointwise commutes, idempotence, De Morgan via
   `Equal.cong`), BL-4 merge commutes/associates/inverse-zero on a finite Z/3
