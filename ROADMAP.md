@@ -43,8 +43,9 @@ not: **no model has been run and no real pack exists.**
   revision/tokenizer hashes, and a committed synthetic scorer fixture.
 - Docs site on GitHub Pages, built with no runtime dependencies; CI covers Node
   20/22 and Python 3.11.
-- Phase 0 spikes: two Bend laws pass the default checker; the math-library survey
-  and the SymPy differential check are recorded in `research/notes/`.
+- Phase 0 spikes: two Bend laws pass the default checker and `--verdict` with
+  Lean 4.34.0; the math-library survey and the SymPy differential check are
+  recorded in `research/notes/`.
 
 **Not built**
 
@@ -65,8 +66,9 @@ not: **no model has been run and no real pack exists.**
   10 of 10 seeded bugs against an in-process reference, runs over HTTP against
   `gimbal serve` (the same exact core behind a socket), and declares its
   `--tolerance`. No hosted or self-hosted engine has run it.
-- The production Bend 2 law set and any Lean proof. `--verdict` needs Lean 4.34
-  and has not run: its status is **unknown**, not passing.
+- The production Bend 2 law set and any Lean proof. The two spike laws pass
+  `--verdict` under Lean 4.34.0; the larger law set and the stability gate are
+  still open.
 
 **Phase 0 exit criteria:** CI green and docs live are met; the remaining
 criterion is a first external contributor PR, which needs outreach rather than

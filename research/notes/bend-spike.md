@@ -13,7 +13,7 @@ idempotent) — and what does it cost to do so?
 | Check | Command | Result |
 |---|---|---|
 | Default checker | `bend laws/spike/phase0.bend --check-only` | **`ALL PROOFS CHECK`** |
-| Proven kernel | `bend laws/spike/phase0.bend --verdict` | **blocked**, not failed: `--verdict` needs Lean v4.34.0 (`lean` not on this machine) |
+| Proven kernel | `bend laws/spike/phase0.bend --verdict` | **`ALL PROOFS CHECK`** (Lean 4.34.0, 79 s; first recorded 2026-12-15) |
 
 What is actually proved in the passing run:
 
@@ -29,9 +29,11 @@ Not proved here: the lift of BL-1 to three-bit scopes, and BL-3 over the real
 IR (merge on equal term keys, order/lock dedupe, schedule keys). Those are
 Phase 1 task 1.10, where the trial also collects contributor friction.
 
-The `--verdict` arm is **unknown**, not passing. Per `docs/05` §2, the default
-checker is unverified and the kernel is the stronger claim; a missing kernel
-must not be recorded as a successful stability check.
+The `--verdict` arm passed on 2026-12-15 with Lean 4.34.0 (commit
+`293d5d0c0c3f3dded4688b3ccd6a33939ac5102b`) on `PATH`. The run took 79 seconds
+wall time and printed `ALL PROOFS CHECK`; Bend was still 2.0.40. This promotes
+the kernel result from **unknown** to **pass for these two laws**, and does not
+by itself close the stability gate in `docs/05` §9.
 
 ## 2. Friction, measured
 
@@ -60,9 +62,10 @@ predicted:
 - Phase 1 task 1.10 ("prove ≥4 laws; collect contributor-friction notes") now
   starts from a passing file rather than from a sketch; the next laws to attempt
   are BL-4 (merge) and BL-5 (tick arithmetic on ℕ), then the 3-bit scope lift.
-- The stability gate (`docs/05` §9) stays open until `--verdict` runs somewhere
-  with Lean 4.34, and until the friction numbers above are larger than one
-  person on one afternoon.
+- The stability gate (`docs/05` §9) stays open: the `--verdict` arm has now run
+  and passed on the spike file with Lean 4.34.0, but the gate also asks for ≥ 8
+  of the 14 BL laws, a 4-week trial and more than one contributor's friction
+  notes.
 
 ## 4. Reproduction
 
@@ -75,3 +78,15 @@ tar xzf bend.tar.gz
 
 On Linux use `bend-2.0.40-linux-x64.tar.gz`; on arm64 use the `arm64` asset.
 Pin the version: Bend 1 programs do not carry over, and 2.x is still moving.
+
+`--verdict` looks for `lean` on `PATH`. The passing run used the prebuilt
+Lean 4.34.0 archive:
+
+```bash
+curl -sSL -o lean.zip \
+  https://github.com/leanprover/lean4/releases/download/v4.34.0/lean-4.34.0-darwin.zip
+unzip -q lean.zip -d lean-tool
+export PATH="$PWD/lean-tool/lean-4.34.0-darwin/bin:/tmp/bend-tool/bend/bin:$PATH"
+lean --version   # Lean (version 4.34.0, ...)
+bend laws/spike/phase0.bend --verdict
+```
