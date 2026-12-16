@@ -19,6 +19,9 @@ an RFC and a migration note.
   `gimbal-evidence-1` entry (laws hash, checker name/version/mode, fuel `null`
   when unreported, attempts, optional mutant-kill rate from `--mutants`). The
   pure loop and ledger codec are in `packages/core/src/verification.ts`.
+- The Python server README and the Phase 2/3 roadmap status now link the
+  EasySteer live blocker note (`research/notes/easysteer-live-blocker.md`) for
+  the exact missing dependency, host/credential state and unblock prerequisites.
 - `laws/spike/control-ir.bend` strengthens the ordered lock-list model with
   seven laws: exact list-level normalization idempotence, index-based order
   preservation over the two-axis alphabet, and supporting no-duplicate,

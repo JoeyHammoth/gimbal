@@ -143,8 +143,10 @@ Next by dependency: a real pack (1.1–1.2, needs HF access and a
   pack-hash verification, budget refusal, readouts, and a lazy EasySteer
   `SteeringSpec` translation with a Modal recipe. Its exact and fake-EasySteer
   tests pass and it passes the nine GSP conformance checks over HTTP with the
-  exact backend; **no live EasySteer/vLLM engine or model has run it**, and the
-  FastAPI generation/SSE surface is not built.
+  exact backend; **no live EasySteer/vLLM engine or model has run it** (see
+  [the EasySteer live blocker note](../research/notes/easysteer-live-blocker.md)
+  for the exact missing dependency, host/credential state and unblock
+  prerequisites), and the FastAPI generation/SSE surface is not built.
   2.6's interaction and order estimators exist (`gimbal interaction`); the
   default probe is the exact core, `--runner` takes readouts from a
   runner-supplied Run Record, and `--url` takes activations from a GSP server
