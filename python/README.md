@@ -39,9 +39,12 @@ refuses clearly when it is not installed. The apply response carries
 `readouts` (projections in σ-units) plus `residual`; programs over
 `maxBudgetFrac` are refused with `GIMBAL_E_BUDGET`. The exact backend passes all
 nine GSP conformance checks over HTTP. The EasySteer translation and fake-engine
-path are tested; no live EasySteer/vLLM engine or model has been run, and
-`gimbal_serve/modal_app.py` is an unexecuted deployment recipe. The FastAPI/SSE
-generation surface and lens-law self-test endpoint are not built.
+path are tested; no live EasySteer/vLLM engine or model has been run (see the
+[EasySteer live blocker note](../research/notes/easysteer-live-blocker.md) for
+the exact missing dependency, host/credential state and unblock
+prerequisites), and `gimbal_serve/modal_app.py` is an unexecuted deployment
+recipe. The FastAPI/SSE generation surface and lens-law self-test endpoint are
+not built.
 
 ## What is deliberately not here
 
