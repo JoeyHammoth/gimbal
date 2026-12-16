@@ -170,19 +170,28 @@ dropping the right negative component in `coeff_add`, making `coeff_zero`
 
 ## 7. Phase 3 extension: Control IR model, ordered locks and canonical serialization (2026-12-15)
 
-`laws/spike/control-ir.bend` now has twelve laws. The seven normalizer laws
+`laws/spike/control-ir.bend` now has nineteen laws. The seven normalizer laws
 cover equal-key `add` merging, ablation suppressing an addition, zero-add drop,
 duplicate ablate/flip/clamp/rot normalization, lock filtering to the order, and
-`normalize` idempotence over a two-site program. Five further laws extend the
+`normalize` idempotence over a two-site program. Twelve further laws extend the
 finite model:
 
 - **Arbitrary ordered lock lists** over a two-axis alphabet (`List<LockAxis>`,
   arbitrary length): first-occurrence dedupe preserves membership, the
   order-preserving filter preserves membership iff the element is in both the
-  locks and the order, and normalized locks have the same membership. Order is
-  preserved by construction (dedupe keeps first occurrences, filter keeps input
-  order); the laws prove the membership characterisation, not an index-order
-  predicate.
+  locks and the order, and normalized locks have the same membership. Seven
+  stronger laws cover the list invariants: `normalize_locks` is idempotent as an
+  exact list equality (`normalize_locks(normalize_locks(locks, order), order) ==
+  normalize_locks(locks, order)`), and `index_order_preserved` states that when
+  normalized locks contain both axes, the first-occurrence index order
+  (A-before-B or B-before-A) in the output implies the same order in the input.
+  Supporting laws prove `lock_nodup(normalize_locks(...)) == True`, dedupe is
+  the identity on a disjoint no-duplicate accumulator
+  (`control_ir_ordered_locks_dedupe_seen_identity_on_nodup`),
+  `control_ir_lock_index_present`, and the index-order characterisations
+  `control_ir_ordered_locks_index_lt_A_B` and
+  `control_ir_ordered_locks_index_lt_B_A`. The index-order law still covers only
+  the two-axis alphabet.
 - **Canonical serialization / `programId`** for a normalized program shape
   with fixed JSON field order (`pack`, `metric`, `order`, `locks`, term tokens):
   a token encoding followed by a decoder proves
@@ -193,9 +202,9 @@ finite model:
 | Check | Command | Result |
 |---|---|---|
 | Default checker | `bend laws/spike/control-ir.bend --check-only` | **`ALL PROOFS CHECK`** |
-| Proven kernel | `bend laws/spike/control-ir.bend --verdict` | **`ALL PROOFS CHECK`** (Lean 4.34.0, 2026-12-15) |
-| Seeded mutants | `gimbal spec strength laws/spike/control-ir.bend --mutants laws/spike/control-ir.mutants.json --checker "bend {file} --check-only"` | **8 of 8 killed** (100%), 0 survived, 0 unknown |
-| Coverage | `gimbal spec coverage laws/spike` | 4 files, 35 laws, 65 behaviours, 100% |
+| Proven kernel | `bend laws/spike/control-ir.bend --verdict` | **`ALL PROOFS CHECK`** (Lean 4.34.0, 2026-12-16) |
+| Seeded mutants | `gimbal spec strength laws/spike/control-ir.bend --mutants laws/spike/control-ir.mutants.json --checker "bend {file} --check-only"` | **10 of 10 killed** (100%), 0 survived, 0 unknown |
+| Coverage | `gimbal spec coverage laws/spike` | 4 files, 42 laws, 75 behaviours, 100% |
 | Real ledger run | `gimbal spec repair laws/spike/control-ir.bend --checker "bend {file} --check-only" --laws laws/spike --mutants laws/spike/control-ir.mutants.json --ledger /tmp/ledger.json --json` | accepted, `checker.version` `bend 2.0.40`, `mutantKillRate` 1, ledger entry appended |
 
 What `control-ir.bend` proves:
@@ -217,7 +226,10 @@ What `control-ir.bend` proves:
 - **Ordered locks** — `lock_contains` membership is preserved by
   `dedupe_locks`, exact for `filter_locks_list` (in locks and in order), and
   therefore exact for `normalize_locks`; all proved over arbitrary
-  `List<LockAxis>` by structural induction.
+  `List<LockAxis>` by structural induction. Exact idempotence of
+  `normalize_locks` is proved at the list level, and `index_order_preserved`
+  proves first-occurrence index order is unchanged when both axes are present,
+  through the `LockIndex` result and supporting nodup/index lemmas.
 - **Canonical JSON/programId** — `NormProg` is encoded to a token stream in
   fixed field order and decoded back; the decoder round-trip proves canonical
   encoding injective on this model, and `Digest` decode gives the `programId`
@@ -232,12 +244,13 @@ resistance are not modelled. `Digest` wraps the canonical token list;
 collision resistance of the real hash remains an external cryptographic
 assumption.
 
-The eight seeded mutants are: `coeff_add` returning the left tick, `pick_add`
+The ten seeded mutants are: `coeff_add` returning the left tick, `pick_add`
 ignoring ablation, `normalize_dup` keeping the duplicate slot, `filter_locks`
 keeping locks not in the order, `lock_insert_new` dropping an unseen element,
 `filter_locks_list` ignoring the order, `prepend_axis` dropping a decoded axis,
-and `finish_add_res` returning an Ablate term for an Add token. Bend kills all
-eight.
+`finish_add_res` returning an Ablate term for an Add token, `normalize_locks`
+appending a duplicate A when A is present, and `index_lt_res` returning True
+whenever both indices are present. Bend kills all ten.
 
 Friction observed in this extension: Bend does not infer an unannotated
 constructor-valued `let` in a proof, so equality-chain intermediate values need

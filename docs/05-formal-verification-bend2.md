@@ -82,11 +82,12 @@ models the Control IR normalizer rules in Bend: two keyed sites, equal-key
 `add` merging, ablation suppressing `add`, zero-add drop, duplicate op
 normalization, lock filtering to order, and `normalize` idempotence (seven
 laws); it also extends the finite model to arbitrary ordered lock lists over a
-two-axis alphabet (dedupe and filter membership, three laws) and to a
+two-axis alphabet (membership, exact normalization idempotence, index-based
+order preservation and supporting nodup/index laws, ten laws) and to a
 fixed-field-order canonical token serialization with a decoder round-trip and
 a `programId` digest decode law (two laws). All four files pass `--check-only`
 and `--verdict` with Lean 4.34.0; phase1 and phase2 ship four seeded mutants
-each and control-ir ships eight, and all sixteen are killed by
+each and control-ir ships ten, and all eighteen are killed by
 `bend --check-only` (see `research/notes/bend-spike.md`). The signed proof uses
 pair-of-`Nat` quotient equality rather than a canonical sign-magnitude type;
 the control-ir proof is a finite two-site/two-axis model with positive
@@ -210,11 +211,11 @@ and `runSpecStrength` run seeded find/replace mutants. The CLI exposes
 survivors and unknowns; an unanswered checker is never a kill). Seeded mutants
 of `laws/spike/phase1.bend`, `laws/spike/phase2.bend` and
 `laws/spike/control-ir.bend` are shipped in their `*.mutants.json` files (four,
-four and eight respectively) and all sixteen are killed by Bend. The
+four and ten respectively) and all eighteen are killed by Bend. The
 law-coverage view (item 3) is `gimbal spec coverage <dir> [--json]`: it
 statically parses Bend `law` statements and non-proof `def` signatures, follows
 calls from law-named behaviours to the defs they use, and reports covered and
-uncovered behaviours (35 laws cover all 65 behaviours in `laws/spike` at the
+uncovered behaviours (42 laws cover all 75 behaviours in `laws/spike` at the
 time of writing). It is a signature-coverage report, not a claim about law
 strength.
 The repair-prompt loop (item 4) and evidence-ledger record (item 5) are built in

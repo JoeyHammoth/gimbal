@@ -18,6 +18,11 @@
 #   * arbitrary ordered lock lists over the two-axis alphabet: first-occurrence
 #     dedupe and an order-preserving filter whose membership is proved exactly
 #     (dedupe, filter and normalized-lock membership laws);
+#   * exact list-level idempotence of `normalize_locks` (dedupe is identity on
+#     a no-duplicate list, filter preserves no-duplicates and is idempotent) and
+#     index-based order preservation: the zero-based first-occurrence index of
+#     each axis has the same relative order after normalization when both axes
+#     are present (proved for the two-axis alphabet);
 #   * a canonical token serialization for a normalized program shape with fixed
 #     JSON field order and a decoder. Decoding the encoded program returns the
 #     original normalized program, so canonical bytes are injective on that
@@ -1207,3 +1212,833 @@ law control_ir_program_id_decodes:
 
 def control_ir_program_id_decodes(p):
   dec_prog_enc(p)
+
+# ===========================================================================
+# Exact lock-normalization idempotence and index-based order preservation
+# ===========================================================================
+#
+# `normalize_locks` is filter(dedupe(...), order). The proofs below build the
+# list-level invariants needed for exact idempotence: `lock_nodup` (no axis
+# repeats), `lock_disjoint_seen` (an accumulator seen set shares no axis with
+# the remaining input), `dedupe_locks_seen_nodup_eq` (dedupe is identity on a
+# no-duplicate list) and `normalize_locks_idem` (normalizing twice equals once
+# as an exact list equality, not only membership).
+#
+# For order, `lock_index` returns the zero-based first-occurrence index of an
+# axis, or IdxNone. `index_order_preserved` states the index implication for
+# both A/B and B/A: when normalized locks contain both axes, A before B in the
+# output implies A before B in the input (and likewise B before A). The proof
+# shows the first-occurrence index order is unchanged by dedupe and order
+# filtering, using `lock_first_A_B` / `lock_first_B_A` and head preservation.
+# Limits unchanged: the lock alphabet is the two axes A and B, so this is not a
+# proof about arbitrary string axis IDs or more than two axes.
+
+def lock_nodup(xs: +List<LockAxis>) -> Bool:
+  match xs:
+    case Nil{}:
+      True{}
+    case Con{+h, +t}:
+      Bool.and(Bool.not(lock_contains(h, t)), lock_nodup(t))
+
+def lock_disjoint_seen(seen: +List<LockAxis>, +xs: +List<LockAxis>) -> Bool:
+  match seen:
+    case Nil{}:
+      True{}
+    case Con{+s, +st}:
+      Bool.and(Bool.not(lock_contains(s, xs)), lock_disjoint_seen(st, xs))
+
+def bool_and_true_left(a: Bool, b: Bool, +e: {Bool.and(a, b) == True{} : Bool})
+  -> {a == True{} : Bool}:
+  match a:
+    case True{}:
+      {==}
+    case False{}:
+      e
+
+def bool_and_true_right(a: Bool, b: Bool, +e: {Bool.and(a, b) == True{} : Bool})
+  -> {b == True{} : Bool}:
+  match a b:
+    case True{} True{}:
+      {==}
+    case True{} False{}:
+      e
+    case False{} True{}:
+      {==}
+    case False{} False{}:
+      e
+
+def bool_and_true_intro(a: Bool, b: Bool,
+    +ea: {a == True{} : Bool}, +eb: {b == True{} : Bool})
+  -> {Bool.and(a, b) == True{} : Bool}:
+  match a b:
+    case True{} True{}:
+      {==}
+    case True{} False{}:
+      eb
+    case False{} True{}:
+      ea
+    case False{} False{}:
+      ea
+
+def bool_not_true_false(a: Bool, +e: {Bool.not(a) == True{} : Bool})
+  -> {a == False{} : Bool}:
+  match a:
+    case False{}:
+      {==}
+    case True{}:
+      Equal.sym(Bool, False{}, True{}, e)
+
+def bool_not_false_true(a: Bool, +e: {a == False{} : Bool})
+  -> {Bool.not(a) == True{} : Bool}:
+  match a:
+    case False{}:
+      {==}
+    case True{}:
+      Equal.sym(Bool, True{}, False{}, e)
+
+def bool_or_false_right(a: Bool, b: Bool, +e: {Bool.or(a, b) == False{} : Bool})
+  -> {b == False{} : Bool}:
+  match a b:
+    case False{} False{}:
+      {==}
+    case False{} True{}:
+      e
+    case True{} False{}:
+      {==}
+    case True{} True{}:
+      e
+
+def bool_and_false_right(a: Bool)
+  -> {Bool.and(a, False{}) == False{} : Bool}:
+  match a:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def lock_contains_self_cons(+h: LockAxis, +t: +List<LockAxis>)
+  -> {lock_contains(h, Con{h, t}) == True{} : Bool}:
+  match h:
+    case A{}:
+      {==}
+    case B{}:
+      {==}
+
+def lock_disjoint_seen_not_member(+seen: +List<LockAxis>, +xs: +List<LockAxis>, +x: LockAxis,
+    +e_disj: {lock_disjoint_seen(seen, xs) == True{} : Bool},
+    +e_x_in_xs: {lock_contains(x, xs) == True{} : Bool})
+  -> {lock_contains(x, seen) == False{} : Bool}:
+  match seen x:
+    case Nil{} A{}:
+      {==}
+    case Nil{} B{}:
+      {==}
+    case Con{A{}, +st} A{}:
+      +e_not_s = bool_and_true_left(
+        Bool.not(lock_contains(A{}, xs)), lock_disjoint_seen(st, xs), e_disj)
+      +e_s_false = bool_not_true_false(lock_contains(A{}, xs), e_not_s)
+      Equal.trans(Bool, True{}, lock_contains(A{}, xs), False{},
+        Equal.sym(Bool, lock_contains(A{}, xs), True{}, e_x_in_xs),
+        e_s_false)
+    case Con{A{}, +st} B{}:
+      +e_st = bool_and_true_right(
+        Bool.not(lock_contains(A{}, xs)), lock_disjoint_seen(st, xs), e_disj)
+      lock_disjoint_seen_not_member(st, xs, B{}, e_st, e_x_in_xs)
+    case Con{B{}, +st} A{}:
+      +e_st = bool_and_true_right(
+        Bool.not(lock_contains(B{}, xs)), lock_disjoint_seen(st, xs), e_disj)
+      lock_disjoint_seen_not_member(st, xs, A{}, e_st, e_x_in_xs)
+    case Con{B{}, +st} B{}:
+      +e_not_s = bool_and_true_left(
+        Bool.not(lock_contains(B{}, xs)), lock_disjoint_seen(st, xs), e_disj)
+      +e_s_false = bool_not_true_false(lock_contains(B{}, xs), e_not_s)
+      Equal.trans(Bool, True{}, lock_contains(B{}, xs), False{},
+        Equal.sym(Bool, lock_contains(B{}, xs), True{}, e_x_in_xs),
+        e_s_false)
+
+def lock_disjoint_seen_weaken(+seen: +List<LockAxis>, +h: LockAxis, +t: +List<LockAxis>,
+    +e_disj: {lock_disjoint_seen(seen, Con{h, t}) == True{} : Bool})
+  -> {lock_disjoint_seen(seen, t) == True{} : Bool}:
+  match seen:
+    case Nil{}:
+      {==}
+    case Con{+s, +st}:
+      +e_not_s = bool_and_true_left(
+        Bool.not(lock_contains(s, Con{h, t})), lock_disjoint_seen(st, Con{h, t}), e_disj)
+      +e_s_false = bool_not_true_false(lock_contains(s, Con{h, t}), e_not_s)
+      +e_st = bool_and_true_right(
+        Bool.not(lock_contains(s, Con{h, t})), lock_disjoint_seen(st, Con{h, t}), e_disj)
+      +e_ih = lock_disjoint_seen_weaken(st, h, t, e_st)
+      +e_s_t_false = bool_or_false_right(lock_axis_eq(s, h), lock_contains(s, t), e_s_false)
+      +e_not_s_t = bool_not_false_true(lock_contains(s, t), e_s_t_false)
+      bool_and_true_intro(
+        Bool.not(lock_contains(s, t)), lock_disjoint_seen(st, t), e_not_s_t, e_ih)
+
+def dedupe_locks_seen_nodup_eq(+xs: +List<LockAxis>, +seen: +List<LockAxis>,
+    +e_nodup: {lock_nodup(xs) == True{} : Bool},
+    +e_disj: {lock_disjoint_seen(seen, xs) == True{} : Bool})
+  -> {dedupe_locks_seen(xs, seen) == xs : +List<LockAxis>}:
+  match xs:
+    case Nil{}:
+      {==}
+    case Con{+h, +t}:
+      +e_not_ht = bool_and_true_left(
+        Bool.not(lock_contains(h, t)), lock_nodup(t), e_nodup)
+      +e_ht_false = bool_not_true_false(lock_contains(h, t), e_not_ht)
+      +e_nodup_t = bool_and_true_right(
+        Bool.not(lock_contains(h, t)), lock_nodup(t), e_nodup)
+      +e_disj_t = lock_disjoint_seen_weaken(seen, h, t, e_disj)
+      +e_self = lock_contains_self_cons(h, t)
+      +e_hs_false = lock_disjoint_seen_not_member(seen, Con{h, t}, h, e_disj, e_self)
+      +e_not_ht_true = bool_not_false_true(lock_contains(h, t), e_ht_false)
+      +e_disj_next = bool_and_true_intro(
+        Bool.not(lock_contains(h, t)), lock_disjoint_seen(seen, t), e_not_ht_true, e_disj_t)
+      +eq_t = dedupe_locks_seen_nodup_eq(t, Con{h, seen}, e_nodup_t, e_disj_next)
+      +rest = dedupe_locks_seen(t, Con{h, seen})
+      +es = Equal.sym(Bool, lock_contains(h, seen), False{}, e_hs_false)
+      %es : {lock_insert_new(h, rest, _) == Con{h, t} : +List<LockAxis>}
+      Equal.cong(+List<LockAxis>, +List<LockAxis>, u => Con{h, u}, rest, t, eq_t)
+
+def dedupe_locks_nodup_eq(+xs: +List<LockAxis>,
+    +e_nodup: {lock_nodup(xs) == True{} : Bool})
+  -> {dedupe_locks(xs) == xs : +List<LockAxis>}:
+  dedupe_locks_seen_nodup_eq(xs, Nil{}, e_nodup, {==})
+
+def dedupe_locks_seen_nodup_dispatch(+h: LockAxis, +t: +List<LockAxis>, +seen: +List<LockAxis>,
+    +keep: Bool, +rest: +List<LockAxis>,
+    +e_nodup_rest: {lock_nodup(rest) == True{} : Bool},
+    +e_mem: {lock_contains(h, rest) == Bool.and(
+        lock_contains(h, t), Bool.not(lock_contains(h, Con{h, seen}))) : Bool})
+  -> {lock_nodup(lock_insert_new(h, rest, keep)) == True{} : Bool}:
+  match keep:
+    case True{}:
+      e_nodup_rest
+    case False{}:
+      +e_self = lock_contains_self_cons(h, seen)
+      +e_not_c = Equal.cong(Bool, Bool, u => Bool.not(u),
+        lock_contains(h, Con{h, seen}), True{}, e_self)
+      +e_and_eq = Equal.cong(Bool, Bool,
+        u => Bool.and(lock_contains(h, t), u),
+        Bool.not(lock_contains(h, Con{h, seen})), False{}, e_not_c)
+      +e_rhs = Equal.trans(Bool,
+        Bool.and(lock_contains(h, t), Bool.not(lock_contains(h, Con{h, seen}))),
+        Bool.and(lock_contains(h, t), False{}),
+        False{},
+        e_and_eq,
+        bool_and_false_right(lock_contains(h, t)))
+      +e_rest_false = Equal.trans(Bool,
+        lock_contains(h, rest),
+        Bool.and(lock_contains(h, t), Bool.not(lock_contains(h, Con{h, seen}))),
+        False{},
+        e_mem, e_rhs)
+      +e_not_rest = bool_not_false_true(lock_contains(h, rest), e_rest_false)
+      bool_and_true_intro(
+        Bool.not(lock_contains(h, rest)), lock_nodup(rest), e_not_rest, e_nodup_rest)
+
+def dedupe_locks_seen_nodup(+xs: +List<LockAxis>, +seen: +List<LockAxis>)
+  -> {lock_nodup(dedupe_locks_seen(xs, seen)) == True{} : Bool}:
+  match xs:
+    case Nil{}:
+      {==}
+    case Con{+h, +t}:
+      +rest = dedupe_locks_seen(t, Con{h, seen})
+      +ih = dedupe_locks_seen_nodup(t, Con{h, seen})
+      +mem = dedupe_locks_seen_membership(t, Con{h, seen}, h)
+      dedupe_locks_seen_nodup_dispatch(
+        h, t, seen, lock_contains(h, seen), rest, ih, mem)
+
+def dedupe_locks_nodup(+xs: +List<LockAxis>)
+  -> {lock_nodup(dedupe_locks(xs)) == True{} : Bool}:
+  dedupe_locks_seen_nodup(xs, Nil{})
+
+def bool_and_false_left(b: Bool)
+  -> {Bool.and(False{}, b) == False{} : Bool}:
+  {==}
+
+def filter_locks_list_idem_dispatch(+h: LockAxis, +t: +List<LockAxis>, +order: +List<LockAxis>,
+    +keep: Bool, +e: {lock_contains(h, order) == keep : Bool},
+    +rec: {filter_locks_list(filter_locks_list(t, order), order)
+      == filter_locks_list(t, order) : +List<LockAxis>})
+  -> {filter_locks_list(filter_locks_list(Con{h, t}, order), order)
+      == filter_locks_list(Con{h, t}, order) : +List<LockAxis>}:
+  match keep:
+    case True{}:
+      +es = Equal.sym(Bool, lock_contains(h, order), True{}, e)
+      %es : {filter_locks_list(lock_filter_put(h, filter_locks_list(t, order), _), order)
+             == lock_filter_put(h, filter_locks_list(t, order), _) : +List<LockAxis>}
+      %es : {lock_filter_put(h, filter_locks_list(filter_locks_list(t, order), order), _)
+             == Con{h, filter_locks_list(t, order)} : +List<LockAxis>}
+      Equal.cong(+List<LockAxis>, +List<LockAxis>,
+        u => Con{h, u},
+        filter_locks_list(filter_locks_list(t, order), order),
+        filter_locks_list(t, order),
+        rec)
+    case False{}:
+      +es = Equal.sym(Bool, lock_contains(h, order), False{}, e)
+      %es : {filter_locks_list(lock_filter_put(h, filter_locks_list(t, order), _), order)
+             == lock_filter_put(h, filter_locks_list(t, order), _) : +List<LockAxis>}
+      rec
+
+def filter_locks_list_idem(+xs: +List<LockAxis>, +order: +List<LockAxis>)
+  -> {filter_locks_list(filter_locks_list(xs, order), order)
+      == filter_locks_list(xs, order) : +List<LockAxis>}:
+  match xs:
+    case Nil{}:
+      {==}
+    case Con{+h, +t}:
+      +rec = filter_locks_list_idem(t, order)
+      filter_locks_list_idem_dispatch(h, t, order, lock_contains(h, order), {==}, rec)
+
+def filter_locks_list_nodup_dispatch(+h: LockAxis, +t: +List<LockAxis>, +order: +List<LockAxis>,
+    +ft: +List<LockAxis>, +keep: Bool,
+    +e_ht_false: {lock_contains(h, t) == False{} : Bool},
+    +e_nodup_ft: {lock_nodup(ft) == True{} : Bool},
+    +e_mem: {lock_contains(h, ft) == Bool.and(
+        lock_contains(h, t), lock_contains(h, order)) : Bool})
+  -> {lock_nodup(lock_filter_put(h, ft, keep)) == True{} : Bool}:
+  match keep:
+    case True{}:
+      +e_and_eq = Equal.cong(Bool, Bool,
+        u => Bool.and(u, lock_contains(h, order)),
+        lock_contains(h, t), False{}, e_ht_false)
+      +e_rhs = Equal.trans(Bool,
+        Bool.and(lock_contains(h, t), lock_contains(h, order)),
+        Bool.and(False{}, lock_contains(h, order)),
+        False{},
+        e_and_eq,
+        bool_and_false_left(lock_contains(h, order)))
+      +e_ft_false = Equal.trans(Bool,
+        lock_contains(h, ft),
+        Bool.and(lock_contains(h, t), lock_contains(h, order)),
+        False{},
+        e_mem, e_rhs)
+      +e_not_ft = bool_not_false_true(lock_contains(h, ft), e_ft_false)
+      bool_and_true_intro(
+        Bool.not(lock_contains(h, ft)), lock_nodup(ft), e_not_ft, e_nodup_ft)
+    case False{}:
+      e_nodup_ft
+
+def filter_locks_list_nodup(+xs: +List<LockAxis>, +order: +List<LockAxis>,
+    +e_nodup: {lock_nodup(xs) == True{} : Bool})
+  -> {lock_nodup(filter_locks_list(xs, order)) == True{} : Bool}:
+  match xs:
+    case Nil{}:
+      {==}
+    case Con{+h, +t}:
+      +e_not_ht = bool_and_true_left(
+        Bool.not(lock_contains(h, t)), lock_nodup(t), e_nodup)
+      +e_ht_false = bool_not_true_false(lock_contains(h, t), e_not_ht)
+      +e_nodup_t = bool_and_true_right(
+        Bool.not(lock_contains(h, t)), lock_nodup(t), e_nodup)
+      +ih = filter_locks_list_nodup(t, order, e_nodup_t)
+      +ft = filter_locks_list(t, order)
+      +mem = filter_locks_list_membership(t, order, h)
+      filter_locks_list_nodup_dispatch(
+        h, t, order, ft, lock_contains(h, order), e_ht_false, ih, mem)
+
+def normalize_locks_idem(+locks: +List<LockAxis>, +order: +List<LockAxis>)
+  -> {normalize_locks(normalize_locks(locks, order), order)
+      == normalize_locks(locks, order) : +List<LockAxis>}:
+  +ll = locks
+  +oo = order
+  +d = dedupe_locks(ll)
+  +f = filter_locks_list(d, oo)
+  +e_nodup_d = dedupe_locks_nodup(ll)
+  +e_nodup_f = filter_locks_list_nodup(d, oo, e_nodup_d)
+  +e_dedupe_f = dedupe_locks_nodup_eq(f, e_nodup_f)
+  +e_cong = Equal.cong(+List<LockAxis>, +List<LockAxis>,
+    u => filter_locks_list(u, oo), dedupe_locks(f), f, e_dedupe_f)
+  +e_fidem = filter_locks_list_idem(d, oo)
+  Equal.trans(+List<LockAxis>,
+    filter_locks_list(dedupe_locks(f), oo),
+    filter_locks_list(f, oo),
+    f,
+    e_cong, e_fidem)
+
+type IndexRes is Data:
+  IdxAt{at: Nat}
+  IdxNone{}
+
+def shift_index(r: IndexRes) -> IndexRes:
+  match r:
+    case IdxAt{i}:
+      IdxAt{1n+i}
+    case IdxNone{}:
+      IdxNone{}
+
+def lock_index(x: LockAxis, xs: +List<LockAxis>) -> IndexRes:
+  match x xs:
+    case A{} Nil{}:
+      IdxNone{}
+    case A{} Con{A{}, +t}:
+      IdxAt{0n}
+    case A{} Con{B{}, +t}:
+      shift_index(lock_index(A{}, t))
+    case B{} Nil{}:
+      IdxNone{}
+    case B{} Con{A{}, +t}:
+      shift_index(lock_index(B{}, t))
+    case B{} Con{B{}, +t}:
+      IdxAt{0n}
+
+def index_present(r: IndexRes) -> Bool:
+  match r:
+    case IdxAt{i}:
+      True{}
+    case IdxNone{}:
+      False{}
+
+def nat_lt(a: Nat, b: Nat) -> Bool:
+  match a b:
+    case 0n 0n:
+      False{}
+    case 0n 1n+q:
+      True{}
+    case 1n+p 0n:
+      False{}
+    case 1n+p 1n+q:
+      nat_lt(p, q)
+
+def index_lt_res(a: IndexRes, b: IndexRes) -> Bool:
+  match a b:
+    case IdxAt{i} IdxAt{j}:
+      nat_lt(i, j)
+    case _ _:
+      False{}
+
+def index_present_shift(r: IndexRes)
+  -> {index_present(shift_index(r)) == index_present(r) : Bool}:
+  match r:
+    case IdxAt{i}:
+      {==}
+    case IdxNone{}:
+      {==}
+
+def lock_index_present(x: LockAxis, xs: +List<LockAxis>)
+  -> {index_present(lock_index(x, xs)) == lock_contains(x, xs) : Bool}:
+  match x xs:
+    case A{} Nil{}:
+      {==}
+    case A{} Con{A{}, +t}:
+      {==}
+    case A{} Con{B{}, +t}:
+      +e_shift = index_present_shift(lock_index(A{}, t))
+      +ih = lock_index_present(A{}, t)
+      Equal.trans(Bool,
+        index_present(lock_index(A{}, Con{B{}, t})),
+        index_present(lock_index(A{}, t)),
+        lock_contains(A{}, t),
+        e_shift, ih)
+    case B{} Nil{}:
+      {==}
+    case B{} Con{A{}, +t}:
+      +e_shift = index_present_shift(lock_index(B{}, t))
+      +ih = lock_index_present(B{}, t)
+      Equal.trans(Bool,
+        index_present(lock_index(B{}, Con{A{}, t})),
+        index_present(lock_index(B{}, t)),
+        lock_contains(B{}, t),
+        e_shift, ih)
+    case B{} Con{B{}, +t}:
+      {==}
+
+def index_lt_zero_shift(r: IndexRes)
+  -> {index_lt_res(IdxAt{0n}, shift_index(r)) == index_present(r) : Bool}:
+  match r:
+    case IdxAt{i}:
+      {==}
+    case IdxNone{}:
+      {==}
+
+def index_lt_shift_zero(r: IndexRes)
+  -> {index_lt_res(shift_index(r), IdxAt{0n}) == False{} : Bool}:
+  match r:
+    case IdxAt{i}:
+      {==}
+    case IdxNone{}:
+      {==}
+
+def lock_first_A_B(xs: +List<LockAxis>) -> Bool:
+  match xs:
+    case Nil{}:
+      False{}
+    case Con{A{}, +t}:
+      lock_contains(B{}, t)
+    case Con{B{}, +t}:
+      False{}
+
+def lock_first_B_A(xs: +List<LockAxis>) -> Bool:
+  match xs:
+    case Nil{}:
+      False{}
+    case Con{A{}, +t}:
+      False{}
+    case Con{B{}, +t}:
+      lock_contains(A{}, t)
+
+def index_lt_A_B_eq(+xs: +List<LockAxis>)
+  -> {index_lt_res(lock_index(A{}, xs), lock_index(B{}, xs)) == lock_first_A_B(xs) : Bool}:
+  match xs:
+    case Nil{}:
+      {==}
+    case Con{A{}, +t}:
+      +e_zero = index_lt_zero_shift(lock_index(B{}, t))
+      +e_pres = lock_index_present(B{}, t)
+      Equal.trans(Bool,
+        index_lt_res(lock_index(A{}, Con{A{}, t}), lock_index(B{}, Con{A{}, t})),
+        index_present(lock_index(B{}, t)),
+        lock_contains(B{}, t),
+        e_zero, e_pres)
+    case Con{B{}, +t}:
+      index_lt_shift_zero(lock_index(A{}, t))
+
+def index_lt_B_A_eq(+xs: +List<LockAxis>)
+  -> {index_lt_res(lock_index(B{}, xs), lock_index(A{}, xs)) == lock_first_B_A(xs) : Bool}:
+  match xs:
+    case Nil{}:
+      {==}
+    case Con{A{}, +t}:
+      index_lt_shift_zero(lock_index(B{}, t))
+    case Con{B{}, +t}:
+      +e_zero = index_lt_zero_shift(lock_index(A{}, t))
+      +e_pres = lock_index_present(A{}, t)
+      Equal.trans(Bool,
+        index_lt_res(lock_index(B{}, Con{B{}, t}), lock_index(A{}, Con{B{}, t})),
+        index_present(lock_index(A{}, t)),
+        lock_contains(A{}, t),
+        e_zero, e_pres)
+
+def filter_cons_keep_true(+h: LockAxis, +t: +List<LockAxis>, +order: +List<LockAxis>,
+    +e: {lock_contains(h, order) == True{} : Bool})
+  -> {filter_locks_list(Con{h, t}, order) == Con{h, filter_locks_list(t, order)} : +List<LockAxis>}:
+  +es = Equal.sym(Bool, lock_contains(h, order), True{}, e)
+  %es : {lock_filter_put(h, filter_locks_list(t, order), _)
+         == Con{h, filter_locks_list(t, order)} : +List<LockAxis>}
+  {==}
+
+def normalize_locks_cons_A(+t: +List<LockAxis>, +order: +List<LockAxis>,
+    +e: {lock_contains(A{}, order) == True{} : Bool})
+  -> {normalize_locks(Con{A{}, t}, order)
+      == Con{A{}, filter_locks_list(dedupe_locks_seen(t, Con{A{}, Nil{}}), order)}
+      : +List<LockAxis>}:
+  +rest = dedupe_locks_seen(t, Con{A{}, Nil{}})
+  filter_cons_keep_true(A{}, rest, order, e)
+
+def normalize_locks_cons_B(+t: +List<LockAxis>, +order: +List<LockAxis>,
+    +e: {lock_contains(B{}, order) == True{} : Bool})
+  -> {normalize_locks(Con{B{}, t}, order)
+      == Con{B{}, filter_locks_list(dedupe_locks_seen(t, Con{B{}, Nil{}}), order)}
+      : +List<LockAxis>}:
+  +rest = dedupe_locks_seen(t, Con{B{}, Nil{}})
+  filter_cons_keep_true(B{}, rest, order, e)
+
+def normalize_order_contains(+locks: +List<LockAxis>, +order: +List<LockAxis>, +x: LockAxis,
+    +e_out: {lock_contains(x, normalize_locks(locks, order)) == True{} : Bool})
+  -> {lock_contains(x, order) == True{} : Bool}:
+  +mem = normalize_locks_membership(locks, order, x)
+  +e_sym = Equal.sym(Bool,
+    lock_contains(x, normalize_locks(locks, order)),
+    Bool.and(lock_contains(x, locks), lock_contains(x, order)),
+    mem)
+  +e_rhs = Equal.trans(Bool,
+    Bool.and(lock_contains(x, locks), lock_contains(x, order)),
+    lock_contains(x, normalize_locks(locks, order)),
+    True{},
+    e_sym, e_out)
+  bool_and_true_right(lock_contains(x, locks), lock_contains(x, order), e_rhs)
+
+def normalize_input_contains(+locks: +List<LockAxis>, +order: +List<LockAxis>, +x: LockAxis,
+    +e_out: {lock_contains(x, normalize_locks(locks, order)) == True{} : Bool})
+  -> {lock_contains(x, locks) == True{} : Bool}:
+  +mem = normalize_locks_membership(locks, order, x)
+  +e_sym = Equal.sym(Bool,
+    lock_contains(x, normalize_locks(locks, order)),
+    Bool.and(lock_contains(x, locks), lock_contains(x, order)),
+    mem)
+  +e_rhs = Equal.trans(Bool,
+    Bool.and(lock_contains(x, locks), lock_contains(x, order)),
+    lock_contains(x, normalize_locks(locks, order)),
+    True{},
+    e_sym, e_out)
+  bool_and_true_left(lock_contains(x, locks), lock_contains(x, order), e_rhs)
+
+def lock_first_A_B_norm_eq(+locks: +List<LockAxis>, +order: +List<LockAxis>,
+    +h_both: {Bool.and(
+        lock_contains(A{}, normalize_locks(locks, order)),
+        lock_contains(B{}, normalize_locks(locks, order))) == True{} : Bool})
+  -> {lock_first_A_B(normalize_locks(locks, order)) == lock_first_A_B(locks) : Bool}:
+  match locks:
+    case Nil{}:
+      {==}
+    case Con{A{}, +t}:
+      +e_A_out = bool_and_true_left(
+        lock_contains(A{}, normalize_locks(Con{A{}, t}, order)),
+        lock_contains(B{}, normalize_locks(Con{A{}, t}, order)), h_both)
+      +e_B_out = bool_and_true_right(
+        lock_contains(A{}, normalize_locks(Con{A{}, t}, order)),
+        lock_contains(B{}, normalize_locks(Con{A{}, t}, order)), h_both)
+      +e_A_ord = normalize_order_contains(Con{A{}, t}, order, A{}, e_A_out)
+      +e_B_in = normalize_input_contains(Con{A{}, t}, order, B{}, e_B_out)
+      +eq_norm = normalize_locks_cons_A(t, order, e_A_ord)
+      +tail : +List<LockAxis> = filter_locks_list(dedupe_locks_seen(t, Con{A{}, Nil{}}), order)
+      +ys : +List<LockAxis> = normalize_locks(Con{A{}, t}, order)
+      +e_lf_cong = Equal.cong(+List<LockAxis>, Bool, lock_first_A_B, ys, Con{A{}, tail}, eq_norm)
+      +e_B_cong = Equal.cong(+List<LockAxis>, Bool, u => lock_contains(B{}, u), ys, Con{A{}, tail}, eq_norm)
+      +e_B_tail = Equal.trans(Bool,
+        lock_contains(B{}, tail), lock_contains(B{}, Con{A{}, tail}), True{},
+        Equal.sym(Bool,
+          lock_contains(B{}, Con{A{}, tail}), lock_contains(B{}, tail), {==}),
+        Equal.trans(Bool,
+          lock_contains(B{}, Con{A{}, tail}),
+          lock_contains(B{}, ys),
+          True{},
+          Equal.sym(Bool, lock_contains(B{}, ys), lock_contains(B{}, Con{A{}, tail}), e_B_cong),
+          e_B_out))
+      +e_lf_ys = Equal.trans(Bool,
+        lock_first_A_B(ys), lock_first_A_B(Con{A{}, tail}), True{},
+        e_lf_cong, e_B_tail)
+      Equal.trans(Bool,
+        lock_first_A_B(ys), True{}, lock_first_A_B(Con{A{}, t}),
+        e_lf_ys,
+        Equal.sym(Bool, lock_first_A_B(Con{A{}, t}), True{}, e_B_in))
+    case Con{B{}, +t}:
+      +e_B_out = bool_and_true_right(
+        lock_contains(A{}, normalize_locks(Con{B{}, t}, order)),
+        lock_contains(B{}, normalize_locks(Con{B{}, t}, order)), h_both)
+      +e_B_ord = normalize_order_contains(Con{B{}, t}, order, B{}, e_B_out)
+      +eq_norm = normalize_locks_cons_B(t, order, e_B_ord)
+      +tail : +List<LockAxis> = filter_locks_list(dedupe_locks_seen(t, Con{B{}, Nil{}}), order)
+      +ys : +List<LockAxis> = normalize_locks(Con{B{}, t}, order)
+      +e_lf_cong = Equal.cong(+List<LockAxis>, Bool, lock_first_A_B, ys, Con{B{}, tail}, eq_norm)
+      e_lf_cong
+
+def lock_first_B_A_norm_eq(+locks: +List<LockAxis>, +order: +List<LockAxis>,
+    +h_both: {Bool.and(
+        lock_contains(A{}, normalize_locks(locks, order)),
+        lock_contains(B{}, normalize_locks(locks, order))) == True{} : Bool})
+  -> {lock_first_B_A(normalize_locks(locks, order)) == lock_first_B_A(locks) : Bool}:
+  match locks:
+    case Nil{}:
+      {==}
+    case Con{A{}, +t}:
+      +e_A_out = bool_and_true_left(
+        lock_contains(A{}, normalize_locks(Con{A{}, t}, order)),
+        lock_contains(B{}, normalize_locks(Con{A{}, t}, order)), h_both)
+      +e_A_ord = normalize_order_contains(Con{A{}, t}, order, A{}, e_A_out)
+      +eq_norm = normalize_locks_cons_A(t, order, e_A_ord)
+      +tail : +List<LockAxis> = filter_locks_list(dedupe_locks_seen(t, Con{A{}, Nil{}}), order)
+      +ys : +List<LockAxis> = normalize_locks(Con{A{}, t}, order)
+      Equal.cong(+List<LockAxis>, Bool, lock_first_B_A, ys, Con{A{}, tail}, eq_norm)
+    case Con{B{}, +t}:
+      +e_A_out = bool_and_true_left(
+        lock_contains(A{}, normalize_locks(Con{B{}, t}, order)),
+        lock_contains(B{}, normalize_locks(Con{B{}, t}, order)), h_both)
+      +e_B_out = bool_and_true_right(
+        lock_contains(A{}, normalize_locks(Con{B{}, t}, order)),
+        lock_contains(B{}, normalize_locks(Con{B{}, t}, order)), h_both)
+      +e_B_ord = normalize_order_contains(Con{B{}, t}, order, B{}, e_B_out)
+      +eq_norm = normalize_locks_cons_B(t, order, e_B_ord)
+      +tail : +List<LockAxis> = filter_locks_list(dedupe_locks_seen(t, Con{B{}, Nil{}}), order)
+      +ys : +List<LockAxis> = normalize_locks(Con{B{}, t}, order)
+      +e_lf_cong = Equal.cong(+List<LockAxis>, Bool, lock_first_B_A, ys, Con{B{}, tail}, eq_norm)
+      +e_A_cong = Equal.cong(+List<LockAxis>, Bool, u => lock_contains(A{}, u), ys, Con{B{}, tail}, eq_norm)
+      +e_A_tail = Equal.trans(Bool,
+        lock_contains(A{}, tail), lock_contains(A{}, Con{B{}, tail}), True{},
+        Equal.sym(Bool, lock_contains(A{}, Con{B{}, tail}), lock_contains(A{}, tail), {==}),
+        Equal.trans(Bool,
+          lock_contains(A{}, Con{B{}, tail}),
+          lock_contains(A{}, ys),
+          True{},
+          Equal.sym(Bool, lock_contains(A{}, ys), lock_contains(A{}, Con{B{}, tail}), e_A_cong),
+          e_A_out))
+      +e_lf_ys = Equal.trans(Bool,
+        lock_first_B_A(ys), lock_first_B_A(Con{B{}, tail}), True{},
+        e_lf_cong, e_A_tail)
+      +e_A_in = normalize_input_contains(Con{B{}, t}, order, A{}, e_A_out)
+      Equal.trans(Bool,
+        lock_first_B_A(ys), True{}, lock_first_B_A(Con{B{}, t}),
+        e_lf_ys,
+        Equal.sym(Bool, lock_first_B_A(Con{B{}, t}), True{}, e_A_in))
+
+def bool_or_not_self(a: Bool)
+  -> {Bool.or(Bool.not(a), a) == True{} : Bool}:
+  match a:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def bool_implies_true_intro(a: Bool, b: Bool,
+    f: ({a == True{} : Bool} -> {b == True{} : Bool}))
+  -> {Bool.or(Bool.not(a), b) == True{} : Bool}:
+  match a:
+    case False{}:
+      {==}
+    case True{}:
+      f({==})
+
+def index_order_inner_true(+locks: +List<LockAxis>, +order: +List<LockAxis>,
+    +h_both: {Bool.and(
+        lock_contains(A{}, normalize_locks(locks, order)),
+        lock_contains(B{}, normalize_locks(locks, order))) == True{} : Bool})
+  -> {Bool.and(
+        Bool.or(Bool.not(index_lt_res(lock_index(A{}, normalize_locks(locks, order)),
+                                      lock_index(B{}, normalize_locks(locks, order)))),
+                index_lt_res(lock_index(A{}, locks), lock_index(B{}, locks))),
+        Bool.or(Bool.not(index_lt_res(lock_index(B{}, normalize_locks(locks, order)),
+                                      lock_index(A{}, normalize_locks(locks, order)))),
+                index_lt_res(lock_index(B{}, locks), lock_index(A{}, locks))))
+      == True{} : Bool}:
+  +ys : +List<LockAxis> = normalize_locks(locks, order)
+  +e_lf = lock_first_A_B_norm_eq(locks, order, h_both)
+  +e_idx_ys = index_lt_A_B_eq(ys)
+  +e_idx_l = index_lt_A_B_eq(locks)
+  +e_idx_eq = Equal.trans(Bool,
+    index_lt_res(lock_index(A{}, ys), lock_index(B{}, ys)),
+    lock_first_A_B(ys),
+    index_lt_res(lock_index(A{}, locks), lock_index(B{}, locks)),
+    e_idx_ys,
+    Equal.trans(Bool,
+      lock_first_A_B(ys),
+      lock_first_A_B(locks),
+      index_lt_res(lock_index(A{}, locks), lock_index(B{}, locks)),
+      e_lf,
+      Equal.sym(Bool,
+        index_lt_res(lock_index(A{}, locks), lock_index(B{}, locks)),
+        lock_first_A_B(locks),
+        e_idx_l)))
+  +e_A_out = bool_and_true_left(
+    lock_contains(A{}, ys), lock_contains(B{}, ys), h_both)
+  +e_B_out = bool_and_true_right(
+    lock_contains(A{}, ys), lock_contains(B{}, ys), h_both)
+  +e_lf_B = lock_first_B_A_norm_eq(locks, order, h_both)
+  +e_idxB_ys = index_lt_B_A_eq(ys)
+  +e_idxB_l = index_lt_B_A_eq(locks)
+  +e_idxB_eq = Equal.trans(Bool,
+    index_lt_res(lock_index(B{}, ys), lock_index(A{}, ys)),
+    lock_first_B_A(ys),
+    index_lt_res(lock_index(B{}, locks), lock_index(A{}, locks)),
+    e_idxB_ys,
+    Equal.trans(Bool,
+      lock_first_B_A(ys),
+      lock_first_B_A(locks),
+      index_lt_res(lock_index(B{}, locks), lock_index(A{}, locks)),
+      e_lf_B,
+      Equal.sym(Bool,
+        index_lt_res(lock_index(B{}, locks), lock_index(A{}, locks)),
+        lock_first_B_A(locks),
+        e_idxB_l)))
+  +outA : Bool = index_lt_res(lock_index(A{}, ys), lock_index(B{}, ys))
+  +inA : Bool = index_lt_res(lock_index(A{}, locks), lock_index(B{}, locks))
+  +outB : Bool = index_lt_res(lock_index(B{}, ys), lock_index(A{}, ys))
+  +inB : Bool = index_lt_res(lock_index(B{}, locks), lock_index(A{}, locks))
+  +e_imp1 = Equal.cong(Bool, Bool,
+    u => Bool.or(Bool.not(outA), u), inA, outA,
+    Equal.sym(Bool, outA, inA, e_idx_eq))
+  +imp1 = Equal.trans(Bool,
+    Bool.or(Bool.not(outA), inA),
+    Bool.or(Bool.not(outA), outA),
+    True{},
+    e_imp1, bool_or_not_self(outA))
+  +e_imp2 = Equal.cong(Bool, Bool,
+    u => Bool.or(Bool.not(outB), u), inB, outB,
+    Equal.sym(Bool, outB, inB, e_idxB_eq))
+  +imp2 = Equal.trans(Bool,
+    Bool.or(Bool.not(outB), inB),
+    Bool.or(Bool.not(outB), outB),
+    True{},
+    e_imp2, bool_or_not_self(outB))
+  bool_and_true_intro(
+    Bool.or(Bool.not(index_lt_res(lock_index(A{}, ys), lock_index(B{}, ys))),
+            index_lt_res(lock_index(A{}, locks), lock_index(B{}, locks))),
+    Bool.or(Bool.not(index_lt_res(lock_index(B{}, ys), lock_index(A{}, ys))),
+            index_lt_res(lock_index(B{}, locks), lock_index(A{}, locks))),
+    imp1, imp2)
+
+def index_order_preserved(+locks: +List<LockAxis>, +order: +List<LockAxis>) -> Bool:
+  +ys : +List<LockAxis> = normalize_locks(locks, order)
+  Bool.or(
+    Bool.not(Bool.and(lock_contains(A{}, ys), lock_contains(B{}, ys))),
+    Bool.and(
+      Bool.or(Bool.not(index_lt_res(lock_index(A{}, ys), lock_index(B{}, ys))),
+              index_lt_res(lock_index(A{}, locks), lock_index(B{}, locks))),
+      Bool.or(Bool.not(index_lt_res(lock_index(B{}, ys), lock_index(A{}, ys))),
+              index_lt_res(lock_index(B{}, locks), lock_index(A{}, locks)))))
+
+def index_order_preserved_true(+locks: +List<LockAxis>, +order: +List<LockAxis>)
+  -> {index_order_preserved(locks, order) == True{} : Bool}:
+  +both : Bool = Bool.and(
+    lock_contains(A{}, normalize_locks(locks, order)),
+    lock_contains(B{}, normalize_locks(locks, order)))
+  bool_implies_true_intro(both,
+    Bool.and(
+      Bool.or(Bool.not(index_lt_res(lock_index(A{}, normalize_locks(locks, order)),
+                                    lock_index(B{}, normalize_locks(locks, order)))),
+              index_lt_res(lock_index(A{}, locks), lock_index(B{}, locks))),
+      Bool.or(Bool.not(index_lt_res(lock_index(B{}, normalize_locks(locks, order)),
+                                    lock_index(A{}, normalize_locks(locks, order)))),
+              index_lt_res(lock_index(B{}, locks), lock_index(A{}, locks)))),
+    h => index_order_inner_true(locks, order, h))
+
+law control_ir_ordered_locks_index_order:
+  for locks: +List<LockAxis>
+  for order: +List<LockAxis>
+  {index_order_preserved(locks, order) == True{} : Bool}
+
+def control_ir_ordered_locks_index_order(locks, order):
+  index_order_preserved_true(locks, order)
+
+law control_ir_ordered_locks_normalize_idempotent:
+  for locks: +List<LockAxis>
+  for order: +List<LockAxis>
+  {normalize_locks(normalize_locks(locks, order), order)
+    == normalize_locks(locks, order) : +List<LockAxis>}
+
+def control_ir_ordered_locks_normalize_idempotent(locks, order):
+  normalize_locks_idem(locks, order)
+
+law control_ir_ordered_locks_dedupe_seen_identity_on_nodup:
+  for xs: +List<LockAxis>
+  for seen: +List<LockAxis>
+  for e_nodup: {lock_nodup(xs) == True{} : Bool}
+  for e_disj: {lock_disjoint_seen(seen, xs) == True{} : Bool}
+  {dedupe_locks_seen(xs, seen) == xs : +List<LockAxis>}
+
+def control_ir_ordered_locks_dedupe_seen_identity_on_nodup(xs, seen, e_nodup, e_disj):
+  dedupe_locks_seen_nodup_eq(xs, seen, e_nodup, e_disj)
+
+law control_ir_lock_index_present:
+  for x: LockAxis
+  for xs: +List<LockAxis>
+  {index_present(lock_index(x, xs)) == lock_contains(x, xs) : Bool}
+
+def control_ir_lock_index_present(x, xs):
+  lock_index_present(x, xs)
+
+law control_ir_ordered_locks_index_lt_A_B:
+  for xs: +List<LockAxis>
+  {index_lt_res(lock_index(A{}, xs), lock_index(B{}, xs)) == lock_first_A_B(xs) : Bool}
+
+def control_ir_ordered_locks_index_lt_A_B(xs):
+  index_lt_A_B_eq(xs)
+
+law control_ir_ordered_locks_index_lt_B_A:
+  for xs: +List<LockAxis>
+  {index_lt_res(lock_index(B{}, xs), lock_index(A{}, xs)) == lock_first_B_A(xs) : Bool}
+
+def control_ir_ordered_locks_index_lt_B_A(xs):
+  index_lt_B_A_eq(xs)
+
+def normalize_locks_nodup(+locks: +List<LockAxis>, +order: +List<LockAxis>)
+  -> {lock_nodup(normalize_locks(locks, order)) == True{} : Bool}:
+  +d = dedupe_locks(locks)
+  +e_d = dedupe_locks_nodup(locks)
+  filter_locks_list_nodup(d, order, e_d)
+
+law control_ir_ordered_locks_normalized_nodup:
+  for locks: +List<LockAxis>
+  for order: +List<LockAxis>
+  {lock_nodup(normalize_locks(locks, order)) == True{} : Bool}
+
+def control_ir_ordered_locks_normalized_nodup(locks, order):
+  normalize_locks_nodup(locks, order)

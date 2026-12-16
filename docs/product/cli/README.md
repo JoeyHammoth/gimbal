@@ -702,7 +702,7 @@ has no `{file}` placeholder) under `--timeout`, and reports `killed` (`fail`),
 source) and the kill rate. Unknown is never counted as a kill. The committed
 `laws/spike/phase1.mutants.json` and `laws/spike/phase2.mutants.json` each
 have four mutants of the Bend spike, and `laws/spike/control-ir.mutants.json`
-has eight; Bend's checker kills all sixteen.
+has ten; Bend's checker kills all eighteen.
 
 ```bash
 gimbal spec freeze laws/spike --out /tmp/spike.lock.json
@@ -748,10 +748,10 @@ gimbal spec repair laws/spike/phase2.bend \
 $ gimbal spec coverage laws/spike
 spec        laws/spike
 files       4
-laws        35
-proofs      81
-behaviours  65
-covered     65
+laws        42
+proofs      127
+behaviours  75
+covered     75
 coverage    100%
 RESULT      pass
 ```
