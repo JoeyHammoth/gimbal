@@ -54,11 +54,12 @@ not: **no model has been run and no real pack exists.**
   BL-5 tick magnitudes), `laws/spike/phase2.bend` (full signed ℤ-lattice as
   pair-of-`Nat` coefficients with quotient equality, opposite-sign cancellation
   and `SignedProgram` merge/inverse) and `laws/spike/control-ir.bend` (finite
-  two-site Control IR model: seven normalizer laws, three arbitrary ordered
-  lock-list membership laws and two canonical-token/programId round-trip laws,
-  12 laws) pass `--check-only` and `--verdict` with Lean 4.34.0; 4/4 seeded
-  mutants for Phase 1, 4/4 for Phase 2 and 8/8 for Control IR are killed by
-  Bend (16/16). The math-library survey and the SymPy differential check are
+  two-site Control IR model: seven normalizer laws, ten arbitrary ordered
+  lock-list laws (membership, exact normalization idempotence, index-based
+  order preservation and supporting nodup/index lemmas) and two
+  canonical-token/programId round-trip laws, 19 laws) pass `--check-only` and
+  `--verdict` with Lean 4.34.0; 4/4 seeded mutants for Phase 1, 4/4 for Phase 2
+  and 10/10 for Control IR are killed by Bend (18/18). The math-library survey and the SymPy differential check are
   recorded in `research/notes/`.
 
 **Not built**
@@ -83,8 +84,9 @@ not: **no model has been run and no real pack exists.**
   the EasySteer path is tested only with a stand-in module and fake engine.
 - The full production Bend 2 law set. The Phase 0–3 spike laws pass `--verdict`
   under Lean 4.34.0 and `control-ir.bend` proves the normalizer rules, arbitrary
-  ordered lock-list membership and canonical-token/programId round-trips over
-  finite two-axis models, but arbitrary key strings, scope/layer/schedule
+  ordered lock-list membership, exact normalization idempotence, index-based
+  order preservation and canonical-token/programId round-trips over finite
+two-axis models, but arbitrary key strings, scope/layer/schedule
   coefficients, JSON byte escaping, SHA-256 compression/collision resistance
   and the stability gate are still open. The signed proof represents
   coefficients as pairs of `Nat` with quotient equality, not as a canonical

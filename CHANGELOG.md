@@ -19,6 +19,14 @@ an RFC and a migration note.
   `gimbal-evidence-1` entry (laws hash, checker name/version/mode, fuel `null`
   when unreported, attempts, optional mutant-kill rate from `--mutants`). The
   pure loop and ledger codec are in `packages/core/src/verification.ts`.
+- `laws/spike/control-ir.bend` strengthens the ordered lock-list model with
+  seven laws: exact list-level normalization idempotence, index-based order
+  preservation over the two-axis alphabet, and supporting no-duplicate,
+  index-present, index-order and disjoint-dedupe lemma laws.
+  `laws/spike/control-ir.mutants.json` adds two seeded mutants (normalization
+  appending a duplicate when an axis is present, and an always-true index
+  comparison), and Bend kills all ten (10/10). `laws/spike` coverage is 42 laws
+  over 75 behaviours (100%).
 - `research/notes/easysteer-live-blocker.md` records the blocked EasySteer
   live GPU follow-up: the exact missing `vllm.steer_vectors` startup failure,
   the current macOS/no-CUDA/no-credential environment, what fake-engine tests
@@ -38,7 +46,7 @@ an RFC and a migration note.
   behaviours, covered count, coverage rate and uncovered `file:name` gaps. It
   is a static signature report: it exits 0 even with gaps (`ok` in JSON says
   whether any remain) and does not claim a law is strong enough. On
-  `laws/spike` it reports 35 laws covering all 65 behaviours.
+  `laws/spike` it reports 42 laws covering all 75 behaviours.
 
 - `gimbal spec freeze <dir>`, `gimbal spec check <dir> --lock <file>` and
   `gimbal spec strength <file> --mutants <json> --checker "cmd with {file}"`
@@ -83,18 +91,20 @@ an RFC and a migration note.
   mutants, all killed by Bend (4/4). The model uses pair-of-`Nat` quotient
   equality rather than canonical sign-magnitude.
 
-- `laws/spike/control-ir.bend` adds twelve Bend 2 laws for a finite Control IR
-  model: seven normalizer laws (same-site add merging and commutativity,
-  ablation suppressing add, zero-add drop, duplicate ablate/flip/clamp/rot
-  dedupe, lock filtering to order, and `normalize_program` idempotence over two
-  keyed sites and two-axis order/locks), three arbitrary ordered lock-list laws
-  over the two-axis alphabet (first-occurrence dedupe membership, order-filter
-  membership and normalized-lock membership), and two canonical serialization
-  laws (the fixed-order token encoding of a normalized program shape decodes
-  back to the original, and a `programId` digest of those bytes decodes back to
-  the program). `--check-only` and the Lean 4.34.0 `--verdict` recheck print
-  `ALL PROOFS CHECK`; `laws/spike/control-ir.mutants.json` has eight seeded
-  mutants, all killed by Bend (8/8). Limits: positive successor ticks (the
+- `laws/spike/control-ir.bend` now has nineteen Bend 2 laws for a finite
+  Control IR model: seven normalizer laws (same-site add merging and
+  commutativity, ablation suppressing add, zero-add drop, duplicate
+  ablate/flip/clamp/rot dedupe, lock filtering to order, and `normalize_program`
+  idempotence over two keyed sites and two-axis order/locks), ten arbitrary
+  ordered lock-list laws over the two-axis alphabet (first-occurrence dedupe
+  membership, order-filter membership, normalized-lock membership, exact
+  normalization idempotence, index-based order preservation and supporting
+  nodup/index/disjoint-set lemmas), and two canonical serialization laws (the
+  fixed-order token encoding of a normalized program shape decodes back to the
+  original, and a `programId` digest of those bytes decodes back to the
+  program). `--check-only` and the Lean 4.34.0 `--verdict` recheck print
+  `ALL PROOFS CHECK`; `laws/spike/control-ir.mutants.json` has ten seeded
+  mutants, all killed by Bend (10/10). Limits: positive successor ticks (the
   signed lattice is phase2), a two-axis list alphabet, no arbitrary key
   strings/scope/layer/schedule values, no JSON byte escaping and no SHA-256
   compression/collision-resistance proof (hash collision resistance remains an

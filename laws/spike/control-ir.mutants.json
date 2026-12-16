@@ -47,6 +47,18 @@
       "description": "finish_add_res returns an Ablate term for Add tokens; control_ir_canonical_json_roundtrips should reject it",
       "find": "    case AxisOk{a} BoolOk{b}:\n      DProgOk{NormProg{pack, metric, order, locks, Add{a, b}}}",
       "replace": "    case AxisOk{a} BoolOk{b}:\n      DProgOk{NormProg{pack, metric, order, locks, Ablate{a}}}"
+    },
+    {
+      "id": "normalize-duplicates-a",
+      "description": "normalize_locks appends a duplicate A when A is present; exact idempotence no longer holds and the existing membership proof also rejects the changed normalization",
+      "find": "def normalize_locks(locks: +List<LockAxis>, +order: +List<LockAxis>) -> +List<LockAxis>:\n  filter_locks_list(dedupe_locks(locks), order)",
+      "replace": "def append_lock(xs: +List<LockAxis>, x: LockAxis) -> +List<LockAxis>:\n  match xs:\n    case Nil{}:\n      Con{x, Nil{}}\n    case Con{+h, +t}:\n      Con{h, append_lock(t, x)}\n\ndef duplicate_decide(+has_a: Bool, +xs: +List<LockAxis>) -> +List<LockAxis>:\n  match has_a:\n    case True{}:\n      append_lock(xs, A{})\n    case False{}:\n      xs\n\ndef duplicate_a_if_present(+xs: +List<LockAxis>) -> +List<LockAxis>:\n  duplicate_decide(lock_contains(A{}, xs), xs)\n\ndef normalize_locks(locks: +List<LockAxis>, +order: +List<LockAxis>) -> +List<LockAxis>:\n  duplicate_a_if_present(filter_locks_list(dedupe_locks(locks), order))"
+    },
+    {
+      "id": "index-lt-always-true",
+      "description": "index_lt_res returns True whenever both indices are present; the index-order and index-lemma laws should reject it",
+      "find": "def index_lt_res(a: IndexRes, b: IndexRes) -> Bool:\n  match a b:\n    case IdxAt{i} IdxAt{j}:\n      nat_lt(i, j)\n    case _ _:\n      False{}",
+      "replace": "def index_lt_res(a: IndexRes, b: IndexRes) -> Bool:\n  match a b:\n    case IdxAt{i} IdxAt{j}:\n      True{}\n    case _ _:\n      False{}"
     }
   ]
 }
