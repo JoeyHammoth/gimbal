@@ -315,7 +315,7 @@ column says what branch protection asks for, not what a workflow hopes to become
 | `live-check.yml` | daily 05:43, dispatch (`force_fail`) | `check`: `check-site.mjs --url` against the live Pages URL; open or update one issue on a scheduled failure; close it on a pass | No |
 | `schedule-watchdog.yml` | push `main`, dispatch (`force_stale`, `max_age_hours`) | `watch`: for every workflow that declares a cron, fail when GitHub reports it disabled or when its last scheduled run is older than that schedule's longest gap plus 12h; open or close one issue | No |
 | `wiki-sync.yml` | push `main` touching `docs/wiki/**`, dispatch | `sync`: copy `docs/wiki/` to the wiki repository when `WIKI_TOKEN` is configured, and skip with a notice otherwise; the docs site stays canonical | No |
-| `publish.yml` | release published, dispatch (`dry_run`) | `verify`: build, `pnpm check`, workflow inventory, site build, packed-package install and CLI smoke; `publish`: `pnpm -r publish --access public --provenance` for `@gimbal-llm/core` and `@gimbal-llm/cli` on release or dispatch with `dry_run: false` | No |
+| `publish.yml` | release published, dispatch (`dry_run`) | `verify`: build, `pnpm check`, workflow inventory, site build, packed-package install and CLI smoke; `publish`: npm 11.15+ publishes the packed `@gimbal-llm/core` and `@gimbal-llm/cli` tarballs with provenance on release or dispatch with `dry_run: false` | No |
 
 `node scripts/check-workflow-docs.mjs` compares that table with the files in
 `.github/workflows/`, and the count in the sentence above it with the same
@@ -499,9 +499,10 @@ Scripts and styles are referenced relatively, so the site works under the `/gimb
 **Status (Dec 2026):** `.github/workflows/publish.yml` publishes
 `@gimbal-llm/core` and `@gimbal-llm/cli` on a published GitHub release or a
 manual dispatch with `dry_run: false`. It runs `pnpm check`, builds the site and
-installs the packed tarballs before publishing with provenance. The private
-`@gimbal-llm/cockpit` package is not published. Changesets and automated version
-PRs are still planned.
+installs the packed tarballs before publishing with provenance. If npm stages a
+release, a maintainer approves it with 2FA (`npm stage approve <id>` or the
+Staged Packages tab). The private `@gimbal-llm/cockpit` package is not published.
+Changesets and automated version PRs are still planned.
 
 ## 10. Documentation site (GitHub Pages)
 

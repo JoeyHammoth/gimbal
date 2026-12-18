@@ -7,7 +7,7 @@ model was run" wherever that matters. See the
 [CLI reference](https://joeyhammoth.github.io/gimbal/cli/).
 
 **Is it production-ready?**
-No. It is version `0.1.0`, the npm packages are early releases, and nothing in
+No. It is version `0.1.1`, the npm packages are early releases, and nothing in
 the repository is above evidence level E2. The status table in the
 [README](https://github.com/JoeyHammoth/gimbal#what-is-built-and-what-is-not) is
 the honest list.
@@ -51,4 +51,4 @@ or the "Cite this repository" button on GitHub once the file is recognised.
 **Where are the npm packages?**
 `@gimbal-llm/core` is the library and `@gimbal-llm/cli` installs the `gimbal`
 command. The Cockpit is a private demo package and is not published. The
-packages are version `0.1.0`.
+packages are version `0.1.1`.

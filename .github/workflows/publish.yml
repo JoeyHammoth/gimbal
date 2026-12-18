@@ -81,7 +81,31 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Publish @gimbal-llm/core and @gimbal-llm/cli
-        run: pnpm -r publish --access public --no-git-checks --provenance
+      # npm 11.15+ supports provenance and staged publishing. pnpm pack rewrites
+      # the CLI's workspace dependency to the exact core version before npm
+      # publishes the tarball.
+      - name: Install npm CLI
+        run: npm install -g npm@11.15.0
+
+      - name: Pack packages
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/npm-packages"
+          (cd packages/core && pnpm pack --pack-destination "$RUNNER_TEMP/npm-packages")
+          (cd packages/cli && pnpm pack --pack-destination "$RUNNER_TEMP/npm-packages")
+
+      - name: Publish @gimbal-llm/core
+        run: |
+          set -euo pipefail
+          tarball=$(ls "$RUNNER_TEMP/npm-packages"/gimbal-llm-core-*.tgz)
+          npm publish "$tarball" --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Publish @gimbal-llm/cli
+        run: |
+          set -euo pipefail
+          tarball=$(ls "$RUNNER_TEMP/npm-packages"/gimbal-llm-cli-*.tgz)
+          npm publish "$tarball" --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

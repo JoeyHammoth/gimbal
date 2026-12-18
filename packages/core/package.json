@@ -1,6 +1,6 @@
 {
   "name": "@gimbal-llm/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The lawful core of Gimbal: Control IR, axis algebra, calibration and measurement. Pure, deterministic, no I/O.",
   "type": "module",
   "license": "Apache-2.0",
