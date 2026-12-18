@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Differential check: `@gimbal/core` against SymPy.
+ * Differential check: `@gimbal-llm/core` against SymPy.
  *
  * The core owns its linear algebra, so it needs an independent oracle. This
  * script generates deterministic integer matrices, asks SymPy for exact

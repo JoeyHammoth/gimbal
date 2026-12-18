@@ -21,7 +21,7 @@ them failing is a feature.
 | `packages/core/src/` | Pure: no I/O, no network, no `process`, no `Date.now`. Isomorphic (Node and browser). **Zero runtime dependencies.** |
 | `packages/core/test/` | `node:test` + `node:assert/strict`. Every guarantee gets a law-style test. |
 | `packages/cli/` | I/O lives here. Exit codes are the contract: `0` ok, `2` usage, `3` conformance, `4` coded error. |
-| `packages/cockpit/` | Static ESM, DOM only, no framework. Import `@gimbal/core` by package name; the site supplies the import map. |
+| `packages/cockpit/` | Static ESM, DOM only, no framework. Import `@gimbal-llm/core` by package name; the site supplies the import map. |
 | `docs/` | Prose. Update it with the code, in the same PR. |
 | `scripts/` | Build and maintenance. No dependency except `marked`. |
 

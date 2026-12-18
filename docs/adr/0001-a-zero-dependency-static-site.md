@@ -26,7 +26,7 @@ Build the site with `scripts/build-site.mjs`:
 - One layout function, a sidebar generated from `docs/` file names.
 - Relative links only, so the `/gimbal/` sub-path needs no `base` setting.
 - The Cockpit and the core are copied in as plain ESM; an import map resolves
-  `@gimbal/core` in the browser without a bundler.
+  `@gimbal-llm/core` in the browser without a bundler.
 
 ## Consequences
 

@@ -12,7 +12,7 @@ import {
   renderPrompt,
   term,
   type AxisPack,
-} from "@gimbal/core";
+} from "@gimbal-llm/core";
 import {
   comparisonDiff,
   comparisonLabel,

@@ -1,6 +1,6 @@
 """Pure GSP v0 decoding, exact activation math, budget and readouts.
 
-This mirrors the exact parts of ``@gimbal/core`` closely enough that the
+This mirrors the exact parts of ``@gimbal-llm/core`` closely enough that the
 existing conformance suite can run against the Python server over HTTP:
 program ids are the SHA-256 of the same canonical JSON, pack hashes are the
 same fixed-9-decimal digest, budget is the same triangle-inequality upper bound

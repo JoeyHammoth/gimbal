@@ -36,7 +36,7 @@ import {
   type SweepReport,
   type Verifier,
   type VerifierReport,
-} from "@gimbal/core";
+} from "@gimbal-llm/core";
 
 /** Deterministic demo pack: a synthetic stand-in, labelled as such in the UI. */
 export function demoPack(): AxisPack {

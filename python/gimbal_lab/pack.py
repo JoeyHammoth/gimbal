@@ -1,6 +1,6 @@
 """Axis Pack v1 writer and reader.
 
-The format is `gimbal-1`, the same JSON that `@gimbal/core` reads. The hash is
+The format is `gimbal-1`, the same JSON that `@gimbal-llm/core` reads. The hash is
 computed the way `packHash` does it in `packages/core/src/axes.ts`:
 
     gimbal-1\n{model}\n{id}|{layer}|{sigma or -}|{dir, nine decimals}\n...
@@ -13,7 +13,7 @@ the file back reproduces the stored hash.
 Safetensors is the binary container (`gimbal-safetensors-1`): one little-endian
 `F64` row per axis, with the pack metadata in the header. It is deliberately not
 a second pack format -- `gimbal-1` is still the format, and the hash is taken
-over the same values -- so a file written here reads in `@gimbal/core` with the
+over the same values -- so a file written here reads in `@gimbal-llm/core` with the
 same content address. `F64` is required: a narrower dtype would change the
 numbers the address covers.
 """

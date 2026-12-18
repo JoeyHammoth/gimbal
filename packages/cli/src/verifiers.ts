@@ -9,7 +9,7 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import type { Verifier, VerifierReport } from "@gimbal/core";
+import type { Verifier, VerifierReport } from "@gimbal-llm/core";
 
 function firstLine(text: string): string {
   return text.split(/\r?\n/, 1)[0]?.trim() ?? "";

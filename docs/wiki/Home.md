@@ -31,8 +31,9 @@ recipes. The **canonical documentation is the docs site**, not this wiki.
 
 ## Status in one paragraph
 
-Version `0.1.0`, run from a checkout. There is no npm release. The core, CLI,
-Cockpit and docs site are built and tested; the Python lab is a tested scaffold.
+Version `0.1.0`. `@gimbal-llm/core` and `@gimbal-llm/cli` are published on npm;
+the Cockpit is a private demo. The core, CLI, Cockpit and docs site are built and
+tested; the Python lab is a tested scaffold.
 No model backend is shipped and no model has been run, so every number in the
 demo comes from a **synthetic** pack and is exact rather than empirical. Nothing
 in the repository is above evidence level **E2**. The status table is in the

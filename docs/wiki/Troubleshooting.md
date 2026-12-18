@@ -5,7 +5,8 @@ the failures people hit first.
 
 ## `gimbal: command not found`
 
-There is no published binary. Run the checkout entry point:
+Install the published CLI with `npm install -g @gimbal-llm/cli`, or run the
+checkout entry point:
 
 ```bash
 pnpm steer help

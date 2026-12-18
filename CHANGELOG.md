@@ -10,6 +10,13 @@ an RFC and a migration note.
 
 ### Added
 
+- The public packages are renamed to the `@gimbal-llm` scope and published to
+  npm: `@gimbal-llm/core` (library) and `@gimbal-llm/cli` (the `gimbal`
+  command). `@gimbal-llm/cockpit` stays private. `.github/workflows/publish.yml`
+  verifies (`pnpm check`, workflow inventory, site build, packed-tarball install
+  and CLI contract) and publishes with provenance on a GitHub release or a
+  manual dispatch with `dry_run: false`; CI also runs the packed-package check.
+  `scripts/check-npm-packages.mjs` packs, installs and smoke-tests both tarballs.
 - `gimbal spec repair <artifact> --checker "cmd with {file}" [--repair "cmd"]`
   adds the bounded repair-prompt loop from docs/05 §6.3. A `fail` builds a
   `gimbal-repair-prompt-1` prompt with artifact/laws hashes and diagnostics;

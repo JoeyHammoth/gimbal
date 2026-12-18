@@ -299,7 +299,7 @@ docs/{adr/, security/, …}    rfcs/    research/{prereg/, ledger.yaml, …}    
 
 ### 9.2 Workflow inventory
 
-These are the eleven workflows that exist in `.github/workflows/`. The required
+These are the twelve workflows that exist in `.github/workflows/`. The required
 column says what branch protection asks for, not what a workflow hopes to become.
 
 | Workflow | Trigger | Jobs | Required check? |
@@ -315,6 +315,7 @@ column says what branch protection asks for, not what a workflow hopes to become
 | `live-check.yml` | daily 05:43, dispatch (`force_fail`) | `check`: `check-site.mjs --url` against the live Pages URL; open or update one issue on a scheduled failure; close it on a pass | No |
 | `schedule-watchdog.yml` | push `main`, dispatch (`force_stale`, `max_age_hours`) | `watch`: for every workflow that declares a cron, fail when GitHub reports it disabled or when its last scheduled run is older than that schedule's longest gap plus 12h; open or close one issue | No |
 | `wiki-sync.yml` | push `main` touching `docs/wiki/**`, dispatch | `sync`: copy `docs/wiki/` to the wiki repository when `WIKI_TOKEN` is configured, and skip with a notice otherwise; the docs site stays canonical | No |
+| `publish.yml` | release published, dispatch (`dry_run`) | `verify`: build, `pnpm check`, workflow inventory, site build, packed-package install and CLI smoke; `publish`: `pnpm -r publish --access public --provenance` for `@gimbal-llm/core` and `@gimbal-llm/cli` on release or dispatch with `dry_run: false` | No |
 
 `node scripts/check-workflow-docs.mjs` compares that table with the files in
 `.github/workflows/`, and the count in the sentence above it with the same
@@ -445,7 +446,7 @@ jobs:
         if: github.event_name == 'schedule'
         run: bend --verdict laws/main.bend
       - name: Mirror property tests
-        run: pnpm --filter @gimbal/core test:laws
+        run: pnpm --filter @gimbal-llm/core test:laws
 ```
 
 ### 9.5 Example: Pages deploy (`docs.yml`)
@@ -489,11 +490,18 @@ Scripts and styles are referenced relatively, so the site works under the `/gimb
 
 ### 9.6 Release and supply chain
 - **Conventional Commits** + **Changesets** (npm) / `release-please` equivalent for Python; automated version PRs.
-- **npm provenance** and **PyPI trusted publishing (OIDC)** — no long-lived tokens in secrets.
+- **npm provenance** via GitHub OIDC in `publish.yml`; the workflow authenticates to npm with the repository secret `NPM_TOKEN` for the `gimbal-llm` org until npm trusted publishing is configured. **PyPI trusted publishing (OIDC)** is the target for Python.
 - **SBOM** (CycloneDX) attached to releases; **sigstore/cosign** signatures for Docker images and Axis Packs; Docker images pinned by digest.
 - **Dependabot/Renovate** with grouped updates and a weekly cadence; lockfiles committed.
 - **Branch protection on `main`:** required checks, linear history, signed commits optional, no force pushes, CODEOWNERS review.
 - **Reproducibility check:** weekly job rebuilds a pack from a pinned config and compares hashes.
+
+**Status (Dec 2026):** `.github/workflows/publish.yml` publishes
+`@gimbal-llm/core` and `@gimbal-llm/cli` on a published GitHub release or a
+manual dispatch with `dry_run: false`. It runs `pnpm check`, builds the site and
+installs the packed tarballs before publishing with provenance. The private
+`@gimbal-llm/cockpit` package is not published. Changesets and automated version
+PRs are still planned.
 
 ## 10. Documentation site (GitHub Pages)
 

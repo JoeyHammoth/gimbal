@@ -15,12 +15,15 @@ programs: one is a shell over files, the other a panel over the same files.
 > The [Cockpit](../cockpit/README.md) is the graphical projection of the same
 > programs; this page covers the commands and the files they read.
 
-**Status:** version `0.1.0`, run from a checkout. There is no npm release, no
+**Status:** version `0.1.0`, published as `@gimbal-llm/cli` on npm. There is no
 model backend and no network access in any command: the CLI computes over files
 you give it. The example pack in the repository is synthetic, so its numbers are
 exact but they are not measurements of a real model.
 
 ## Run it
+
+The published package installs the `gimbal` command:
+`npm install -g @gimbal-llm/cli`. From a checkout, run:
 
 ```console
 $ pnpm install
@@ -28,9 +31,8 @@ $ pnpm build
 $ node packages/cli/bin/gimbal.mjs help
 ```
 
-`pnpm steer` is the same entry point, with arguments passed through. There is no
-published `gimbal` binary on `PATH`; for a shorter invocation, alias it from the
-repository root:
+`pnpm steer` is the same entry point, with arguments passed through. From a
+checkout, for a shorter invocation, alias it from the repository root:
 
 ```console
 $ alias gimbal="node $PWD/packages/cli/bin/gimbal.mjs"

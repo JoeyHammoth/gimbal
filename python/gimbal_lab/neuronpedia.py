@@ -8,7 +8,7 @@ per vector, 240 requests/hour) and the recorded fixtures replay the translation
 logic without a network. A hosted-API change should fail a fixture test rather
 than a demo.
 
-The core does not know this module exists. `@gimbal/core` declares the
+The core does not know this module exists. `@gimbal-llm/core` declares the
 `AxisSource` seam and validates provenance; every byte of I/O is here, behind an
 injectable `transport` and `sleep`, so tests are deterministic and no key is
 needed to run them.
@@ -136,7 +136,7 @@ class NeuronpediaSource:
 
     @property
     def provenance(self) -> dict[str, object]:
-        """The shape `AxisProvenance` in `@gimbal/core` validates."""
+        """The shape `AxisProvenance` in `@gimbal-llm/core` validates."""
         provenance: dict[str, object] = {
             "kind": "neuronpedia",
             "model": self.model,

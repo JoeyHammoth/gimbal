@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { sha256Hex } from "@gimbal/core";
+import { sha256Hex } from "@gimbal-llm/core";
 import { EXIT, main } from "../src/index.js";
 
 function fake(dir: string, name: string, body: string): string {

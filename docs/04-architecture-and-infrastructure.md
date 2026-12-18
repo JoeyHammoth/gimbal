@@ -284,7 +284,7 @@ Prompts/outputs are stored only locally unless the user opts in. Same schema fee
 ## 12. Extensibility & compatibility policy
 - **Semver** for packages; **GSP** versioned independently (`gsp/0`); **Axis Pack** `gimbal-1` with explicit migration notes.
 - **Deprecation**: two minor releases of warnings; migrations scripted (`gimbal migrate`).
-- **Plugin points** via the seams in §4.3; third-party backends/verifiers live in separate packages (`@gimbal/backend-*`).
+- **Plugin points** via the seams in §4.3; third-party backends/verifiers live in separate packages (`@gimbal-llm/backend-*`).
 
 ---
 
@@ -320,14 +320,14 @@ Versions are deliberately **not** pinned in this document: pin the latest stable
 
 | Package | Runtime dependencies (planned) | Dev dependencies | Notes |
 |---|---|---|---|
-| `@gimbal/core` | `zod`, `yaml`, `ml-matrix` | `typescript`, `vitest`, `fast-check`, `tsdown` (or `tsup`), `typedoc` | **≤3 runtime deps** (policy). Uses native `bigint`, `crypto.subtle`/Node `crypto` for SHA-256 — no hashing library |
-| `@gimbal/backends` | `@gimbal/core`, `eventsource-parser` | `msw` (HTTP mocking) | Native `fetch`/`AbortSignal`; adapters: `neuronpedia`, `gsp`, `easysteer`, `vllm-steering`, `saklas`, `prompt`, `decode` |
-| `@gimbal/verifiers` | `@gimbal/core`, `execa` | test fixtures (tiny Bend/Dafny files) | Spawns sandboxed external processes; no in-process proof code |
-| `@gimbal/cli` | `commander` (or `citty`), `picocolors`, `@gimbal/*` | `vitest`, `tsx` | Optional TUI later via `ink` |
-| `@gimbal/cockpit` | `react`, `react-dom`, `zustand`, `@radix-ui/*`, `@xyflow/react`, `codemirror` + `@codemirror/*` + `@lezer/*`, `d3-scale`, `d3-array`, `@tanstack/react-virtual`, `comlink`, `katex`, `@gimbal/core`, `@gimbal/backends` | `vite`, `@vitejs/plugin-react`, `@testing-library/react`, `playwright`, `@axe-core/playwright`, `vite-plugin-pwa` (optional) | Heavy math (Gram/orthogonalization) in a Web Worker via Comlink; CSS custom properties for theming; keys held in memory |
-| `@gimbal/vscode` (phase 4) | `vscode` API, `@gimbal/core`, `@gimbal/backends` | `@vscode/test-electron`, `esbuild` | Language support for `.steer` files |
-| `@gimbal/mcp` (phase 4) | `@modelcontextprotocol/sdk` (verify), `@gimbal/core` | — | Read-mostly tools; confirmation on writes |
-| `laws/` | Bend 2 (pinned binary) | `bend-cache`, lint | Not an npm package; invoked by CI and `@gimbal/verifiers` |
+| `@gimbal-llm/core` | `zod`, `yaml`, `ml-matrix` | `typescript`, `vitest`, `fast-check`, `tsdown` (or `tsup`), `typedoc` | **≤3 runtime deps** (policy). Uses native `bigint`, `crypto.subtle`/Node `crypto` for SHA-256 — no hashing library |
+| `@gimbal-llm/backends` | `@gimbal-llm/core`, `eventsource-parser` | `msw` (HTTP mocking) | Native `fetch`/`AbortSignal`; adapters: `neuronpedia`, `gsp`, `easysteer`, `vllm-steering`, `saklas`, `prompt`, `decode` |
+| `@gimbal-llm/verifiers` | `@gimbal-llm/core`, `execa` | test fixtures (tiny Bend/Dafny files) | Spawns sandboxed external processes; no in-process proof code |
+| `@gimbal-llm/cli` | `commander` (or `citty`), `picocolors`, `@gimbal-llm/*` | `vitest`, `tsx` | Optional TUI later via `ink` |
+| `@gimbal-llm/cockpit` | `react`, `react-dom`, `zustand`, `@radix-ui/*`, `@xyflow/react`, `codemirror` + `@codemirror/*` + `@lezer/*`, `d3-scale`, `d3-array`, `@tanstack/react-virtual`, `comlink`, `katex`, `@gimbal-llm/core`, `@gimbal-llm/backends` | `vite`, `@vitejs/plugin-react`, `@testing-library/react`, `playwright`, `@axe-core/playwright`, `vite-plugin-pwa` (optional) | Heavy math (Gram/orthogonalization) in a Web Worker via Comlink; CSS custom properties for theming; keys held in memory |
+| `@gimbal-llm/vscode` (phase 4) | `vscode` API, `@gimbal-llm/core`, `@gimbal-llm/backends` | `@vscode/test-electron`, `esbuild` | Language support for `.steer` files |
+| `@gimbal-llm/mcp` (phase 4) | `@modelcontextprotocol/sdk` (verify), `@gimbal-llm/core` | — | Read-mostly tools; confirmation on writes |
+| `laws/` | Bend 2 (pinned binary) | `bend-cache`, lint | Not an npm package; invoked by CI and `@gimbal-llm/verifiers` |
 | `docs` | `astro`, `@astrojs/starlight`, `remark-math`, `rehype-katex`, a Mermaid renderer plugin (verify current Starlight options) | `typedoc`, `typedoc-plugin-markdown`, `starlight-links-validator` (verify), `cspell`, `linkinator` | Cockpit build copied under `/app/` |
 
 Shared dev tooling (root): `eslint` + `typescript-eslint`, `prettier`, `turbo`, `@changesets/cli`, `lefthook` or `husky` (pre-commit), `knip` (unused deps), `publint`/`arethetypeswrong` (package correctness), `license-checker-rseidelsohn` (license allowlist).
@@ -382,7 +382,7 @@ Install shape: `uv sync --all-packages`; `pip install gimbal-lab[reps]` for user
 **Plugins of tools we use** (planned): Vite plugins (`@vitejs/plugin-react`, PWA optional), ESLint plugins (`typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-jsx-a11y`), Starlight plugins (link validator, KaTeX), CodeMirror extensions (Lezer language, linting), Playwright projects (Chromium/Firefox/WebKit), pytest plugins (`pytest-cov`, `hypothesis`, `pytest-asyncio`).
 
 ### 13.7 Dependency policy (summary)
-1. **Budgets:** `@gimbal/core` ≤ 3 direct runtime dependencies; `@gimbal/cli` ≤ 8; new runtime deps require an ADR with license, maintenance and size evidence ([10 §7.2](10-math-libraries-survey.md#72-adoption-rules)).
+1. **Budgets:** `@gimbal-llm/core` ≤ 3 direct runtime dependencies; `@gimbal-llm/cli` ≤ 8; new runtime deps require an ADR with license, maintenance and size evidence ([10 §7.2](10-math-libraries-survey.md#72-adoption-rules)).
 2. **Licenses:** allow Apache-2.0, MIT, BSD, ISC, MPL-2.0; deny GPL/AGPL in shipped artifacts; GPL tools only as external oracles.
 3. **Pins:** lockfiles committed; vLLM/EasySteer pinned exactly (steering plugins use private APIs and track specific vLLM releases); Bend pinned by version and checksum.
 4. **Updates:** Dependabot weekly with cooldown and grouping; ignored/pinned packages get a scheduled *canary* workflow instead ([08 §6.5](08-open-source-governance-ci-docs-site.md#65-dependency-management-and-dependabot)).
@@ -419,13 +419,13 @@ flowchart TB
     PARSER --> TYPES --> ALG --> ORTHO --> PLAN --> SEAMS
   end
 
-  subgraph BACKENDS["@gimbal/backends"]
+  subgraph BACKENDS["@gimbal-llm/backends"]
     ACT["Activation adapters"]
     PRM["Prompt backend"]
     DEC["Decode backend"]
   end
 
-  subgraph VERIFIERS["@gimbal/verifiers (sandboxed processes)"]
+  subgraph VERIFIERS["@gimbal-llm/verifiers (sandboxed processes)"]
     TESTS["Test runner"]
     BENDV["Bend 2"]
     DAFNY["Dafny"]
@@ -477,13 +477,13 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-  CORE["@gimbal/core"]
-  BACK["@gimbal/backends"]
-  VER["@gimbal/verifiers"]
-  CLI["@gimbal/cli"]
-  COCK["@gimbal/cockpit"]
-  VSC["@gimbal/vscode"]
-  MCP["@gimbal/mcp"]
+  CORE["@gimbal-llm/core"]
+  BACK["@gimbal-llm/backends"]
+  VER["@gimbal-llm/verifiers"]
+  CLI["@gimbal-llm/cli"]
+  COCK["@gimbal-llm/cockpit"]
+  VSC["@gimbal-llm/vscode"]
+  MCP["@gimbal-llm/mcp"]
   DOCS["docs (Starlight)"]
   LAWS["laws/ (Bend)"]
   LAB["gimbal_lab"]

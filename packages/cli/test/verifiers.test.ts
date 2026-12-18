@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { emptyProgram } from "@gimbal/core";
+import { emptyProgram } from "@gimbal-llm/core";
 import { bendVerifier, dafnyVerifier } from "../src/verifiers.js";
 
 const context = { program: emptyProgram("") };

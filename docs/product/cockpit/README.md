@@ -4,7 +4,7 @@ The Cockpit is a browser instrument panel over the same steering program the CLI
 compiles: a rail of calibrated axes, the Gram matrix, the norm budget and the
 text the program renders to.
 
-**Status:** a demo, not a workbench. It runs the compiled `@gimbal/core` in the
+**Status:** a demo, not a workbench. It runs the compiled `@gimbal-llm/core` in the
 browser against a synthetic six-axis pack. No model is called, no file is loaded
 from disk, and nothing is saved between visits. A Run Record can be pasted into
 the run drawer, where it is checked against the panel rather than executed. The
