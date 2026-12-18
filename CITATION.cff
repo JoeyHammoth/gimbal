@@ -12,7 +12,7 @@ type: software
 license: Apache-2.0
 repository-code: "https://github.com/JoeyHammoth/gimbal"
 url: "https://joeyhammoth.github.io/gimbal/"
-version: "0.1.0"
+version: "0.1.1"
 date-released: "2026-12-05"
 authors:
   - family-names: "Putradi"

@@ -15,7 +15,7 @@ programs: one is a shell over files, the other a panel over the same files.
 > The [Cockpit](../cockpit/README.md) is the graphical projection of the same
 > programs; this page covers the commands and the files they read.
 
-**Status:** version `0.1.0`, published as `@gimbal-llm/cli` on npm. There is no
+**Status:** version `0.1.1`, published as `@gimbal-llm/cli` on npm. There is no
 model backend and no network access in any command: the CLI computes over files
 you give it. The example pack in the repository is synthetic, so its numbers are
 exact but they are not measurements of a real model.
@@ -37,7 +37,7 @@ checkout, for a shorter invocation, alias it from the repository root:
 ```console
 $ alias gimbal="node $PWD/packages/cli/bin/gimbal.mjs"
 $ gimbal version
-0.1.0
+0.1.1
 ```
 
 ## Two files

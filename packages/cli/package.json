@@ -1,6 +1,6 @@
 {
   "name": "@gimbal-llm/cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The `gimbal` command line: axis checks, orthogonalization, steering, response matrix estimation.",
   "type": "module",
   "license": "Apache-2.0",

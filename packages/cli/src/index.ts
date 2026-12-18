@@ -127,7 +127,7 @@ import {
 
 export const EXIT = { ok: 0, usage: 2, conformance: 3, failure: 4 } as const;
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 
 interface Args {
   readonly positionals: string[];
