@@ -115,7 +115,7 @@ import {
   type Program,
   type Verifier,
   type EvidenceLedger,
-} from "@gimbal/core";
+} from "@gimbal-llm/core";
 import {
   bendVerifier,
   commandVerifier,

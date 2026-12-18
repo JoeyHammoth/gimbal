@@ -20,7 +20,7 @@ importers:
 
   packages/cli:
     dependencies:
-      '@gimbal/core':
+      '@gimbal-llm/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:
@@ -33,7 +33,7 @@ importers:
 
   packages/cockpit:
     dependencies:
-      '@gimbal/core':
+      '@gimbal-llm/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:

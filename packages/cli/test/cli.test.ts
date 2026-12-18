@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { sha256Hex } from "@gimbal/core";
+import { sha256Hex } from "@gimbal-llm/core";
 import { EXIT, main } from "../src/index.js";
 
 // dist/test -> dist -> packages/cli -> packages -> repository root

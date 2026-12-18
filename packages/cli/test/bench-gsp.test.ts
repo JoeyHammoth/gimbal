@@ -13,7 +13,7 @@ import {
   gspHealth,
   programId,
   type ConformanceServer,
-} from "@gimbal/core";
+} from "@gimbal-llm/core";
 
 const root = path.resolve(import.meta.dirname, "..", "..", "..", "..");
 const cli = path.join(root, "packages", "cli", "bin", "gimbal.mjs");

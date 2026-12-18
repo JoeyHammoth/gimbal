@@ -1,5 +1,5 @@
 /**
- * `@gimbal/core` — the lawful core.
+ * `@gimbal-llm/core` — the lawful core.
  *
  * Pure, deterministic, isomorphic: no I/O, no network, no process access. Every
  * export either computes an exact quantity, measures an empirical one, or refuses

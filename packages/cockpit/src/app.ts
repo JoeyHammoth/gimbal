@@ -21,7 +21,7 @@ import {
   type Program,
   type ResponseMatrix,
   type RunRecord,
-} from "@gimbal/core";
+} from "@gimbal-llm/core";
 import {
   DEFAULT_CLAMP_AXIS,
   DEFAULT_CLAMP_RANGE,

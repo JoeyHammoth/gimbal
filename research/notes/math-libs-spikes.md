@@ -101,4 +101,4 @@ unless a library is vendored or shipped; when it is, this table is the input.
 - The differential check in `scripts/check-sympy.mjs` found a real defect in the
   core's SVD on wide matrices; see `oracle-disagreements.md`. That is the point
   of having an oracle, and it is why the check is kept as a reproducible script.
-- No runtime dependency was added. `@gimbal/core` still has zero.
+- No runtime dependency was added. `@gimbal-llm/core` still has zero.

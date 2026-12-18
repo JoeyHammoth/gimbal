@@ -1,5 +1,5 @@
 {
-  "name": "@gimbal/cockpit",
+  "name": "@gimbal-llm/cockpit",
   "version": "0.1.0",
   "description": "The Gimbal Cockpit: a static, zero-install instrument panel for steering programs.",
   "type": "module",
@@ -11,7 +11,7 @@
     "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js"
   },
   "dependencies": {
-    "@gimbal/core": "workspace:*"
+    "@gimbal-llm/core": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

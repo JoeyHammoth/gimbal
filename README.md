@@ -151,8 +151,10 @@ The definition, with 23 feature cards and a falsifier for each, is
 | Browser (Cockpit) | A current browser with ES modules and Canvas; the smoke test runs in headless Chrome |
 | Network | No external network is needed; the HTTP checks use loopback, and no model endpoint is called |
 
-There is no published `gimbal` binary or npm release. Run it from a checkout with
-`pnpm steer`, or alias `packages/cli/bin/gimbal.mjs`.
+The library and CLI are published on npm as `@gimbal-llm/core` and
+`@gimbal-llm/cli`. Install the command with `npm install -g @gimbal-llm/cli`, or
+run it from a checkout with `pnpm steer` / `packages/cli/bin/gimbal.mjs`. The
+Cockpit is a private demo package and is not published.
 
 ## Contributing
 

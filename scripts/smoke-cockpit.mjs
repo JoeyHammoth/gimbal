@@ -299,7 +299,7 @@ try {
   await devtools.send("Page.navigate", { url: `http://127.0.0.1:${port}${PAGE}` });
 
   // Six axes render only if `app.js` loaded, the import map resolved
-  // `@gimbal/core` from the sub-path, and every element id `app.ts` looks up
+  // `@gimbal-llm/core` from the sub-path, and every element id `app.ts` looks up
   // exists. This is the wiring check the unit tests cannot make.
   await waitFor(
     devtools,

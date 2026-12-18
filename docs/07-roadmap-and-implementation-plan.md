@@ -41,7 +41,7 @@
 | 0.10 | Literature reading group + prereg template + ledger skeleton | R | `research/` scaffolding |
 | 0.11 | Confirm the attribution lines in NOTICE | P | note in README |
 | 0.12 | **Math-library spikes S1–S8** ([10 §8](10-math-libraries-survey.md#8-phase-01-spike-tasks-verification-of-this-survey)): install/smoke-test escnn, lie-nn, SymPy, DisCoPy; Mathlib name check; ml-matrix accuracy; license table | R/P | `research/notes/math-libs-spikes.md`, `THIRD_PARTY_NOTICES` |
-| 0.13 | Implement **T1 laws** G3, G7, M1 in `@gimbal/core` with property tests and differential tests vs SymPy ([09](09-lawful-steering-specification.md)) | P | first lawful-core release |
+| 0.13 | Implement **T1 laws** G3, G7, M1 in `@gimbal-llm/core` with property tests and differential tests vs SymPy ([09](09-lawful-steering-specification.md)) | P | first lawful-core release |
 | 0.14 | Dependabot + dependency-review + pinned-canary configured ([08 §6.5](08-open-source-governance-ci-docs-site.md#65-dependency-management-and-dependabot)) | P | `.github/dependabot.yml`, `tools/versions.toml` |
 
 **Status (Dec 2026):** 0.1–0.8, 0.10, 0.11 and 0.14 are done; 0.9 and 0.12 are

@@ -13,7 +13,7 @@ same name is prominent enough that the package names must be distinctive.
 |---|---|---|
 | npm | `gimbal` | **taken** — `0.0.0`, "a game - pre release" |
 | npm | `gimbal-steer` | free (404) |
-| npm | `@gimbal-llm/*` | scope free (404 on `@gimbal-llm/core`) |
+| npm | `@gimbal-llm/*` | scope owned; `@gimbal-llm/core` and `@gimbal-llm/cli` published |
 | PyPI | `gimbal` | **taken** — `0.1.1`, a molecular toolkit ("importing, creating, editing and querying molecula…") |
 | PyPI | `gimbal-steer` | free (404) |
 | crates.io | `gimbal` | **taken** — `0.1.0` |
@@ -45,9 +45,9 @@ word, is what can be owned.
 6. **Never** publish a package under the bare name on npm, PyPI or crates.io; the
    collisions above are real and one of them is an active CNCF project.
 
-The repository `package.json` is `private: true` and the packages are not
-published yet, so nothing needs renaming today. The names above are the release
-contract; when the first package is published, this file is the source of truth.
+The repository `package.json` is `private: true`. The public packages are
+published as `@gimbal-llm/core` and `@gimbal-llm/cli`; `@gimbal-llm/cockpit`
+stays private. This file is the source of truth for the names.
 
 ## 3. Alternates, if a trademark conflict appears
 

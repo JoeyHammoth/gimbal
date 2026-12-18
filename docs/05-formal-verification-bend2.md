@@ -201,7 +201,7 @@ Steering's role is *not* to prove anything; it modulates **how the generator beh
 4. **Repair prompts from diagnostics**, with budget limits and an explicit "unknown/timeout ≠ pass" verdict.
 5. **Evidence ledger entry per accepted artifact:** laws hash, checker version (+ `--verdict` status when used), prover fuel, mutant-kill rate. "Verified" in the UI always expands to *"verified against **these** laws by **this** checker"*.
 
-**Implemented now (Dec 2026).** `@gimbal/core` exports the pure guard and
+**Implemented now (Dec 2026).** `@gimbal-llm/core` exports the pure guard and
 meter in `packages/core/src/spec.ts`: `snapshotSpec` hashes a spec tree with
 SHA-256, `compareSpec` reports changed/added/removed files, `parseSpecMutants`
 and `runSpecStrength` run seeded find/replace mutants. The CLI exposes

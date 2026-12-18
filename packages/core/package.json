@@ -1,5 +1,5 @@
 {
-  "name": "@gimbal/core",
+  "name": "@gimbal-llm/core",
   "version": "0.1.0",
   "description": "The lawful core of Gimbal: Control IR, axis algebra, calibration and measurement. Pure, deterministic, no I/O.",
   "type": "module",
@@ -13,6 +13,22 @@
     }
   },
   "files": ["dist", "README.md"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JoeyHammoth/gimbal.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://joeyhammoth.github.io/gimbal/",
+  "bugs": {
+    "url": "https://github.com/JoeyHammoth/gimbal/issues"
+  },
+  "keywords": ["llm", "steering", "activation-steering", "control-ir", "gimbal"],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",

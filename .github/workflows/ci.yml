@@ -114,6 +114,12 @@ jobs:
           $G axes check examples/review-bot/pack.json > /dev/null || status=$?
           test "$status" -eq 3 || { echo "expected exit 3 for a failing pack, got $status"; exit 1; }
 
+      # The published tarballs must install and run outside the workspace, so
+      # the package names, files list and workspace dependency rewrite are
+      # checked before a release can publish them.
+      - name: Packed npm packages install and run
+        run: node scripts/check-npm-packages.mjs
+
   cockpit:
     name: cockpit smoke (chrome, node 22)
     runs-on: ubuntu-latest
