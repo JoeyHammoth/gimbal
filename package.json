@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "typescript": "^5.7.2",
-    "@types/node": "^22.10.2",
+    "@types/node": "^22.20.8",
     "marked": "^15.0.4"
   }
 }
