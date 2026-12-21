@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@types/node':
-        specifier: ^22.10.2
-        version: 22.20.7
+        specifier: ^22.20.8
+        version: 22.20.8
       marked:
         specifier: ^15.0.4
         version: 15.0.12
@@ -25,8 +25,8 @@ importers:
         version: link:../core
     devDependencies:
       '@types/node':
-        specifier: ^22.10.2
-        version: 22.20.7
+        specifier: ^22.20.8
+        version: 22.20.8
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
@@ -38,8 +38,8 @@ importers:
         version: link:../core
     devDependencies:
       '@types/node':
-        specifier: ^22.10.2
-        version: 22.20.7
+        specifier: ^22.20.8
+        version: 22.20.8
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
@@ -47,16 +47,16 @@ importers:
   packages/core:
     devDependencies:
       '@types/node':
-        specifier: ^22.10.2
-        version: 22.20.7
+        specifier: ^22.20.8
+        version: 22.20.8
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
 
 packages:
 
-  '@types/node@22.20.7':
-    resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
   marked@15.0.12:
     resolution: {integrity: sha512-8dD6FusOQSrpv9Z1rdNMdlSgQOIP880DHqnohobOmYLElGEqAL/JvxvuxZO16r4HtjTlfPRDC1hbvxC9dPN2nA==}
@@ -73,7 +73,7 @@ packages:
 
 snapshots:
 
-  '@types/node@22.20.7':
+  '@types/node@22.20.8':
     dependencies:
       undici-types: 6.21.0
 
